@@ -119,6 +119,8 @@ export class Grid<TData = unknown> {
       }
     });
 
+    this.lastRowHeight = ctx.options.get('rowHeight') ?? 32;
+    this.lastHeaderHeight = ctx.options.get('headerHeight') ?? 36;
     this.wireOptionChanges();
 
     // Apply initial state before first data.
@@ -146,6 +148,8 @@ export class Grid<TData = unknown> {
     return this.ctx;
   }
 
+  private lastRowHeight = 32;
+  private lastHeaderHeight = 36;
   private stopOptionsEffect: (() => void) | null = null;
   private sparklineInteraction: SparklineInteraction<TData> | null = null;
 
@@ -196,8 +200,21 @@ export class Grid<TData = unknown> {
     if (has('theme')) {
       applyTheme(ctx.renderer.eRoot, ctx.options.get('theme'));
     }
-    if (has('rowHeight') || has('getRowHeight')) {
+    // Compare resolved heights, not keys: inline theme objects change identity
+    // on every wrapper render without changing geometry.
+    const rowHeight = ctx.options.get('rowHeight') ?? 32;
+    const headerHeight = ctx.options.get('headerHeight') ?? 36;
+    if (rowHeight !== this.lastRowHeight) {
+      this.lastRowHeight = rowHeight;
+      ctx.rowModel.resetRowHeights?.();
+      ctx.renderer.resetMeasuredHeights();
+      ctx.pagination?.onRowHeightChanged();
+    } else if (has('getRowHeight')) {
       ctx.rowModel.refreshModel?.('flatten');
+    }
+    if (headerHeight !== this.lastHeaderHeight) {
+      this.lastHeaderHeight = headerHeight;
+      ctx.renderer.markHeaderDirty();
     }
     if (has('pagination')) {
       if (ctx.options.is('pagination') && !ctx.pagination) {

@@ -760,7 +760,7 @@ export class GridRenderer<TData = unknown> {
         return;
       }
       bandEl.style.display = '';
-      const h = rows.reduce((s, r) => s + (r.rowHeight || rowH), 0);
+      const h = rows.length * rowH;
       bandEl.style.height = `${h}px`;
       leftEl.style.width = `${widths.left}px`;
       rightEl.style.width = `${widths.right}px`;
@@ -768,7 +768,7 @@ export class GridRenderer<TData = unknown> {
       for (let i = 0; i < rows.length; i++) {
         rows[i].rowIndex = i;
         rows[i].rowTop = y;
-        if (!rows[i].rowHeight) rows[i].rowHeight = rowH;
+        rows[i].rowHeight = rowH;
         y += rows[i].rowHeight;
       }
     };
@@ -1014,6 +1014,11 @@ export class GridRenderer<TData = unknown> {
     }
     this.fullWidthBand.invalidateAll();
     this.schedule();
+  }
+
+  /** Row height changed: autoHeight rows must be measured again. */
+  resetMeasuredHeights(): void {
+    this.measuredVersions.clear();
   }
 
   redrawAll(): void {

@@ -191,7 +191,8 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
     }
     if (node) {
       node.rowIndex = index;
-      node.rowTop = index * this.rowH();
+      node.rowHeight = this.rowH(); // tracks runtime rowHeight/theme changes
+      node.rowTop = index * node.rowHeight;
     }
     return node;
   }

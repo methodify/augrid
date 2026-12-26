@@ -120,8 +120,10 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
   maxBlocksInCache?: number;
 
   /* dimensions */
+  /** Row height in px. Unset: `theme.params.rowHeight`, then theme density, then 32. */
   rowHeight?: number;
   getRowHeight?: (params: { node: IRowNode<TData>; data: TData | undefined }) => number | null;
+  /** Height of one header level in px. Unset: `theme.params.headerHeight`, then theme density, then 36. */
   headerHeight?: number;
   floatingFiltersHeight?: number;
 

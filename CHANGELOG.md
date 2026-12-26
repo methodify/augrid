@@ -3,6 +3,26 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
+## Unreleased
+
+- **Fix: theme density and height params now change real row and header
+  height.** `density` and `theme.params.rowHeight` / `headerHeight` set CSS
+  variables that nothing read, so rows stayed 32px and headers 36px. The
+  resolution order is now: `rowHeight` / `headerHeight` grid option, theme
+  param (a number or px), density, default. Runtime theme changes apply to
+  every row model and to pinned rows.
+  **Visible change:** grids already using `compact` go from 32px to 26px rows,
+  and `comfortable` to 40px. Set `rowHeight: 32, headerHeight: 36` to keep the
+  old layout.
+- **Fix: range borders and the focus ring no longer cancel each other.**
+  One-row ranges lost their top border, one-column ranges their left, and a
+  focused cell on a range edge its focus ring.
+- **Fix: client-side pivot result columns inherit more from their source
+  column:** `cellClassRules`, `cellStyle`, `cellRendererParams`, `sparkline`,
+  `headerClass`, `headerTooltip`, `tooltipValueGetter`, `tooltipComponent`,
+  `enableCellChangeFlash`, and `excelNumberFormat`. Editing the source
+  definition now updates existing result columns and keeps their widths.
+
 ## 0.12.2 — 2026-10-02
 
 - **Fix: server-side `refreshServerSideStore()` now supersedes in-flight

@@ -1,4 +1,5 @@
 import type { GridOptions } from './types/gridOptions.js';
+import { themeGeometry } from './style/theme.js';
 import { signal, type Signal } from './state/store.js';
 
 const DEFAULTS = {
@@ -43,6 +44,10 @@ export class OptionsService<TData = unknown> {
   get<K extends keyof GridOptions<TData>>(key: K): GridOptions<TData>[K] {
     const v = this.opts[key];
     if (v === undefined && key in DEFAULTS) {
+      if (key === 'rowHeight' || key === 'headerHeight') {
+        const themed = themeGeometry(this.opts.theme, key);
+        if (themed !== undefined) return themed as GridOptions<TData>[K];
+      }
       return DEFAULTS[key as DefaultedKey] as GridOptions<TData>[K];
     }
     return v;

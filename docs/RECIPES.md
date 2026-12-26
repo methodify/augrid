@@ -682,6 +682,11 @@ Every visual knob is a `--au-*` custom property; `params` camelCase names map
 directly (`accentColor` → `--au-accent-color`). Grids are styled per-instance,
 so two grids with different themes coexist.
 
+Row and header height resolve in this order: the `rowHeight` / `headerHeight`
+grid option, the theme param, the density, the default. Give the height params
+as a number or `px`; the grid positions rows by arithmetic, so it can't use
+`rem` or `var()` there and falls back to the density.
+
 ## Multiple selection models together
 
 Row selection (checkboxes) and cell ranges are independent and compose:

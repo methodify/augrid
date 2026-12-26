@@ -267,7 +267,6 @@ export const BASE_CSS = `
 .au-cell.au-cell-wrap { white-space: normal; align-items: flex-start; padding-top: 4px; padding-bottom: 4px; }
 .au-cell-focus {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--au-focus-border-color, #2563eb);
   z-index: 1;
 }
 .au-cell-inline-editing { padding: 0; overflow: visible; z-index: 3; }
@@ -286,14 +285,21 @@ export const BASE_CSS = `
 
 /* ranges */
 .au-range-selected { background-color: var(--au-range-selection-background-color, rgba(37,99,235,.12)); }
-.au-range-top { box-shadow: inset 0 2px 0 var(--au-range-selection-border-color, #2563eb); }
-.au-range-bottom { box-shadow: inset 0 -2px 0 var(--au-range-selection-border-color, #2563eb); }
-.au-range-left { box-shadow: inset 2px 0 0 var(--au-range-selection-border-color, #2563eb); }
-.au-range-right { box-shadow: inset -2px 0 0 var(--au-range-selection-border-color, #2563eb); }
-.au-range-top.au-range-left { box-shadow: inset 0 2px 0 var(--au-range-selection-border-color, #2563eb), inset 2px 0 0 var(--au-range-selection-border-color, #2563eb); }
-.au-range-top.au-range-right { box-shadow: inset 0 2px 0 var(--au-range-selection-border-color, #2563eb), inset -2px 0 0 var(--au-range-selection-border-color, #2563eb); }
-.au-range-bottom.au-range-left { box-shadow: inset 0 -2px 0 var(--au-range-selection-border-color, #2563eb), inset 2px 0 0 var(--au-range-selection-border-color, #2563eb); }
-.au-range-bottom.au-range-right { box-shadow: inset 0 -2px 0 var(--au-range-selection-border-color, #2563eb), inset -2px 0 0 var(--au-range-selection-border-color, #2563eb); }
+.au-cell-focus { --au-ring: inset 0 0 0 2px var(--au-focus-border-color, #2563eb); }
+.au-range-top { --au-edge-top: inset 0 2px 0 var(--au-range-selection-border-color, #2563eb); }
+.au-range-bottom { --au-edge-bottom: inset 0 -2px 0 var(--au-range-selection-border-color, #2563eb); }
+.au-range-left { --au-edge-left: inset 2px 0 0 var(--au-range-selection-border-color, #2563eb); }
+.au-range-right { --au-edge-right: inset -2px 0 0 var(--au-range-selection-border-color, #2563eb); }
+/* One declaration composes every part: separate box-shadow rules would replace
+   each other, dropping edges on one-row/one-column ranges and the focus ring. */
+.au-cell-focus, .au-range-top, .au-range-bottom, .au-range-left, .au-range-right {
+  box-shadow:
+    var(--au-ring, 0 0 transparent),
+    var(--au-edge-top, 0 0 transparent),
+    var(--au-edge-bottom, 0 0 transparent),
+    var(--au-edge-left, 0 0 transparent),
+    var(--au-edge-right, 0 0 transparent);
+}
 .au-fill-handle {
   position: absolute;
   right: -3px;

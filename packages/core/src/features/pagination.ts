@@ -34,6 +34,10 @@ export class PaginationService<TData = unknown> implements IPaginationService<TD
     this.recompute();
   };
 
+  onRowHeightChanged(): void {
+    this.onGridSizeChanged();
+  }
+
   private readonly onGridSizeChanged = (): void => {
     if (this.ctx.options.is('paginationAutoPageSize')) {
       this.applyAutoPageSize();

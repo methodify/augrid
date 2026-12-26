@@ -199,6 +199,8 @@ export interface IPaginationService<TData = unknown> {
   getPageSize(): number;
   goToPage(page: number): void;
   setPageSize(size: number): void;
+  /** Base row height changed; re-derives the page size under paginationAutoPageSize. */
+  onRowHeightChanged(): void;
   /** Mount the pager panel UI. */
   mountPanel(container: HTMLElement): void;
   destroy(): void;

@@ -39,6 +39,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
   private asyncTxQueue: { tx: RowDataTransaction<TData>; cb?: (r: RowDataTransactionResult<TData>) => void }[] = [];
   private asyncTxTimer: ReturnType<typeof setTimeout> | null = null;
   private lastPivotSignature: string | null = null;
+  private lastPivotSourceDefs: ColDef<TData>[] = [];
 
   constructor(ctx: GridContext<TData>) {
     this.ctx = ctx;
@@ -314,8 +315,16 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     }
     const valueCols = this.ctx.columnModel.getValueColumns();
     const signature = pivotPaths.map((p) => p.join(PIVOT_SEP)).join('\n') + '::' + valueCols.map((c) => c.colId + ':' + String(c.aggFunc)).join(',');
-    if (signature === this.lastPivotSignature) return;
+    const sourceDefs = valueCols.map((c) => c.getColDef());
+    const sameColumns = signature === this.lastPivotSignature;
+    if (
+      sameColumns &&
+      sourceDefs.length === this.lastPivotSourceDefs.length &&
+      sourceDefs.every((d, i) => d === this.lastPivotSourceDefs[i])
+    )
+      return;
     this.lastPivotSignature = signature;
+    this.lastPivotSourceDefs = sourceDefs;
     const suppressAgg = this.ctx.options.get('suppressAggFuncInHeader') === true;
     const defs = pivotPaths.flatMap((keys) =>
       valueCols.map((vc) => {
@@ -329,7 +338,18 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
           minWidth: vc.minWidth,
           valueFormatter: src.valueFormatter,
           cellClass: src.cellClass,
+          cellClassRules: src.cellClassRules,
+          cellStyle: src.cellStyle,
           cellRenderer: src.cellRenderer,
+          cellRendererParams: src.cellRendererParams,
+          sparkline: src.sparkline,
+          headerClass: src.headerClass,
+          headerTooltip: src.headerTooltip,
+          // tooltipField is omitted: it reads row data, which aggregate rows lack.
+          tooltipValueGetter: src.tooltipValueGetter,
+          tooltipComponent: src.tooltipComponent,
+          enableCellChangeFlash: src.enableCellChangeFlash,
+          excelNumberFormat: src.excelNumberFormat,
           sortable: true,
           // Editability and editor config inherit from the source value
           // column; commits to pivot cells are event-routed (cellEditRequest
@@ -344,7 +364,10 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
         return { keys, valueCol: vc, colDef };
       }),
     );
-    this.ctx.columnModel.setSecondaryColumns(defs);
+    // Same columns, edited source definitions: swap the definitions in place so
+    // user state (width, sort, order, visibility) survives.
+    if (sameColumns) this.ctx.columnModel.updateSecondaryColDefs(defs.map((d) => d.colDef));
+    else this.ctx.columnModel.setSecondaryColumns(defs);
   }
 
   /* ---------------------------------------------------------------- flatten */
@@ -503,7 +526,8 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
       const r = rows[i];
       r.rowIndex = i;
       r.rowTop = y;
-      const h = (getRowHeight ? getRowHeight({ node: r, data: r.data }) : null) ?? (r.rowHeight || def);
+      const h = (getRowHeight ? getRowHeight({ node: r, data: r.data }) : null) ??
+        (r.detail ? r.rowHeight : (this.measuredHeights.get(r) ?? def));
       r.rowHeight = h;
       this.rowTops[i] = y;
       y += h;
@@ -514,12 +538,21 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
 
   /** Set by renderer when autoHeight measurement changes a row. */
   private hasCustomHeights = false;
+  private measuredHeights = new WeakMap<RowNode<TData>, number>();
   setRowHeight(node: RowNode<TData>, height: number): void {
+    this.measuredHeights.set(node, height);
     if (node.rowHeight === height) return;
     node.rowHeight = height;
     this.hasCustomHeights = true;
     this.computeHeights();
     this.ctx.scheduleRender();
+  }
+
+  /** Base row height changed: forget measurements and lay out again. */
+  resetRowHeights(): void {
+    this.measuredHeights = new WeakMap();
+    this.hasCustomHeights = false; // detail rows set it again during flatten
+    this.refreshModel('flatten');
   }
 
   /* ------------------------------------------------------------------ reads */

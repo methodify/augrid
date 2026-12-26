@@ -83,6 +83,11 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
       node = this.createPlaceholder(index);
       block.nodes[offset] = node;
     }
+    if (node) {
+      const h = this.rowH(); // tracks runtime rowHeight/theme changes
+      node.rowHeight = h;
+      node.rowTop = index * h;
+    }
     return node;
   }
 

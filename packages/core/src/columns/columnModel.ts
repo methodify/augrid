@@ -515,6 +515,14 @@ export class ColumnModel<TData = unknown> {
 
   /* ------------------------------------------------------- secondary (pivot) */
 
+  /** Replace definitions of existing pivot result columns, keeping column state. */
+  updateSecondaryColDefs(defs: ColDef<TData>[]): void {
+    for (const def of defs) {
+      const col = this.secondaryColumns?.find((c) => c.colId === def.colId);
+      if (col) col.colDef = def;
+    }
+  }
+
   /**
    * Called by the pivot stage with generated column defs, grouped per pivot
    * key path. Passing null clears pivot result columns.

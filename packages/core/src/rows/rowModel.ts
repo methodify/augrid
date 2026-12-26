@@ -36,6 +36,8 @@ export interface IRowModel<TData = unknown> {
   setRowData?(data: TData[]): void;
   applyTransaction?(tx: RowDataTransaction<TData>): RowDataTransactionResult<TData> | null;
   refreshModel?(step: PipelineStep): void;
+  /** Base row height changed: drop stored heights and lay out again. */
+  resetRowHeights?(): void;
 
   /* hooks called by the rest of the grid */
   onGroupExpandedChanged(node: RowNode<TData> | null): void;
