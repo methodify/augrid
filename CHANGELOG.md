@@ -3,7 +3,7 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
-## Unreleased
+## 0.13.0 — 2026-12-26
 
 - **Cell states.** `colDef.cellState` returns state names for a cell, written to
   `data-au-state`. The `cellStates` grid option says how each looks: `mark`,
