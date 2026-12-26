@@ -219,6 +219,10 @@ Notes:
 - `api.refreshServerSideStore({ groupKeys, fromRow?, toRow? })` refetches a
   parent's loaded blocks in place — rows stay visible until replaced,
   selection carries by `getRowId`. Omit `groupKeys` to refresh every store.
+  It returns a promise for `{ status, blockCount, failures, superseded }` that
+  settles when every block it re-requested has loaded, failed or been
+  superseded, and never rejects. Collapsed groups that are cached are
+  refreshed too. A block that fails to refresh keeps its previous rows.
 - `e.pivot.getLeafRows()` on a server-side group returns CACHED leaves only
   (never fetches) — decomposition belongs to your server, keyed by `rowKeys`.
 - Collapsed stores stay cached; re-expanding is instant.
@@ -635,8 +639,18 @@ onCellEditRequest: async (e) => {               // with readOnlyEdit
 },
 
 // Cancel: api.clearPendingValues();
-// Apply:  save, refresh the data, then clear once the new rows are in.
+
+// Apply (server-side row model): save, refresh, then clear once every new row is in.
+await server.apply(moved);
+const { status, failures } = await api.refreshServerSideStore();
+if (status === 'complete') api.clearPendingValues();
+else if (status === 'failed') tell(failures);   // old rows and the preview both stay
+// 'superseded': a later refresh took over; let that call clear the preview.
 ```
+
+To refresh only some groups, make one call per group with different `groupKeys`
+and wait for them all with `Promise.all`. Calls that cover the same rows
+supersede each other.
 
 - `rowId` is what `getRowId` returns. Rows that aren't loaded or expanded pick
   up their preview when they render.

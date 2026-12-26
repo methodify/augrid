@@ -1,3 +1,4 @@
+import type { ServerSideRefreshResult } from '../types/serverSide.js';
 import type { RowNode } from './rowNode.js';
 import type { RowDataTransaction, RowDataTransactionResult } from '../types/api.js';
 
@@ -62,6 +63,6 @@ export interface IRowModel<TData = unknown> {
     groupKeys?: (string | number | null)[];
     fromRow?: number;
     toRow?: number;
-  }): void;
+  }): Promise<ServerSideRefreshResult>;
   purgeCache?(): void;
 }

@@ -182,14 +182,12 @@ export function Planning({ theme }: PageProps) {
     if (apply) {
       server.apply(draft.entries);
       changed.add(draft.cell);
-      const done = () => {
-        api.removeEventListener('modelUpdated', done);
+      void api.refreshServerSideStore().then(({ status }) => {
+        // On a failure the preview stays up; a superseded refresh is no longer ours to act on.
+        if (status !== 'complete') return;
         api.clearPendingValues();
         api.refreshCells({ cells: draft.entries });
-      };
-      api.addEventListener('modelUpdated', done);
-      api.refreshServerSideStore();
-      api.refreshServerSideStore({ groupKeys: [draft.cell.split(/[/:]/)[0]!] });
+      });
     } else api.clearPendingValues();
     setDraft(null);
   };

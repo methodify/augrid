@@ -1,7 +1,15 @@
 import type { GridContext } from '../context.js';
 import type { IRowModel } from './rowModel.js';
 import { RowNode } from './rowNode.js';
-import type { GroupKey, ServerSideDatasource, ServerSideRowsParams } from '../types/serverSide.js';
+import type {
+  GroupKey,
+  ServerSideBlockRef,
+  ServerSideDatasource,
+  ServerSideRefreshResult,
+  ServerSideRowsParams,
+} from '../types/serverSide.js';
+
+type RefreshOutcome = 'loaded' | 'failed' | 'superseded';
 
 interface SSBlock<TData> {
   nodes: (RowNode<TData> | undefined)[];
@@ -12,6 +20,8 @@ interface SSBlock<TData> {
    * and is dropped — the store-wide generation only covers purges.
    */
   req: number;
+  /** Reports the current request's outcome to the refresh call that made it. */
+  onSettled?: (outcome: RefreshOutcome) => void;
 }
 
 /** One store = the (windowed) children list of one expanded parent. */
@@ -91,7 +101,7 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
   destroy(): void {
     this.generation++;
     this.ctx.options.get('serverSideDatasource')?.destroy?.();
-    this.stores.clear();
+    this.dropStores();
     this.slots = [];
   }
 
@@ -287,10 +297,25 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
     // Pipeline refresh has no meaning for server-computed data.
   }
 
+  /** Their pending answers will be ignored, so tell any refresh waiting on them. */
+  private dropStores(): void {
+    const dropped = [...this.stores.values()];
+    this.stores.clear();
+    for (const store of dropped) {
+      for (const block of store.blocks.values()) this.settle(block, 'superseded');
+    }
+  }
+
+  private settle(block: SSBlock<TData>, outcome: RefreshOutcome): void {
+    const report = block.onSettled;
+    block.onSettled = undefined;
+    report?.(outcome);
+  }
+
   /** Drop every store (expansion paths survive and re-open lazily as loads land). */
   private purgeAll(): void {
     this.generation++;
-    this.stores.clear();
+    this.dropStores();
     this.invalidateSlots();
     if (this.started) {
       const root = this.ensureStore([], null);
@@ -306,8 +331,15 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
    * selection carries by getRowId). `groupKeys` targets one parent's store —
    * null members and numeric keys round-trip exactly. `fromRow`/`toRow`
    * (offsets WITHIN the parent) narrow to intersecting blocks.
+   *
+   * Each block reports to the call that last requested it, so overlapping
+   * calls settle separately.
    */
-  refreshStores(params?: { groupKeys?: GroupKey[]; fromRow?: number; toRow?: number }): void {
+  refreshStores(params?: {
+    groupKeys?: GroupKey[];
+    fromRow?: number;
+    toRow?: number;
+  }): Promise<ServerSideRefreshResult> {
     const targets: SSStore<TData>[] = [];
     if (params?.groupKeys) {
       const store = this.stores.get(pathKey(params.groupKeys));
@@ -318,8 +350,9 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
     const size = this.blockSize();
     const from = params?.fromRow ?? 0;
     const to = params?.toRow ?? Number.MAX_SAFE_INTEGER;
+    const hits: { store: SSStore<TData>; blockIdx: number }[] = [];
     for (const store of targets) {
-      for (const [blockIdx] of store.blocks) {
+      for (const blockIdx of store.blocks.keys()) {
         // Every existing block is re-requested — loaded, loading, OR failed.
         // A refresh means "what you hold no longer answers my question"; a
         // block still in flight holds a question, not an answer, and its
@@ -328,9 +361,38 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
         // requestRows retires it.
         const first = blockIdx * size;
         if (first + size - 1 < from || first > to) continue;
-        this.requestRows(store, blockIdx);
+        hits.push({ store, blockIdx });
       }
     }
+
+    const failures: ServerSideBlockRef[] = [];
+    const superseded: ServerSideBlockRef[] = [];
+    // Collected first: a datasource may answer synchronously, and the count
+    // must not reach zero before every block has been requested.
+    return new Promise((resolve) => {
+      let waiting = hits.length;
+      const finish = () =>
+        resolve({
+          status: failures.length ? 'failed' : superseded.length ? 'superseded' : 'complete',
+          blockCount: hits.length,
+          failures,
+          superseded,
+        });
+      if (waiting === 0) finish();
+      for (const { store, blockIdx } of hits) {
+        this.requestRows(store, blockIdx, (outcome) => {
+          if (outcome !== 'loaded') {
+            const startRow = blockIdx * size;
+            (outcome === 'failed' ? failures : superseded).push({
+              groupKeys: [...store.path],
+              startRow,
+              endRow: startRow + size,
+            });
+          }
+          if (--waiting === 0) finish();
+        });
+      }
+    });
   }
 
   /* ---------------------------------------------------------------- loading */
@@ -345,14 +407,20 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
     this.requestRows(store, blockIdx);
   }
 
-  private requestRows(store: SSStore<TData>, blockIdx: number): void {
+  private requestRows(
+    store: SSStore<TData>,
+    blockIdx: number,
+    onSettled?: (outcome: RefreshOutcome) => void,
+  ): void {
     const ds: ServerSideDatasource<TData> | undefined = this.ctx.options.get('serverSideDatasource');
     const block = store.blocks.get(blockIdx);
+    if (!block) return;
+    this.settle(block, 'superseded');
+    block.onSettled = onSettled;
     if (!ds) {
-      if (block) block.state = 'failed';
+      this.failBlock(block);
       return;
     }
-    if (!block) return;
     const size = this.blockSize();
     const startRow = blockIdx * size;
     const gen = this.generation;
@@ -454,14 +522,22 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
 
     this.invalidateSlots();
     this.dispatchModelUpdated();
+    // A modelUpdated listener may have refreshed again; that call owns the block now.
+    if (block.req === req) this.settle(block, 'loaded');
   }
 
   private onLoadFail(store: SSStore<TData>, blockIdx: number, gen: number, req: number): void {
     if (gen !== this.generation || this.ctx.destroyed) return;
     const block = store.blocks.get(blockIdx);
     if (!block || block.req !== req) return; // superseded failure
-    block.state = 'failed';
+    this.failBlock(block);
     this.ctx.scheduleRender();
+  }
+
+  /** A failed REFRESH keeps the rows it was replacing; only a first load has none. */
+  private failBlock(block: SSBlock<TData>): void {
+    if (block.state !== 'loaded') block.state = 'failed';
+    this.settle(block, 'failed');
   }
 
   private createPlaceholder(store: SSStore<TData>, childIdx: number): RowNode<TData> {

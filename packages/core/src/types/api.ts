@@ -13,6 +13,7 @@ import type { FilterModel, FilterModelMap } from './filter.js';
 import type { GridEventListener, GridEventName } from './events.js';
 import type { GridOptions } from './gridOptions.js';
 import type { PivotCellContext } from './pivot.js';
+import type { ServerSideRefreshResult } from './serverSide.js';
 import type { PendingCellInfo, PendingSummary, PendingValue } from './cellStates.js';
 import type { RangeSummary } from './statusBar.js';
 
@@ -168,12 +169,16 @@ export interface GridApi<TData = unknown> {
    * until replaced; selection carries by getRowId). `groupKeys` targets one
    * parent's children (null/number members round-trip exactly); omit to
    * refresh every store. `fromRow`/`toRow` are offsets WITHIN the parent.
+   *
+   * The promise settles once every block this call re-requested has loaded,
+   * failed, or been taken over by a later request. It never rejects: read
+   * `status`. New rows are in the model, not yet painted, when it settles.
    */
   refreshServerSideStore(params?: {
     groupKeys?: (string | number | null)[];
     fromRow?: number;
     toRow?: number;
-  }): void;
+  }): Promise<ServerSideRefreshResult>;
 
   /* columns */
   getColumn(colId: string): IColumn<TData> | undefined;

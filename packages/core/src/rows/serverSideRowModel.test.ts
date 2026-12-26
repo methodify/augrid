@@ -431,3 +431,163 @@ describe('ServerSideRowModel — refresh supersedes in-flight requests', () => {
     expect(qty).toBe(3);
   });
 });
+
+describe('refreshServerSideStore completion', () => {
+  /** Region tree whose answers land only when the test releases them. */
+  function deferred() {
+    const { ds } = makeDatasource();
+    const held: { p: ServerSideRowsParams<Row>; ok: () => void }[] = [];
+    let hold = false;
+    const { ctx } = createMockContext<Row>({
+      ...SS_OPTIONS,
+      serverSideDatasource: {
+        getRows: (p) => (hold ? void held.push({ p, ok: () => ds.getRows(p) }) : ds.getRows(p)),
+      },
+    });
+    const model = new ServerSideRowModel<Row>(ctx);
+    ctx.rowModel = model;
+    model.start();
+    model.getRow(0)!.setExpanded(true); // East
+    model.getRow(model.getRowCount() - 1)!.setExpanded(true); // West
+    hold = true;
+    const track = (r: ReturnType<typeof model.refreshStores>) => {
+      const box: { result?: Awaited<typeof r> } = {};
+      void r.then((v) => (box.result = v));
+      return box;
+    };
+    return { ctx, model, held, track };
+  }
+  const flush = () => new Promise((r) => setTimeout(r));
+
+  it('settles only after the last of several stores has landed', async () => {
+    const t = deferred();
+    const r = t.track(t.model.refreshStores());
+    expect(t.held).toHaveLength(3); // root, East, West
+    t.held[2]!.ok();
+    t.held[0]!.ok();
+    await flush();
+    expect(r.result).toBeUndefined();
+    t.held[1]!.ok();
+    await flush();
+    expect(r.result).toEqual({ status: 'complete', blockCount: 3, failures: [], superseded: [] });
+  });
+
+  it('settles with the failed block, whose previous rows and children stay', async () => {
+    const t = deferred();
+    const rows = t.model.getRowCount();
+    const id = t.model.getRow(0)!.id;
+    const r = t.track(t.model.refreshStores());
+    t.held[0]!.p.fail();
+    t.held[1]!.ok();
+    t.held[2]!.ok();
+    await flush();
+    expect(r.result!.status).toBe('failed');
+    expect(r.result!.failures).toEqual([{ groupKeys: [], startRow: 0, endRow: 10 }]);
+    expect(t.model.getRowCount()).toBe(rows);
+    expect(t.model.getRowNode(id)).toBeDefined();
+  });
+
+  it('settles overlapping calls separately', async () => {
+    const t = deferred();
+    const first = t.track(t.model.refreshStores({ groupKeys: ['East'] }));
+    const other = t.track(t.model.refreshStores({ groupKeys: ['West'] }));
+    const second = t.track(t.model.refreshStores({ groupKeys: ['East'] }));
+    await flush();
+    expect(first.result).toEqual({
+      status: 'superseded',
+      blockCount: 1,
+      failures: [],
+      superseded: [{ groupKeys: ['East'], startRow: 0, endRow: 10 }],
+    });
+    t.held[0]!.ok(); // the superseded answer settles nothing
+    await flush();
+    expect(second.result).toBeUndefined();
+    t.held[2]!.ok();
+    t.held[1]!.ok();
+    await flush();
+    expect(second.result!.status).toBe('complete');
+    expect(other.result!.status).toBe('complete');
+  });
+
+  it('a purge or teardown supersedes instead of leaving the call pending', async () => {
+    const t = deferred();
+    const purged = t.track(t.model.refreshStores());
+    t.model.onSortChanged();
+    const torn = t.track(t.model.refreshStores());
+    t.model.destroy();
+    await flush();
+    expect(purged.result!.status).toBe('superseded');
+    expect(purged.result!.superseded).toHaveLength(3);
+    expect(torn.result!.status).toBe('superseded');
+  });
+
+  it('a refresh made from a modelUpdated listener does not settle early', async () => {
+    const t = deferred();
+    let inner: ReturnType<typeof t.track> | undefined;
+    t.ctx.events.addEventListener('modelUpdated', () => {
+      inner ??= t.track(t.model.refreshStores({ groupKeys: ['East'] }));
+    });
+    const outer = t.track(t.model.refreshStores({ groupKeys: ['East'] }));
+    t.held[0]!.ok();
+    await flush();
+    expect(outer.result!.status).toBe('superseded');
+    expect(inner!.result).toBeUndefined();
+    t.held[1]!.ok();
+    await flush();
+    expect(inner!.result!.status).toBe('complete');
+  });
+
+  it('completes at once for a synchronous datasource, or when nothing is cached', async () => {
+    const { model } = setup();
+    expect(await model.refreshStores()).toMatchObject({ status: 'complete', blockCount: 1 });
+    expect(await model.refreshStores({ groupKeys: ['nope'] })).toMatchObject({ status: 'complete', blockCount: 0 });
+  });
+
+  it('clearing a preview on completion never paints a pre-apply value', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const held: (() => void)[] = [];
+    let base = 100;
+    let hold = false;
+    const grid = new Grid<Row>(host, {
+      ...SS_OPTIONS,
+      serverSideDatasource: {
+        getRows(p) {
+          const v = base;
+          const answer = () =>
+            p.groupKeys.length === 0
+              ? p.success({ rowData: ['A', 'B', 'C'].map((region) => ({ region, qty: v })), rowCount: 3 })
+              : p.success({ rowData: [{ sku: `${p.groupKeys[0]}-1`, qty: v }], rowCount: 1 });
+          if (hold) held.push(answer);
+          else answer();
+        },
+      },
+    });
+    const render = () => (grid as unknown as { ctx: { renderer: { renderNow(): void } } }).ctx.renderer.renderNow();
+    const shown = () =>
+      [...host.querySelectorAll<HTMLElement>('.au-row [data-au-col="qty"], [data-au-col="qty"].au-cell')].map((c) => c.textContent);
+    for (const k of ['A', 'B', 'C']) grid.api.setRowNodeExpanded(grid.api.getRowNode(`g::${k}`)!, true);
+    render();
+    const ids = ['A', 'B', 'C'].flatMap((k) => [`g::${k}`, `${k}-1`]);
+    expect(shown()).toEqual(Array(6).fill('100'));
+
+    grid.api.setPendingValues(ids.map((rowId) => ({ rowId, colId: 'qty', value: 500, from: 100 })));
+    base = 500;
+    hold = true;
+    const done = grid.api.refreshServerSideStore().then((r) => {
+      grid.api.clearPendingValues();
+      return r.status;
+    });
+    expect(held).toHaveLength(4);
+    for (const answer of held) {
+      answer();
+      await flush();
+      render();
+      expect(shown()).toEqual(Array(6).fill('500'));
+    }
+    expect(await done).toBe('complete');
+    expect(grid.api.getPendingSummary().count).toBe(0);
+    grid.destroy();
+    host.remove();
+  });
+});

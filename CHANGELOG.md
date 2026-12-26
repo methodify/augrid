@@ -3,6 +3,16 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
+## Unreleased
+
+- **`refreshServerSideStore()` returns a promise** that settles when every block
+  it re-requested has loaded, failed, or been superseded by a later request. The
+  result has `status` (`complete`, `failed`, `superseded`), `blockCount`,
+  `failures` and `superseded`. It never rejects, so existing calls are unaffected.
+- **Fix: a failed server-side refresh keeps the previous rows.** The block was
+  marked as failed, so its rows dropped out of `getRowNode()` and
+  `forEachNode()`, and expanded groups in it could lose their children.
+
 ## 0.13.0 — 2026-12-26
 
 - **Cell states.** `colDef.cellState` returns state names for a cell, written to

@@ -138,7 +138,8 @@ slope); constant DOM node count per cell.
 expansion for huge hierarchies — one datasource call per expansion (block-windowed
 within wide parents), raw group keys (`string | number | null`, blanks preserved),
 server-computed aggregates at every grain, group-row write-back event-routed with
-the raw key path, in-place store refresh (`refreshServerSideStore`).
+the raw key path, in-place store refresh with a completion result
+(`refreshServerSideStore`).
 
 **Master/detail, row dragging, cell spanning**: see the recipes.
 

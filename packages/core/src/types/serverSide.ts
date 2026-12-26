@@ -35,6 +35,28 @@ export interface ServerSideRowsParams<TData = unknown> {
   fail(): void;
 }
 
+/** One block of rows: a window within one parent's children (`endRow` exclusive). */
+export interface ServerSideBlockRef {
+  groupKeys: GroupKey[];
+  startRow: number;
+  endRow: number;
+}
+
+/** How a `refreshServerSideStore()` call ended. */
+export interface ServerSideRefreshResult {
+  /**
+   * - `complete`: every block the call re-requested has its new rows.
+   * - `failed`: at least one block failed (see `failures`). Its previous rows stay.
+   * - `superseded`: none failed, but a later refresh, or a reload after a sort,
+   *   filter or teardown, took over at least one block (see `superseded`).
+   */
+  status: 'complete' | 'failed' | 'superseded';
+  /** Blocks the call re-requested. 0 when nothing it targets was cached. */
+  blockCount: number;
+  failures: ServerSideBlockRef[];
+  superseded: ServerSideBlockRef[];
+}
+
 export interface ServerSideDatasource<TData = unknown> {
   getRows(params: ServerSideRowsParams<TData>): void;
   destroy?(): void;

@@ -94,7 +94,10 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
       ctx.rowModel.purgeCache?.();
     },
     refreshServerSideStore(params) {
-      ctx.rowModel.refreshStores?.(params);
+      return (
+        ctx.rowModel.refreshStores?.(params) ??
+        Promise.resolve({ status: 'complete', blockCount: 0, failures: [], superseded: [] })
+      );
     },
 
     getColumn(colId: string) {
