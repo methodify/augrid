@@ -4,6 +4,7 @@ import type { IColumn } from './column.js';
 import type { GridApi } from './api.js';
 import type { PivotCellContext } from './pivot.js';
 import type { SparklineOptions } from './sparkline.js';
+import type { ColumnParams, ColumnRule, PendingCellInfo } from './cellStates.js';
 
 /* ------------------------------------------------------------------ params */
 
@@ -30,6 +31,8 @@ export interface ValueGetterParams<TData = unknown> extends CellParams<TData> {
 
 export interface ValueFormatterParams<TData = unknown> extends CellParams<TData> {
   value: unknown;
+  /** Set when formatting a cell that shows a pending preview (`value` is the preview). */
+  pending?: PendingCellInfo;
 }
 
 export interface ValueSetterParams<TData = unknown> extends CellParams<TData> {
@@ -54,13 +57,18 @@ export interface EditableCallbackParams<TData = unknown> extends CellParams<TDat
 }
 
 export interface CellClassParams<TData = unknown> extends CellParams<TData> {
+  /** The value the cell shows: the pending preview when there is one. */
   value: unknown;
+  /** Set when the cell shows a pending preview. */
+  pending?: PendingCellInfo;
   rowIndex: number;
 }
 
 export interface CellRendererParams<TData = unknown> extends CellParams<TData> {
-  /** Raw cell value (after valueGetter). */
+  /** Raw cell value (after valueGetter), or the pending preview when there is one. */
   value: unknown;
+  /** Set when the cell shows a pending preview. */
+  pending?: PendingCellInfo;
   /** Value after valueFormatter (or stringified raw value). */
   valueFormatted: string;
   rowIndex: number;
@@ -70,6 +78,8 @@ export interface CellRendererParams<TData = unknown> extends CellParams<TData> {
 
 export interface TooltipParams<TData = unknown> extends CellParams<TData> {
   value: unknown;
+  /** Set when the cell shows a pending preview (`value` is the preview, `pending.from` the stored value). */
+  pending?: PendingCellInfo;
 }
 
 export interface HeaderParams<TData = unknown> extends BaseParams<TData> {
@@ -276,6 +286,20 @@ export interface ColDef<TData = unknown> {
   cellStyle?:
     | Partial<CSSStyleDeclaration>
     | ((params: CellClassParams<TData>) => Partial<CSSStyleDeclaration> | null | undefined);
+  /**
+   * Named states for each cell, e.g. `['pinned', 'over']`. Written to the
+   * element as `data-au-state`; `GridOptions.cellStates` says how each looks.
+   */
+  cellState?:
+    | string
+    | string[]
+    | ((params: CellClassParams<TData>) => string | string[] | null | undefined);
+  /** 0 to 1: a thin bar along the cell's foot (`--au-cell-meter-color` / `-height`). */
+  cellMeter?: (params: CellClassParams<TData>) => number | null | undefined;
+  /** Ground for the column's header and cells; row and range tints paint over it. */
+  columnGround?: string | ((params: ColumnParams<TData>) => string | null | undefined);
+  /** Vertical rule along the column, unbroken from header to last row. */
+  columnRule?: ColumnRule | ((params: ColumnParams<TData>) => ColumnRule | null | undefined);
   /** Flash cell on value change (also grid-wide option). */
   enableCellChangeFlash?: boolean;
   tooltipField?: string;
@@ -299,6 +323,12 @@ export interface ColDef<TData = unknown> {
 
   headerComponent?: (new () => HeaderComp<TData>) | { readonly __frameworkComponent: unknown };
   headerClass?: string | string[];
+  /**
+   * Small line above the header label. If any displayed column sets this, the
+   * leaf header level grows by `headerOverlineHeight`. Callbacks re-run on
+   * `api.refreshHeader()`.
+   */
+  headerOverline?: string | ((params: ColumnParams<TData>) => string | null | undefined);
 
   /** Group rows by this column. */
   rowGroup?: boolean;

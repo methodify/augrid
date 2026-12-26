@@ -196,7 +196,8 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
       // Cast: kernel-wide IColumn.getAggFunc variance mismatch (see valueService).
       column: column as unknown as IColumn<TData>,
       colDef,
-      value: this.ctx.values.getValue(node, column),
+      // Open on what the cell shows, so a previewed value can be adjusted.
+      value: (this.ctx.pending?.get(node.id, column.colId) ?? { value: this.ctx.values.getValue(node, column) }).value,
       eventKey: key,
       stopEditing: (cancel?: boolean) => {
         this.stopEditing(cancel);

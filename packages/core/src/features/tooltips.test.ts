@@ -75,7 +75,7 @@ describe('TooltipService', () => {
   });
 });
 
-describe('TooltipService — component tooltips (AUG-34)', () => {
+describe('TooltipService — component tooltips', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
     vi.useRealTimers();

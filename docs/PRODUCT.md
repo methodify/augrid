@@ -140,10 +140,27 @@ within wide parents), raw group keys (`string | number | null`, blanks preserved
 server-computed aggregates at every grain, group-row write-back event-routed with
 the raw key path, in-place store refresh (`refreshServerSideStore`).
 
+**Master/detail, row dragging, cell spanning**: see the recipes.
+
+**Cell states**: `colDef.cellState` names states per cell; the `cellStates` registry gives
+each a mark, ground, hatch, underline, corner flag or text color, with key order as
+priority. States stay in the DOM (`data-au-state`). `refreshCells({ cells })` re-renders
+exact cells.
+
+**Pending values**: `setPendingValues()` previews values in place, including rows that
+aren't loaded yet, without writing to data. Sort, filter, aggregation, copy, export, undo
+and saved state keep using stored values.
+
+**Column rules, grounds and header over-lines**: `columnRule`, `columnGround`,
+`headerOverline`.
+
+**Status bar** (`statusBar`): selection summary with host slots; `getRangeSummary()`
+reports partial results instead of loading missing rows.
+
 ### v1.x roadmap (documented, not built now)
 
-Master/detail rows; row dragging (managed + to external targets); status bar; cell spanning; integrated
-charts; Angular, Vue, Svelte wrappers; RTL; localization bundles.
+Row dragging to external targets; variable row heights and pivot columns on the server-side
+row model; integrated charts; Angular, Vue, Svelte wrappers; RTL; localization bundles.
 
 ## Quality bars (v1 exit criteria)
 

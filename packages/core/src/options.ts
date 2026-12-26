@@ -5,6 +5,7 @@ import { signal, type Signal } from './state/store.js';
 const DEFAULTS = {
   rowHeight: 32,
   headerHeight: 36,
+  headerOverlineHeight: 12,
   floatingFiltersHeight: 36,
   rowBuffer: 3,
   multiSortKey: 'shift',

@@ -32,6 +32,9 @@ import { SortController } from './features/sortController.js';
 import { UndoRedoService } from './features/undoRedo.js';
 import { PaginationService } from './features/pagination.js';
 import { TooltipService } from './features/tooltips.js';
+import { CellStates } from './features/cellStates.js';
+import { PendingService } from './features/pendingService.js';
+import { StatusBar } from './features/statusBar.js';
 
 /**
  * Composition root. Boot order matters: options/events → value/column/row
@@ -73,6 +76,8 @@ export class Grid<TData = unknown> {
           : new ClientSideRowModel(ctx);
 
     ctx.columnModel.setColumnDefs(ctx.options.get('columnDefs') ?? []);
+    ctx.pending = new PendingService(ctx);
+    ctx.cellStates = new CellStates(ctx);
 
     ctx.renderer = new GridRenderer(ctx, hostEl);
     (ctx as { rootEl: HTMLElement }).rootEl = ctx.renderer.eRoot;
@@ -130,6 +135,7 @@ export class Grid<TData = unknown> {
 
     ctx.rowModel.start();
     ctx.pagination?.mountPanel(ctx.renderer.getPagingContainer());
+    if (ctx.options.get('statusBar')) ctx.statusBar = new StatusBar(ctx, ctx.renderer.getStatusBarHost());
     ctx.renderer.markHeaderDirty();
     ctx.renderer.renderNow();
 
@@ -254,6 +260,14 @@ export class Grid<TData = unknown> {
       ctx.sideBar?.destroy();
       ctx.sideBar = new SideBarService(ctx, ctx.renderer.getSideBarHost());
     }
+    if (has('cellStates')) ctx.renderer.refreshCells();
+    if (has('headerOverlineHeight')) ctx.renderer.markHeaderDirty();
+    if (has('statusBar')) {
+      ctx.statusBar?.destroy();
+      ctx.statusBar = ctx.options.get('statusBar')
+        ? new StatusBar(ctx, ctx.renderer.getStatusBarHost())
+        : undefined;
+    }
     if (has('suppressHeaderMenuButton')) {
       ctx.renderer.markHeaderDirty();
     }
@@ -274,6 +288,7 @@ export class Grid<TData = unknown> {
     ctx.find?.destroy();
     ctx.rowDragService?.destroy();
     ctx.sideBar?.destroy();
+    ctx.statusBar?.destroy();
     ctx.tooltips?.destroy();
     ctx.columnResize?.destroy();
     ctx.columnDrag?.destroy();

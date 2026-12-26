@@ -35,6 +35,8 @@ function rangeStub<TData>(ranges: CellRange[]): IRangeService<TData> {
     clearCellSelection: () => {
       ranges.length = 0;
     },
+    getFrames: () => [],
+    isFillHandleVisible: () => false,
     getCellFlags: () => 0,
     onCellMouseDown: () => {},
     onFillHandleMouseDown: () => {},

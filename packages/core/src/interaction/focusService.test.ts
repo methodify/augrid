@@ -73,6 +73,8 @@ function makeRangeStub(): IRangeService<Row> & {
     clearCellSelection: () => {
       stub.ranges = [];
     },
+    getFrames: () => [],
+    isFillHandleVisible: () => false,
     getCellFlags: () => 0,
     onCellMouseDown: () => {},
     onFillHandleMouseDown: () => {},

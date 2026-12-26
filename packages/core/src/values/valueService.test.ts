@@ -242,7 +242,7 @@ describe('ValueService — setValue', () => {
   });
 });
 
-describe('readOnlyEdit: equal-value commits still dispatch (AUG-46 shape)', () => {
+describe('readOnlyEdit: equal-value commits still dispatch', () => {
   it('cellEditRequest fires even when newValue equals the displayed value', () => {
     const { ctx, start } = createMockContext<{ id: string; qty: number }>({
       columnDefs: [{ field: 'qty', editable: true }],

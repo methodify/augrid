@@ -1,8 +1,11 @@
+import type { IColumn } from '../types/column.js';
 import type { GridContext } from '../context.js';
 import type { Column } from '../columns/column.js';
 import type { RowNode } from '../rows/rowNode.js';
 import { RowBand, FullWidthBand } from './rowRenderer.js';
 import { HeaderRenderer } from './headerRenderer.js';
+import { Overlays } from './overlays.js';
+import type { ColumnRule } from '../types/cellStates.js';
 import { el, closestWithAttr } from '../utils/dom.js';
 import { clamp } from '../utils/general.js';
 import type { CellPosition } from '../types/base.js';
@@ -86,6 +89,11 @@ export class GridRenderer<TData = unknown> {
   private lastVisible = { first: 0, last: -1 };
   private destroyed = false;
   /** Header row depth, refreshed with the header (aria-rowcount and offsets). */
+  private overlays!: Overlays<TData>;
+  private columnGrounds = new Map<string, string>();
+  private columnRules = new Map<string, ColumnRule>();
+  private pinnedTopHeight = 0;
+  private pinnedBottomHeight = 0;
   private headerDepth = 1;
   /** Per-header-cell geometry cache for the cheap (non-dirty) header path. */
   private headerGeom = new Map<string, { left: number; width: number }>();
@@ -125,6 +133,13 @@ export class GridRenderer<TData = unknown> {
     this.topBand = new RowBand(ctx, { left: this.ePinnedTopLeft, center: this.ePinnedTopCenter, right: this.ePinnedTopRight }, 'top');
     this.bottomBand = new RowBand(ctx, { left: this.ePinnedBottomLeft, center: this.ePinnedBottomCenter, right: this.ePinnedBottomRight }, 'bottom');
     this.fullWidthBand = new FullWidthBand(ctx, this.eFullWidthContainer);
+    this.overlays = new Overlays(ctx, {
+      main: this.eMain,
+      bodyEl: this.eBody,
+      left: this.eBodyLeftContainer,
+      center: this.eCenterSpacer,
+      right: this.eBodyRightContainer,
+    });
     this.wireEvents();
     this.observeSize();
     // Structural column changes repaint the header — services mutate columns
@@ -568,7 +583,8 @@ export class GridRenderer<TData = unknown> {
     if (displayed !== this.lastDisplayedRef) {
       this.lastDisplayedRef = displayed;
       this.autoHeightCols = displayed.all.filter((c) => c.getColDef().autoHeight === true);
-    }
+      this.resolveColumnDecor(displayed.all);
+    } else if (this.headerDirty) this.resolveColumnDecor(displayed.all);
 
     if (this.headerDirty) {
       this.headerRenderer.refresh();
@@ -682,6 +698,19 @@ export class GridRenderer<TData = unknown> {
     // pinned rows
     this.renderPinned(displayed, widths, centerCols, allColIndex, rowCount, pinnedTopCount);
 
+    this.overlays.update({
+      displayed,
+      widths,
+      first,
+      last,
+      scrollLeft: this.scrollLeft,
+      rules: this.columnRules,
+      leafHeaderTop: this.headerRenderer.leafTop,
+      bodyTop: this.headerRenderer.totalHeight + this.pinnedTopHeight,
+      pinnedBottomHeight: this.pinnedBottomHeight,
+    });
+    ctx.statusBar?.onRender();
+
     // overlays
     this.updateOverlay(rowCount);
 
@@ -708,6 +737,37 @@ export class GridRenderer<TData = unknown> {
         context: ctx.options.get('context'),
       });
     }
+  }
+
+  /** Column grounds and rules; re-read when columns or the header change. */
+  private resolveColumnDecor(columns: Column<TData>[]): void {
+    const api = this.ctx.api;
+    const context = this.ctx.options.get('context');
+    const old = this.columnGrounds;
+    this.columnGrounds = new Map();
+    this.columnRules.clear();
+    let changed: Set<string> | null = null;
+    for (const column of columns) {
+      const colDef = column.getColDef();
+      const { columnGround: g, columnRule: r } = colDef;
+      if (g || r) {
+        const params = { api, context, column: column as unknown as IColumn<TData>, colDef };
+        const ground = typeof g === 'function' ? g(params) : g;
+        const rule = typeof r === 'function' ? r(params) : r;
+        if (ground) this.columnGrounds.set(column.colId, ground);
+        if (rule) this.columnRules.set(column.colId, rule);
+      }
+      if (old.get(column.colId) !== this.columnGrounds.get(column.colId)) (changed ??= new Set()).add(column.colId);
+    }
+    if (changed) for (const b of [this.bodyBand, this.topBand, this.bottomBand]) b.invalidateAll(changed);
+  }
+
+  getColumnGround(colId: string): string | undefined {
+    return this.columnGrounds.get(colId);
+  }
+
+  getStatusBarHost(): HTMLElement {
+    return this.eMain;
   }
 
   private visibleCenterColumns(center: Column<TData>[]): Column<TData>[] {
@@ -757,7 +817,7 @@ export class GridRenderer<TData = unknown> {
     ) => {
       if (rows.length === 0) {
         bandEl.style.display = 'none';
-        return;
+        return 0;
       }
       bandEl.style.display = '';
       const h = rows.length * rowH;
@@ -771,9 +831,10 @@ export class GridRenderer<TData = unknown> {
         rows[i].rowHeight = rowH;
         y += rows[i].rowHeight;
       }
+      return h;
     };
-    sizeBand(this.ePinnedTop, this.ePinnedTopLeft, this.ePinnedTopRight, top);
-    sizeBand(this.ePinnedBottom, this.ePinnedBottomLeft, this.ePinnedBottomRight, bottom);
+    this.pinnedTopHeight = sizeBand(this.ePinnedTop, this.ePinnedTopLeft, this.ePinnedTopRight, top);
+    this.pinnedBottomHeight = sizeBand(this.ePinnedBottom, this.ePinnedBottomLeft, this.ePinnedBottomRight, bottom);
     // ARIA offsets: top band follows the header rows; bottom band follows
     // header + pinned-top + all displayed body rows.
     const topOffset = this.headerDepth;
@@ -1016,6 +1077,12 @@ export class GridRenderer<TData = unknown> {
     this.schedule();
   }
 
+  /** Re-render exactly these cells; those not currently rendered cost a lookup. */
+  refreshExactCells(cells: Iterable<{ rowId: string; colId: string }>): void {
+    for (const { rowId, colId } of cells) this.bodyBand.invalidateCell(rowId, colId);
+    this.schedule();
+  }
+
   /** Row height changed: autoHeight rows must be measured again. */
   resetMeasuredHeights(): void {
     this.measuredVersions.clear();
@@ -1067,10 +1134,13 @@ export class GridRenderer<TData = unknown> {
     measurer.style.cssText =
       'position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0;font-size:inherit;font-family:inherit;';
     this.eRoot.appendChild(measurer);
+    const gutter = col.colId.startsWith('au-')
+      ? 0
+      : parseFloat(getComputedStyle(this.eRoot).getPropertyValue('--au-cell-mark-gutter')) || 0;
     let max = 20;
     if (!skipHeader) {
       measurer.textContent = col.getHeaderName();
-      max = Math.max(max, measurer.offsetWidth + 40);
+      max = Math.max(max, measurer.offsetWidth + 40 + gutter);
     }
     const { first, last } = this.lastVisible;
     const from = Math.max(0, first);
@@ -1079,7 +1149,7 @@ export class GridRenderer<TData = unknown> {
       const node = this.ctx.rowModel.getRow(i);
       if (!node) continue;
       measurer.textContent = this.ctx.values.getFormattedValue(node, col);
-      max = Math.max(max, measurer.offsetWidth + 28);
+      max = Math.max(max, measurer.offsetWidth + 28 + gutter);
     }
     measurer.remove();
     return Math.min(max, col.maxWidth);

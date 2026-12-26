@@ -1,6 +1,7 @@
 import type { GridContext } from '../context.js';
 import type { Column } from '../columns/column.js';
 import type { RowNode } from '../rows/rowNode.js';
+import type { PendingCellInfo } from '../types/cellStates.js';
 import { getPath, setPath, toDisplayString } from '../utils/general.js';
 import { buildPivotCellContext, isAggregateTarget } from './pivotContext.js';
 
@@ -64,7 +65,12 @@ export class ValueService<TData = unknown> {
     return this.formatValue(node, column, value);
   }
 
-  formatValue(node: RowNode<TData>, column: Column<TData>, value: unknown): string {
+  formatValue(
+    node: RowNode<TData>,
+    column: Column<TData>,
+    value: unknown,
+    pending?: PendingCellInfo,
+  ): string {
     const fmt = column.getColDef().valueFormatter;
     if (fmt) {
       return fmt({
@@ -75,6 +81,7 @@ export class ValueService<TData = unknown> {
         column,
         colDef: column.getColDef(),
         value,
+        ...(pending && { pending }),
       });
     }
     return toDisplayString(value);

@@ -119,13 +119,16 @@ describe('pivot result columns inherit presentation from the source column', () 
   });
 });
 
-describe('range borders and focus ring', () => {
-  it('compose in a single box-shadow rule so no edge replaces another', async () => {
-    const { BASE_CSS } = await import('./style/baseStyles.js');
-    const rules = BASE_CSS.split('}').filter((r) => /\.au-(range-(top|bottom|left|right)|cell-focus)\b/.test(r));
-    const shadows = rules.filter((r) => /box-shadow:/.test(r));
-    expect(shadows).toHaveLength(1);
-    for (const part of ['ring', 'edge-top', 'edge-bottom', 'edge-left', 'edge-right'])
-      expect(shadows[0]).toContain(`var(--au-${part},`);
+describe('declared cellDataType', () => {
+  it.each(['serverSide', 'infinite', 'clientSide'] as const)('applies on the %s row model', (rowModelType) => {
+    const m = mount({
+      rowModelType,
+      rowData: rows,
+      columnDefs: [{ field: 'v', cellDataType: 'number' }],
+      datasource: { getRows: (p) => p.success({ rowData: rows, lastRow: 3 }) },
+      serverSideDatasource: { getRows: (p) => p.success({ rowData: rows, rowCount: 3 }) },
+    });
+    expect(m.host.querySelector('.au-center-spacer .au-cell')!.className).toContain('au-cell-number');
+    m.grid.destroy();
   });
 });

@@ -14,6 +14,7 @@ import {
   exportExcel,
   sheetPayload,
 } from './features/excel/excelExport.js';
+import { summarizeRanges } from './features/rangeStats.js';
 import { buildPivotCellContext } from './values/pivotContext.js';
 
 /** Concrete GridApi implementation — thin delegation over the context. */
@@ -281,7 +282,30 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
       node.setExpanded(expanded);
     },
 
+    getCellValue(node, colId) {
+      const col = ctx.columnModel.getColumn(colId);
+      return col ? ctx.values.getValue(node as RowNode<TData>, col) : undefined;
+    },
+    setPendingValues(entries) {
+      ctx.pending?.set(entries);
+    },
+    clearPendingValues() {
+      ctx.pending?.set([]);
+    },
+    getPendingValue(rowId, colId) {
+      return ctx.pending?.get(rowId, colId);
+    },
+    getPendingSummary() {
+      return ctx.pending?.getSummary() ?? { count: 0, up: 0, down: 0, unknown: 0 };
+    },
+    getRangeSummary(ranges) {
+      return summarizeRanges(ctx, ranges ?? ctx.range?.getCellRanges() ?? []);
+    },
     refreshCells(params) {
+      if (params?.cells) {
+        ctx.renderer.refreshExactCells(params.cells);
+        return;
+      }
       ctx.renderer.refreshCells({
         rowIds: params?.rowNodes ? new Set(params.rowNodes.map((n) => n.id)) : undefined,
         colIds: params?.colIds ? new Set(params.colIds) : undefined,

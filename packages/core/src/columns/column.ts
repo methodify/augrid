@@ -41,6 +41,8 @@ export class Column<TData = unknown> implements IColumn<TData> {
   constructor(colId: string, colDef: ColDef<TData>) {
     this.colId = colId;
     this.colDef = colDef;
+    // Declared types apply on every row model; only undeclared ones wait for data.
+    if (colDef.cellDataType !== undefined) this.cellDataType = colDef.cellDataType || 'object';
     this.visible = !colDef.hide;
     this.minWidth = colDef.minWidth ?? 40;
     this.maxWidth = colDef.maxWidth ?? 10000;

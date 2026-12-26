@@ -5,6 +5,7 @@ import type { ColDef } from './colDef.js';
 import type { FilterModelMap } from './filter.js';
 import type { GridApi } from './api.js';
 import type { PivotCellContext } from './pivot.js';
+import type { PendingSummary } from './cellStates.js';
 
 export interface AuEvent<TData = unknown> {
   type: string;
@@ -190,6 +191,11 @@ export interface FindChangedEvent<TData = unknown> extends AuEvent<TData> {
   activeIndex: number;
 }
 
+/** The pending overlay changed (`api.setPendingValues` / `clearPendingValues`). */
+export interface PendingValuesChangedEvent<TData = unknown> extends AuEvent<TData> {
+  summary: PendingSummary;
+}
+
 /** Row drag lifecycle (managed or consumer-driven reordering). */
 export interface RowDragEvent<TData = unknown> extends AuEvent<TData> {
   node: IRowNode<TData>;
@@ -239,6 +245,7 @@ export interface GridEventMap<TData = unknown> {
   cellValueChanged: CellValueChangedEvent<TData>;
   cellEditRequest: CellEditRequestEvent<TData>;
   cellEditRejected: CellEditRejectedEvent<TData>;
+  pendingValuesChanged: PendingValuesChangedEvent<TData>;
   rowValueChanged: RowEvent<TData>;
   pasteStart: PasteEvent<TData>;
   pasteEnd: PasteEvent<TData>;

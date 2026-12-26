@@ -13,6 +13,8 @@ import type { FilterModel, FilterModelMap } from './filter.js';
 import type { GridEventListener, GridEventName } from './events.js';
 import type { GridOptions } from './gridOptions.js';
 import type { PivotCellContext } from './pivot.js';
+import type { PendingCellInfo, PendingSummary, PendingValue } from './cellStates.js';
+import type { RangeSummary } from './statusBar.js';
 
 export interface RowDataTransaction<TData = unknown> {
   add?: TData[];
@@ -217,6 +219,8 @@ export interface GridApi<TData = unknown> {
   getCellRanges(): CellRange[];
   addCellRange(range: CellRange): void;
   clearCellSelection(): void;
+  /** Aggregate stored values over `ranges` (default: the current selection). Never triggers loading. */
+  getRangeSummary(ranges?: CellRange[]): RangeSummary;
 
   /* focus / navigation */
   getFocusedCell(): CellPosition | null;
@@ -246,7 +250,25 @@ export interface GridApi<TData = unknown> {
   setRowNodeExpanded(node: IRowNode<TData>, expanded: boolean, expandParents?: boolean): void;
 
   /* rendering */
-  refreshCells(params?: { rowNodes?: IRowNode<TData>[]; colIds?: string[]; force?: boolean }): void;
+  /**
+   * Re-render cells. `rowNodes` and `colIds` combine as every row × every
+   * column; `cells` names exact cells instead and leaves all others untouched.
+   */
+  refreshCells(params?: {
+    rowNodes?: IRowNode<TData>[];
+    colIds?: string[];
+    cells?: { rowId: string; colId: string }[];
+    force?: boolean;
+  }): void;
+  /** A cell's stored value (after valueGetter / aggregation), ignoring pending previews. */
+  getCellValue(node: IRowNode<TData>, colId: string): unknown;
+
+  /* pending previews: shown in place of stored values, never written to data */
+  /** Replace the whole overlay in one step; only cells that differ repaint. */
+  setPendingValues(entries: PendingValue[]): void;
+  clearPendingValues(): void;
+  getPendingValue(rowId: string, colId: string): PendingCellInfo | undefined;
+  getPendingSummary(): PendingSummary;
   redrawRows(params?: { rowNodes?: IRowNode<TData>[] }): void;
   refreshHeader(): void;
   flashCells(params?: { rowNodes?: IRowNode<TData>[]; colIds?: string[] }): void;

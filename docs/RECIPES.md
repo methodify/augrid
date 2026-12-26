@@ -590,6 +590,96 @@ Unmanaged: drive your own reorder from `rowDragEnter/Move/Leave/End`
 paints an opaque background); sorting/filtering recompute spans, so design
 span groups that survive your grid's interactions.
 
+## Cell states: marks, grounds and decorations
+
+Name the states of a cell in the column, and describe each state once on the grid:
+
+```ts
+createGrid(el, {
+  cellStates: {
+    // Key order is priority: the first state that defines a property wins it.
+    over:   { mark: 'M7 1H9V10H7Z M7 12H9V15H7Z', markColor: 'var(--red)', foreground: 'var(--red)', label: 'Over limit' },
+    pinned: { mark: '<svg viewBox="0 0 16 16" …>…</svg>', label: 'Pinned' },
+    moved:  { underline: true },      // --au-cell-underline-color / -width
+    na:     { hatch: true },          // --au-cell-hatch-color
+    note:   { flag: true },           // --au-cell-flag-color / -size
+  },
+  defaultColDef: { cellState: (p) => statesFor(p.node, p.colDef.field) },  // string | string[] | null
+  theme: { params: { cellMarkGutter: '14px' } },   // 0 by default, which hides marks
+});
+
+// Something changed on a few scattered cells:
+api.refreshCells({ cells: [{ rowId: 'bags', colId: 'aug' }, { rowId: 'hats', colId: 'oct' }] });
+```
+
+- One mark shows per cell, but every state keeps styling it and stays in
+  `data-au-state`, so CSS and tests can match `[data-au-state~="over"]`.
+- `mark` is SVG path data on a 16×16 grid, an `<svg>` string, or a CSS image. It's
+  used as a mask: shape comes from alpha, color from `markColor`.
+- Paint order: column ground, state ground, hatch, hover / selection / range tint,
+  value and mark, underline / meter / flag, column rules, range frame.
+- A `cellClass` with its own background can join in: add the class
+  `au-cell-ground` and row tints paint over it too.
+- `cellMeter: (p) => 0.6` draws a thin bar along the foot of the cell.
+
+## Previewing an edit before it is applied
+
+Pending values show in place of stored ones without touching data. Sort, filter,
+aggregation, copy, export, undo and `getState()` keep using stored values.
+
+```ts
+onCellEditRequest: async (e) => {               // with readOnlyEdit
+  const moved = await server.preview(e.node.id, e.colId, e.newValue);
+  api.setPendingValues(moved);                  // [{ rowId, colId, value, from }]
+  const { count } = api.getPendingSummary();    // "1 edit, 15 cells move, not applied"
+},
+
+// Cancel: api.clearPendingValues();
+// Apply:  save, refresh the data, then clear once the new rows are in.
+```
+
+- `rowId` is what `getRowId` returns. Rows that aren't loaded or expanded pick
+  up their preview when they render.
+- `from` is the stored value. It sets the direction; without it the direction is
+  `unknown`. Entries where `value` equals `from` aren't counted.
+- Each call replaces the whole overlay, and only cells that differ repaint.
+- Cells get the states `pending` and `pending-up` / `-down` / `-same` /
+  `-unknown`. List them in `cellStates` to set their look and priority.
+- `params.pending` reaches formatters, renderers, class rules and tooltips, so a
+  tooltip can show "900 → 990" from `p.pending.from` and `p.pending.value`.
+
+## Marking columns: over-line, ground and rule
+
+```ts
+{
+  field: 'may',
+  headerOverline: (p) => periodStatus(p.column.getColId()),  // "actual", "now", …
+  columnGround: 'var(--closed-ground)',
+  columnRule: { style: 'double' },    // side, style, width, color
+}
+```
+
+Each can be a callback; `api.refreshHeader()` runs them again. The leaf header
+level grows once by `headerOverlineHeight` (12px) if any displayed column has an
+over-line. Rules run from the leaf header to the last row, through pinned rows.
+
+## Status bar
+
+```ts
+createGrid(el, {
+  cellSelection: true,
+  statusBar: {
+    aggregates: ['sum', 'avg', 'count'],
+    right: reactComponent(Legend),    // element, function, or framework component
+  },
+});
+```
+
+Cells in overlapping ranges count once. `api.getRangeSummary()` returns the same
+figures for your own UI. It never loads rows: missing ones are reported in
+`unloadedRows` with `partial: true`. Style it with `--au-status-bar-height`,
+`-background-color`, `-foreground-color` and `-font-size`.
+
 ## Persisting user layout
 
 ```ts

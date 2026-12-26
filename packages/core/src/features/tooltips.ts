@@ -21,7 +21,7 @@ interface ResolvedTip<TData> {
  * content into the grid-managed element; `tooltipInteraction` keeps the
  * tooltip open while the pointer is over it.
  *
- * Hover-surface precedence (decided, not emergent — AUG-34): (1) a series
+ * Hover-surface precedence (decided, not emergent): (1) a series
  * sparkline's point readout owns its column's hover unless the column sets
  * `suppressInteraction`; (2) this service (string or component tooltips);
  * (3) app-side cellMouseOver/cellMouseOut hovercards — those events always
@@ -102,7 +102,7 @@ export class TooltipService implements ITooltipService {
         // cast: kernel Column currently fails IColumn assignability (getAggFunc variance)
         column: column as unknown as IColumn<any>,
         colDef,
-        value: this.ctx.values.getValue(node, column),
+        ...this.shownValue(node, column),
       });
       tip = v == null || v === '' ? null : String(v);
     }
@@ -114,6 +114,12 @@ export class TooltipService implements ITooltipService {
       if (!colDef.tooltipComponent || hasStringSource) return null;
     }
     return { node, column, tip };
+  }
+
+  /** What the cell displays: the pending preview, else the stored value. */
+  private shownValue(node: ResolvedTip<any>['node'], column: Column<any>) {
+    const pending = this.ctx.pending?.get(node.id, column.colId);
+    return pending ? { value: pending.value, pending } : { value: this.ctx.values.getValue(node, column) };
   }
 
   private show(
@@ -156,7 +162,7 @@ export class TooltipService implements ITooltipService {
         node: resolved.node,
         column: resolved.column as unknown as IColumn<any>,
         colDef,
-        value: this.ctx.values.getValue(resolved.node, resolved.column),
+        ...this.shownValue(resolved.node, resolved.column),
         tip: resolved.tip,
         rowIndex,
       };

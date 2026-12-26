@@ -348,6 +348,11 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
           // tooltipField is omitted: it reads row data, which aggregate rows lack.
           tooltipValueGetter: src.tooltipValueGetter,
           tooltipComponent: src.tooltipComponent,
+          cellState: src.cellState,
+          cellMeter: src.cellMeter,
+          columnGround: src.columnGround,
+          columnRule: src.columnRule,
+          headerOverline: src.headerOverline,
           enableCellChangeFlash: src.enableCellChangeFlash,
           excelNumberFormat: src.excelNumberFormat,
           sortable: true,

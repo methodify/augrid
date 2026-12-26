@@ -13,6 +13,8 @@ export type * from './types/gridOptions.js';
 export type * from './types/api.js';
 export type * from './types/pivot.js';
 export type * from './types/menu.js';
+export type * from './types/cellStates.js';
+export type * from './types/statusBar.js';
 export { isColGroupDef } from './types/colDef.js';
 
 export type { GridContext, FrameworkAdapter } from './context.js';

@@ -65,6 +65,12 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
     return this.knownRowCount ?? this.virtualRowCount;
   }
 
+  peekRow(index: number): RowNode<TData> | undefined {
+    const size = this.blockSize();
+    const b = Math.floor(index / size);
+    return this.blocks.get(b)?.nodes[index - b * size];
+  }
+
   getRow(index: number): RowNode<TData> | undefined {
     if (index < 0) return undefined;
     const size = this.blockSize();

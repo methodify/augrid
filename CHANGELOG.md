@@ -5,6 +5,32 @@ All notable changes to AuGrid will be documented in this file. Versions follow
 
 ## Unreleased
 
+- **Cell states.** `colDef.cellState` returns state names for a cell, written to
+  `data-au-state`. The `cellStates` grid option says how each looks: `mark`,
+  `ground`, `hatch`, `underline`, `flag`, `foreground`. Key order is priority.
+  Marks sit in a reserved gutter (`--au-cell-mark-gutter`) shared by headers and
+  cells, so figures stay aligned. `colDef.cellMeter` draws a thin foot bar.
+- **Pending values.** `setPendingValues()`, `clearPendingValues()`,
+  `getPendingValue()`, `getPendingSummary()` and the `pendingValuesChanged`
+  event preview values in place without writing to data. Formatters, renderers,
+  class rules and tooltips receive `params.pending`.
+- **Exact-cell refresh:** `refreshCells({ cells: [{ rowId, colId }] })`.
+- **Columns:** `columnGround`, `columnRule` and `headerOverline`, each a value or
+  a callback re-read on `refreshHeader()`.
+- **Range selection is one frame** above all cells, with a fill that tints a
+  cell's ground instead of replacing it. New: `--au-range-selection-border-width`,
+  `--au-focus-border-width`, `--au-row-hover-tint`, `--au-selected-row-tint`. The
+  `au-range-top/right/bottom/left` classes remain on cells but no longer paint.
+- **Status bar:** the `statusBar` option, plus `getRangeSummary()` and
+  `getCellValue()`.
+- **Theme variables:** `--au-header-font-weight`, `--au-header-foreground-color`,
+  `--au-cell-font-weight`, `--au-group-row-font-weight`,
+  `--au-group-row-background-color`, `--au-pinned-column-border-color`.
+- **Fix: a declared `cellDataType` now applies on the server-side and infinite
+  row models.** It was ignored there, so number columns aligned left.
+  **Behavior change:** edits in those columns now arrive in `cellEditRequest`
+  as numbers rather than strings.
+
 - **Fix: theme density and height params now change real row and header
   height.** `density` and `theme.params.rowHeight` / `headerHeight` set CSS
   variables that nothing read, so rows stayed 32px and headers 36px. The
@@ -82,8 +108,7 @@ interaction surface.
   with no active sort/group — the handle hides otherwise). Events
   `rowDragEnter/Move/Leave/End`; Escape cancels; drop indicator line;
   post-drag click suppression from day one.
-- **Cell spanning**: `colDef.colSpan` / `colDef.rowSpan` callbacks
-  (AG-compatible). colSpan widens over covered cells (which render nothing),
+- **Cell spanning**: `colDef.colSpan` / `colDef.rowSpan` callbacks. colSpan widens over covered cells (which render nothing),
   clipped at region edges; rowSpan grows the cell over the rows below at the
   render layer (`.au-cell-span`).
 - Fix: expansion state changes (chevron rotation) now repaint recycled cells

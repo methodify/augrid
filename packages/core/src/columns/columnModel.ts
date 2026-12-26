@@ -521,6 +521,7 @@ export class ColumnModel<TData = unknown> {
       const col = this.secondaryColumns?.find((c) => c.colId === def.colId);
       if (col) col.colDef = def;
     }
+    this.invalidate();
   }
 
   /**
@@ -662,7 +663,7 @@ export class ColumnModel<TData = unknown> {
     const userDef = this.ctx.options.get('autoGroupColumnDef') ?? {};
     if (userDef.cellRenderer && !this.warnedAutoGroupRenderer) {
       // Accepted-and-ignored config is worse than a loud one: a consumer
-      // shipped believing this rendered (AUG report). Warn once.
+      // shipped believing this rendered (consumer report). Warn once.
       this.warnedAutoGroupRenderer = true;
       console.warn(
         'AuGrid: autoGroupColumnDef.cellRenderer is not supported — the group cell ' +

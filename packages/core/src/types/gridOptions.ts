@@ -5,6 +5,8 @@ import type { GetContextMenuItems } from './menu.js';
 import type { GroupKey, ServerSideDatasource } from './serverSide.js';
 import type { IRowNode } from './rowNode.js';
 import type { GridApi } from './api.js';
+import type { CellStateDefs } from './cellStates.js';
+import type { StatusBarOptions } from './statusBar.js';
 
 /* ----------------------------------------------------------- infinite model */
 
@@ -125,7 +127,14 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
   getRowHeight?: (params: { node: IRowNode<TData>; data: TData | undefined }) => number | null;
   /** Height of one header level in px. Unset: `theme.params.headerHeight`, then theme density, then 36. */
   headerHeight?: number;
+  /** Px added to the leaf header level when a displayed column has a `headerOverline`. Default 12. */
+  headerOverlineHeight?: number;
   floatingFiltersHeight?: number;
+
+  /** How named cell states look; key order is priority. See `ColDef.cellState`. */
+  cellStates?: CellStateDefs;
+  /** Bar at the foot of the grid: selection summary plus host slots. Needs `cellSelection` for the summary. */
+  statusBar?: boolean | StatusBarOptions<TData>;
 
   /* pinned rows */
   pinnedTopRowData?: TData[];

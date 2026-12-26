@@ -15,6 +15,8 @@ export interface IRowModel<TData = unknown> {
 
   getRowCount(): number;
   getRow(index: number): RowNode<TData> | undefined;
+  /** getRow without side effects: undefined instead of requesting a missing block. */
+  peekRow?(index: number): RowNode<TData> | undefined;
   getRowNode(id: string): RowNode<TData> | undefined;
 
   /** Total pixel height of all displayed rows. */

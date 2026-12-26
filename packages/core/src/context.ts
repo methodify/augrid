@@ -1,3 +1,6 @@
+import type { PendingService } from './features/pendingService.js';
+import type { CellStates } from './features/cellStates.js';
+import type { StatusBar } from './features/statusBar.js';
 import type { CellPosition, CellRange, RowPinnedPosition, SortModelItem } from './types/base.js';
 import type { FilterModel, FilterModelMap } from './types/filter.js';
 import type { GridApi } from './types/api.js';
@@ -41,6 +44,12 @@ export interface ISelectionService<TData = unknown> {
   destroy(): void;
 }
 
+export interface RangeFrame {
+  minRow: number;
+  maxRow: number;
+  colSet: ReadonlySet<string>;
+}
+
 export interface IRangeService<TData = unknown> {
   getCellRanges(): CellRange[];
   addCellRange(range: CellRange): void;
@@ -53,6 +62,9 @@ export interface IRangeService<TData = unknown> {
    */
   getLatestRangeEnd(): CellPosition | null;
   clearCellSelection(): void;
+  /** Ranges as normalized rectangles, for drawing frames. The last one owns the fill handle. */
+  getFrames(): readonly RangeFrame[];
+  isFillHandleVisible(): boolean;
   /** Cell paint flags for the renderer. Bit flags: 1 in-range, 2 top, 4 right, 8 bottom, 16 left, 32 fill-handle-cell. */
   getCellFlags(rowIndex: number, colId: string): number;
   onCellMouseDown(pos: CellPosition, e: MouseEvent): void;
@@ -291,6 +303,10 @@ export interface GridContext<TData = unknown> {
   } | null;
   columnResize: IColumnResizeService | null;
   tooltips: ITooltipService | null;
+  /** Absent only in partial test contexts. */
+  pending?: PendingService<TData>;
+  cellStates?: CellStates<TData>;
+  statusBar?: StatusBar<TData>;
   frameworkAdapter: FrameworkAdapter | null;
 
   /** Schedule a render pass on the next animation frame (idempotent). */

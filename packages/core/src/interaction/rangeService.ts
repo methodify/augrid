@@ -151,6 +151,14 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
 
   /* ----------------------------------------------------------- paint flags */
 
+  getFrames(): readonly { minRow: number; maxRow: number; colSet: ReadonlySet<string> }[] {
+    return this.meta;
+  }
+
+  isFillHandleVisible(): boolean {
+    return this.fillEnabledCache;
+  }
+
   getCellFlags(rowIndex: number, colId: string): number {
     let flags = 0;
     const meta = this.meta;

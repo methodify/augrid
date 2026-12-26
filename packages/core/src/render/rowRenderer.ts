@@ -5,11 +5,13 @@ import { SparklineCell } from '../features/sparkline/sparklineRenderer.js';
 
 /** Cell padding allowance so the mark never touches the cell border. */
 const SPARKLINE_INSET = 8;
-import { RANGE_BOTTOM, RANGE_HANDLE, RANGE_IN, RANGE_LEFT, RANGE_RIGHT, RANGE_TOP } from '../context.js';
+import { RANGE_BOTTOM, RANGE_IN, RANGE_LEFT, RANGE_RIGHT, RANGE_TOP } from '../context.js';
 import { el } from '../utils/dom.js';
 import { toDisplayString } from '../utils/general.js';
 import type { CellRendererComp, CellRendererParams } from '../types/colDef.js';
 import type { IColumn } from '../types/column.js';
+import type { PendingCellInfo } from '../types/cellStates.js';
+import type { ResolvedCellStates } from '../features/cellStates.js';
 
 const INDENT_PX = 20;
 
@@ -42,7 +44,9 @@ class CellCtrl<TData> {
    * so a framework's asynchronous unmount still finds its container intact.
    */
   private fwWrapper: HTMLElement | null = null;
-  private handleEl: HTMLElement | null = null;
+  private lastStates: ResolvedCellStates | null = null;
+  private lastGround: string | null = null;
+  private markEl: HTMLElement | null = null;
   private lastContentKey = '';
 
   constructor(private ctx: GridContext<TData>, readonly colId: string) {
@@ -129,9 +133,11 @@ class CellCtrl<TData> {
     if (findFlags === 1) cls += ' au-find-match';
     else if (findFlags === 2) cls += ' au-find-match au-find-active';
     if (node.__loading) cls += ' au-cell-loading';
-    cls += this.userClasses(node, column, displayIndex);
+    const pending = node.rowPinned == null ? ctx.pending?.get(node.id, this.colId) : undefined;
+    cls += this.userClasses(node, column, displayIndex, pending);
+    cls += this.syncDecorations(node, column, displayIndex, pending);
     e.className = cls;
-    this.applyUserStyle(node, column, displayIndex);
+    this.applyUserStyle(node, column, displayIndex, pending);
 
     if (editing) {
       if (this.lastContentKey !== '__editor') {
@@ -142,28 +148,100 @@ class CellCtrl<TData> {
       return;
     }
 
-    this.renderContent(node, column, displayIndex);
+    this.renderContent(node, column, displayIndex, pending);
     this.syncMasterChevron(node);
     this.syncRowDragHandle(node, column);
-
-    if (rangeFlags & RANGE_HANDLE) {
-      if (!this.handleEl || this.handleEl.parentElement !== e) {
-        const handle = el('div', 'au-fill-handle');
-        handle.setAttribute('data-au-fill-handle', '1');
-        e.appendChild(handle);
-        this.handleEl = handle;
-      }
-    } else if (this.handleEl) {
-      this.handleEl.remove();
-      this.handleEl = null;
-    }
+    this.syncMark();
   }
 
-  private userClasses(node: RowNode<TData>, column: Column<TData>, rowIndex: number): string {
+  /**
+   * Named states, column ground and foot meter: writes the state attribute and
+   * the inline custom properties, returns the classes that paint them.
+   */
+  private syncDecorations(
+    node: RowNode<TData>,
+    column: Column<TData>,
+    rowIndex: number,
+    pending: PendingCellInfo | undefined,
+  ): string {
+    const def = column.getColDef();
+    const st = this.elCell.style;
+    let cls = '';
+
+    const ground = this.ctx.renderer.getColumnGround?.(this.colId) ?? null;
+    if (ground !== this.lastGround) {
+      if (ground) st.setProperty('--au-i-column-ground', ground);
+      else st.removeProperty('--au-i-column-ground');
+      this.lastGround = ground;
+    }
+    if (ground) cls += ' au-cell-ground au-column-ground';
+
+    let names: string[] | null = null;
+    if (!node.__loading) {
+      if (def.cellState) {
+        const v =
+          typeof def.cellState === 'function'
+            ? def.cellState(this.cellParams(node, column, rowIndex, pending))
+            : def.cellState;
+        if (v) names = typeof v === 'string' ? v.split(' ') : v;
+      }
+      if (pending) names = [...(names ?? []), 'pending', `pending-${pending.direction}`];
+    }
+    const states = names && names.length > 0 ? (this.ctx.cellStates?.resolve(names) ?? null) : null;
+    if (states !== this.lastStates) {
+      for (const [k] of this.lastStates?.vars ?? []) st.removeProperty(k);
+      for (const [k, v] of states?.vars ?? []) st.setProperty(k, v);
+      if (states) this.elCell.setAttribute('data-au-state', states.attr);
+      else this.elCell.removeAttribute('data-au-state');
+      this.lastStates = states;
+    }
+    if (states) cls += states.cls;
+
+    if (def.cellMeter && !node.__loading) {
+      const v = def.cellMeter(this.cellParams(node, column, rowIndex, pending));
+      if (typeof v === 'number' && v > 0) {
+        st.setProperty('--au-i-meter', `${Math.min(1, v) * 100}%`);
+        cls += ' au-cell-decor';
+      } else st.removeProperty('--au-i-meter');
+    }
+    return cls;
+  }
+
+  /** The mark element; runs after renderContent, which may have cleared the cell. */
+  private syncMark(): void {
+    const mark = this.lastStates?.mark;
+    if (!mark) {
+      this.markEl?.remove();
+      this.markEl = null;
+      return;
+    }
+    if (!this.markEl) this.markEl = el('span', 'au-cell-mark');
+    const m = this.markEl;
+    m.style.setProperty('--au-i-mark', mark.image);
+    if (mark.color) m.style.setProperty('--au-i-mark-color', mark.color);
+    else m.style.removeProperty('--au-i-mark-color');
+    if (mark.label) {
+      m.setAttribute('role', 'img');
+      m.setAttribute('aria-label', mark.label);
+      m.removeAttribute('aria-hidden');
+    } else {
+      m.removeAttribute('role');
+      m.removeAttribute('aria-label');
+      m.setAttribute('aria-hidden', 'true');
+    }
+    if (m.parentElement !== this.elCell) this.elCell.appendChild(m);
+  }
+
+  private userClasses(
+    node: RowNode<TData>,
+    column: Column<TData>,
+    rowIndex: number,
+    pending: PendingCellInfo | undefined,
+  ): string {
     const def = column.getColDef();
     if (!def.cellClass && !def.cellClassRules) return '';
     let extra = '';
-    const params = this.cellParams(node, column, rowIndex);
+    const params = this.cellParams(node, column, rowIndex, pending);
     if (def.cellClass) {
       const v = typeof def.cellClass === 'function' ? def.cellClass(params) : def.cellClass;
       if (v) extra += ' ' + (Array.isArray(v) ? v.join(' ') : v);
@@ -176,17 +254,27 @@ class CellCtrl<TData> {
     return extra;
   }
 
-  private applyUserStyle(node: RowNode<TData>, column: Column<TData>, rowIndex: number): void {
+  private applyUserStyle(
+    node: RowNode<TData>,
+    column: Column<TData>,
+    rowIndex: number,
+    pending: PendingCellInfo | undefined,
+  ): void {
     const def = column.getColDef();
     if (!def.cellStyle) return;
     const style =
       typeof def.cellStyle === 'function'
-        ? def.cellStyle(this.cellParams(node, column, rowIndex))
+        ? def.cellStyle(this.cellParams(node, column, rowIndex, pending))
         : def.cellStyle;
     if (style) Object.assign(this.elCell.style, style);
   }
 
-  private cellParams(node: RowNode<TData>, column: Column<TData>, rowIndex: number) {
+  private cellParams(
+    node: RowNode<TData>,
+    column: Column<TData>,
+    rowIndex: number,
+    pending: PendingCellInfo | undefined,
+  ) {
     return {
       api: this.ctx.api,
       context: this.ctx.options.get('context'),
@@ -194,8 +282,9 @@ class CellCtrl<TData> {
       node,
       column,
       colDef: column.getColDef(),
-      value: this.ctx.values.getValue(node, column),
+      value: pending ? pending.value : this.ctx.values.getValue(node, column),
       rowIndex,
+      ...(pending && { pending }),
     };
   }
 
@@ -220,10 +309,15 @@ class CellCtrl<TData> {
     this.elCell.textContent = '';
     this.valueSpan = null;
     this.sparkline = null;
-    this.handleEl = null;
+    this.markEl = null;
   }
 
-  private renderContent(node: RowNode<TData>, column: Column<TData>, rowIndex: number): void {
+  private renderContent(
+    node: RowNode<TData>,
+    column: Column<TData>,
+    rowIndex: number,
+    pending: PendingCellInfo | undefined,
+  ): void {
     const ctx = this.ctx;
     const e = this.elCell;
 
@@ -267,8 +361,8 @@ class CellCtrl<TData> {
       return;
     }
 
-    const value = ctx.values.getValue(node, column);
-    const formatted = ctx.values.formatValue(node, column, value);
+    const value = pending ? pending.value : ctx.values.getValue(node, column);
+    const formatted = ctx.values.formatValue(node, column, value, pending);
     const def = column.getColDef();
 
     // Sparkline columns: an SVG mark drawn from the cell's series. Sized from
@@ -320,7 +414,7 @@ class CellCtrl<TData> {
     if (renderer && (!node.group || node.footer || node.data !== undefined || column.secondary || (node.aggData && column.colId in (node.aggData ?? {})))) {
       const contentKey = `__renderer|${node.id}`;
       const params: CellRendererParams<TData> = {
-        ...this.cellParams(node, column, rowIndex),
+        ...this.cellParams(node, column, rowIndex, pending),
         value,
         valueFormatted: formatted,
         refreshCell: () => ctx.scheduleRender(),
@@ -375,7 +469,7 @@ class CellCtrl<TData> {
     }
 
     // group rows show agg values in value columns; blank elsewhere
-    if (node.group && !column.secondary && node.data === undefined && !(node.aggData && column.colId in node.aggData)) {
+    if (!pending && node.group && !column.secondary && node.data === undefined && !(node.aggData && column.colId in node.aggData)) {
       this.setTextContent('');
       return;
     }
@@ -779,6 +873,12 @@ class RegionRow<TData> {
     }
   }
 
+  invalidateCell(colId: string): boolean {
+    const cell = this.cells.get(colId);
+    cell?.invalidate();
+    return !!cell;
+  }
+
   getCellElement(colId: string): HTMLElement | null {
     return this.cells.get(colId)?.elCell ?? null;
   }
@@ -1007,6 +1107,11 @@ export class RowBand<TData> {
       row.right.invalidateCells(colIds);
       row.clsNode = null;
     }
+  }
+
+  invalidateCell(rowId: string, colId: string): void {
+    const row = this.rows.get(rowId);
+    if (row && !row.center.invalidateCell(colId) && !row.left.invalidateCell(colId)) row.right.invalidateCell(colId);
   }
 
   invalidateRows(rowIds: Set<string>, colIds?: Set<string>): void {

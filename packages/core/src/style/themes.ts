@@ -15,6 +15,8 @@ export const LIGHT_PARAMS: Record<string, string> = {
   footerRowBackgroundColor: '#f6f8fa',
   accentColor: '#2563eb',
   focusBorderColor: '#2563eb',
+  rowHoverTint: 'rgba(24, 29, 31, 0.05)',
+  selectedRowTint: 'rgba(37, 99, 235, 0.12)',
   rangeSelectionBackgroundColor: 'rgba(37, 99, 235, 0.12)',
   rangeSelectionBorderColor: '#2563eb',
   valueChangeFlashColor: '#fde68a',
@@ -37,6 +39,8 @@ export const DARK_PARAMS: Record<string, string> = {
   footerRowBackgroundColor: '#1c2025',
   accentColor: '#60a5fa',
   focusBorderColor: '#60a5fa',
+  rowHoverTint: 'rgba(255, 255, 255, 0.06)',
+  selectedRowTint: 'rgba(96, 165, 250, 0.2)',
   rangeSelectionBackgroundColor: 'rgba(96, 165, 250, 0.16)',
   rangeSelectionBorderColor: '#60a5fa',
   valueChangeFlashColor: '#78350f',
@@ -62,6 +66,8 @@ export const THEME_CSS = `
     --au-footer-row-background-color: ${DARK_PARAMS.footerRowBackgroundColor};
     --au-accent-color: ${DARK_PARAMS.accentColor};
     --au-focus-border-color: ${DARK_PARAMS.focusBorderColor};
+    --au-row-hover-tint: ${DARK_PARAMS.rowHoverTint};
+    --au-selected-row-tint: ${DARK_PARAMS.selectedRowTint};
     --au-range-selection-background-color: ${DARK_PARAMS.rangeSelectionBackgroundColor};
     --au-range-selection-border-color: ${DARK_PARAMS.rangeSelectionBorderColor};
     --au-value-change-flash-color: ${DARK_PARAMS.valueChangeFlashColor};

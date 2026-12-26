@@ -48,12 +48,23 @@ export class HeaderRenderer<TData> {
     this.els.header.addEventListener('keydown', this.onHeaderKeyDown);
   }
 
+  /** Geometry of the last build, for overlays aligned with the header. */
+  leafTop = 0;
+  /** Header plus floating-filter row. */
+  totalHeight = 0;
+  /** Px reserved above leaf labels; 0 unless a displayed column has an overline. */
+  private overlineHeight = 0;
+
   refresh(): void {
     this.runCleanups();
 
     const layout = this.ctx.columnModel.getHeaderLayout();
     const headerHeight = this.ctx.options.get('headerHeight') ?? 36;
-    const totalH = layout.depth * headerHeight;
+    this.overlineHeight = this.ctx.columnModel.getDisplayed().all.some((c) => c.getColDef().headerOverline != null)
+      ? (this.ctx.options.get('headerOverlineHeight') ?? 12)
+      : 0;
+    const totalH = layout.depth * headerHeight + this.overlineHeight;
+    this.leafTop = (layout.depth - 1) * headerHeight;
     const widths = this.ctx.columnModel.getRegionWidths();
     // aria-colindex follows the displayed column order across all regions (1-based).
     const displayedAll = this.ctx.columnModel.getDisplayed().all;
@@ -72,7 +83,7 @@ export class HeaderRenderer<TData> {
         row.style.left = '0';
         row.style.top = `${lvl * headerHeight}px`;
         row.style.width = '100%';
-        row.style.height = `${headerHeight}px`;
+        row.style.height = `${headerHeight + (lvl === layout.depth - 1 ? this.overlineHeight : 0)}px`;
         container.appendChild(row);
         rows.push(row);
       }
@@ -113,6 +124,8 @@ export class HeaderRenderer<TData> {
     this.els.header.style.height = `${totalH}px`;
 
     this.refreshFloatingFilters(widths);
+    this.totalHeight =
+      totalH + (this.shouldShowFloating() ? (this.ctx.options.get('floatingFiltersHeight') ?? 36) : 0);
     this.updateSortIndicators();
   }
 
@@ -146,7 +159,12 @@ export class HeaderRenderer<TData> {
     // Cell lives inside its starting level's role='row' wrapper; a leaf cell
     // spanning multiple visual levels keeps the increased height.
     cell.style.top = '0px';
-    cell.style.height = `${(depth - level) * headerHeight}px`;
+    cell.style.height = `${(depth - level) * headerHeight + this.overlineHeight}px`;
+    const ground = this.ctx.renderer?.getColumnGround?.(col.colId);
+    if (ground) {
+      cell.className += ' au-column-ground';
+      cell.style.setProperty('--au-i-column-ground', ground);
+    }
     if (def.headerTooltip) cell.title = def.headerTooltip;
     const colIndex = colIndexes.get(col.colId);
     if (colIndex != null) cell.setAttribute('aria-colindex', String(colIndex));
@@ -200,7 +218,17 @@ export class HeaderRenderer<TData> {
       const text = el('span', 'au-header-cell-text');
       text.textContent = params.displayName;
       label.appendChild(text);
-      cell.appendChild(label);
+      if (this.overlineHeight > 0) {
+        // Every leaf reserves the line, so labels share one baseline.
+        const over = el('span', 'au-header-overline');
+        const o = def.headerOverline;
+        over.textContent =
+          (typeof o === 'function' ? o({ api: params.api, context: params.context, column: col, colDef: def }) : o) ?? '';
+        over.style.height = `${this.overlineHeight}px`;
+        const stack = el('span', 'au-header-stack');
+        stack.append(over, label);
+        cell.appendChild(stack);
+      } else cell.appendChild(label);
       if (sortable) {
         cell.className += ' au-sortable';
         cell.setAttribute('data-au-sort-col', col.colId);

@@ -129,8 +129,8 @@ CHANGELOG.md): pivot write-back with intersection-keyed `cellEditRequest`, conte
 header column menus, side-bar tool panels (columns chooser with group/value/pivot drop
 zones; filters panel), find-in-grid, and the server-side row model (lazy per-parent
 group expansion with server-computed aggregates and write-back at any grain), and
-zero-dependency Excel (.xlsx) export, and in-cell sparklines. Roadmap (v1.x):
-master/detail, row drag, cell spanning,
-Angular/Vue/Svelte wrappers.
+zero-dependency Excel (.xlsx) export, in-cell sparklines, master/detail, row drag, cell
+spanning, named cell states with marks, pending (preview) values, column rules and
+grounds, header over-lines, and a status bar. Roadmap (v1.x): Angular/Vue/Svelte wrappers.
 
 MIT — see LICENSE.

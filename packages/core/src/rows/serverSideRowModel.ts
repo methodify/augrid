@@ -170,6 +170,12 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
     return this.slots.length;
   }
 
+  peekRow(index: number): RowNode<TData> | undefined {
+    this.ensureSlots();
+    const slot = this.slots[index];
+    return slot && this.loadedNode(slot.store, slot.childIdx);
+  }
+
   getRow(index: number): RowNode<TData> | undefined {
     this.ensureSlots();
     const slot = this.slots[index];
