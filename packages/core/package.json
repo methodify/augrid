@@ -35,7 +35,7 @@
     "url": "git+https://github.com/methodify/augrid.git",
     "directory": "packages/core"
   },
-  "homepage": "https://methodify.github.io/augrid/",
+  "homepage": "https://augrid.dev/",
   "bugs": "https://github.com/methodify/augrid/issues",
   "author": "Bryon Williams"
 }

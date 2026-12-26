@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
  * A broken package build then fails the deploy instead of shipping a demo that
  * only works from source.
  *
- * `base` targets GitHub Pages project hosting (served from /augrid/);
- * set AUGRID_BASE to deploy elsewhere.
+ * `base` is the root: the site is served from https://augrid.dev/. Set
+ * AUGRID_BASE to deploy under a subpath.
  */
 export default defineConfig(({ command, isPreview }) => {
   // `vite preview` reports command === 'serve' but serves the production
@@ -20,7 +20,7 @@ export default defineConfig(({ command, isPreview }) => {
   // index.html fallback.
   const isDevServer = command === 'serve' && !isPreview;
   return {
-    base: isDevServer ? '/' : (process.env.AUGRID_BASE ?? '/augrid/'),
+    base: isDevServer ? '/' : (process.env.AUGRID_BASE ?? '/'),
     plugins: [react()],
     resolve: {
       alias: isDevServer

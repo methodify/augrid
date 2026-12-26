@@ -6,7 +6,7 @@ grids charge per-developer prices for — row grouping, aggregation, **pivoting*
 **range selection**, **fill handle**, **clipboard**, tree data, set filters, undo/redo —
 free, in one small, zero-dependency package.
 
-### ▶ [Try it live — methodify.github.io/augrid](https://methodify.github.io/augrid/)
+### ▶ [Try it live — augrid.dev](https://augrid.dev/)
 
 1M rows, editable pivots, server-side trees, sparklines, Excel export — the real grid
 running in your browser, no install.
@@ -61,7 +61,7 @@ import { AuGrid, reactComponent } from '@augrid/react';
 | | Typical enterprise grid | AuGrid |
 |---|---|---|
 | Pivoting, ranges, clipboard, grouping, tree data | Paid tier ($1k+/dev/yr) | **Free, MIT** |
-| Core bundle (min+gzip) | 200–300 kB+ | **47 kB** |
+| Core bundle (min+gzip) | 200–300 kB+ | **~79 kB** |
 | Runtime dependencies | — | **Zero** |
 | Server write-back editing | possible | **first-class** (`readOnlyEdit` + `cellEditRequest` on every edit/paste/fill) |
 | Web component | rare | **`<au-grid>`** |

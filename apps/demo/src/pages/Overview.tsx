@@ -30,6 +30,14 @@ const DEMOS: Demo[] = [
     tags: ['readOnlyEdit', 'cellEditRequest'],
   },
   {
+    hash: 'planning',
+    title: 'Planning',
+    blurb:
+      'Preview an edit before it is applied: every cell it moves shows its new value in place. ' +
+      'Plus cell states, column rules, header over-lines and a status bar.',
+    tags: ['pending values', 'cell states'],
+  },
+  {
     hash: 'sparklines',
     title: 'Sparklines',
     blurb:
@@ -66,6 +74,12 @@ const DEMOS: Demo[] = [
     tags: ['treeData', 'pivotMode'],
   },
   {
+    hash: 'masterdetail',
+    title: 'Master/Detail',
+    blurb: 'Rows that expand to a detail panel, drag-to-reorder rows, and cells that span columns.',
+    tags: ['masterDetail', 'rowDrag', 'colSpan'],
+  },
+  {
     hash: 'benchmark',
     title: 'Benchmark',
     blurb: 'Run the render, sort, filter and aggregate timings yourself, in your browser.',
@@ -75,7 +89,7 @@ const DEMOS: Demo[] = [
 
 const FACTS: { value: string; label: string }[] = [
   { value: '0', label: 'runtime dependencies' },
-  { value: '~47 kB', label: 'core, min+gzip' },
+  { value: '~79 kB', label: 'core, min+gzip' },
   { value: '1M', label: 'rows, virtualized' },
   { value: 'MIT', label: 'every feature, free' },
 ];
