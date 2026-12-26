@@ -1,13 +1,9 @@
 /**
- * In-cell visuals. A column becomes a visual column by declaring
- * `colDef.sparkline`; the cell's value is the series (project one with a
- * `valueGetter`).
+ * In-cell charts. Set `ColDef.sparkline` to draw a column's cells as charts. The cell value is the
+ * series: compute it with `valueGetter` if needed.
  */
 
-/**
- * Series marks read an array-valued cell; scalar marks read a single number
- * (and, for bullet/delta, a second value supplied by `target`/`baseline`).
- */
+/** Mark to draw. `bar`, `bullet`, and `delta` read a single number. The others read an array. */
 export type SparklineType =
   | 'line'
   | 'area'
@@ -22,140 +18,152 @@ export type SparklineType =
 export const SCALAR_SPARKLINE_TYPES = ['bar', 'bullet', 'delta'] as const;
 
 /**
- * One entry of a series. A bare number (or null for a gap) is the common
- * case; `{x, y}` carries an explicit horizontal position so irregular axes
- * — real dates with missing buckets — plot at their true spacing rather
- * than evenly by index.
+ * One entry of a series: a number, `null` for a gap, or an `{x, y}` object. An explicit `x` plots
+ * irregular axes, such as dates with missing buckets, at their true spacing.
  */
 export type SparklineDatum =
   | number
   | null
   | {
+      /** Horizontal position. Default: the index in the series. */
       x?: number;
+      /** Value to plot. `null` leaves a gap. */
       y: number | null;
-      /** `band` mark: the envelope around this point (e.g. forecast range). */
+      /** Lower edge of the band around this point. `band` only. */
       low?: number | null;
+      /** Upper edge of the band around this point. `band` only. */
       high?: number | null;
     };
 
+/** One plotted point. */
 export interface SparklinePoint {
+  /** Horizontal position in the drawing. */
   x: number;
+  /** Vertical position in the drawing. */
   y: number;
-  /** The underlying data value at this point. */
+  /** Data value at this point. */
   value: number;
   /** Index within the series. */
   index: number;
 }
 
-/** Passed to `target` / `baseline` resolvers on scalar marks. */
+/** Params for `target` and `baseline` callbacks. */
 export interface SparklineScalarParams<TData = unknown> {
+  /** Cell value, or `null` when it isn't a number. */
   value: number | null;
+  /** Row data. */
   data: TData | undefined;
+  /** Column id. */
   colId: string;
 }
 
+/** Dots on notable points of a `line` or `area` sparkline. */
 export interface SparklineMarkers {
+  /** Mark the first point. Default: `false`. */
   first?: boolean;
+  /** Mark the last point. Default: `false`. */
   last?: boolean;
+  /** Mark the lowest point. Default: `false`. */
   min?: boolean;
+  /** Mark the highest point. Default: `false`. */
   max?: boolean;
-  /** Marker radius in px (default 2). */
+  /** Marker radius in px. Default: `2`. */
   size?: number;
 }
 
 /**
- * What a summary reduces a series to — used for sorting (and, later, for
- * `showValue`). `slope` is the least-squares trend: "who is rising fastest",
- * which is usually the question behind sorting a trend column.
+ * How to reduce a series to one number, for sorting and for `showValue`. `slope` is the
+ * least-squares trend over the points.
  */
 export type SparklineSummary = 'first' | 'last' | 'min' | 'max' | 'mean' | 'sum' | 'slope';
 
+/** Configuration of an in-cell visual. */
 export interface SparklineOptions {
-  /** Default 'line'. */
+  /** Mark to draw. Default: `'line'`. */
   type?: SparklineType;
   /**
-   * Y-axis scale:
-   *  - 'auto' (default): each cell scales to its own series — shows SHAPE.
-   *    Note that cells in a column are then NOT comparable to each other.
-   *  - 'shared': one scale across every row in the column — shows MAGNITUDE,
-   *    making rows comparable. Costs one pass over row data per model update.
-   *  - 'group': one scale per row GROUP — SKUs under a style compare to each
-   *    other, styles don't. The honest middle for hierarchical data.
-   *  - [min, max]: a fixed scale you control.
+   * Y-axis scale. `'auto'` scales each cell to its own series, so cells are not comparable.
+   * `'shared'` uses one scale for the whole column, and `'group'` one scale per row group.
+   * `[min, max]` is a fixed scale. Scalar marks share the column's scale unless you set a fixed
+   * one, and don't support `'group'`. Default: `'auto'`.
    */
   domain?: 'auto' | 'shared' | 'group' | [number, number];
   /**
-   * Value used when this column is sorted (default 'last'). Without it an
-   * array-valued column has no meaningful order.
+   * Value used to sort this column. Applies to array values with the client-side row model.
+   * Default: `'last'`.
    */
   sortBy?: SparklineSummary;
-  /** Line/border color (any CSS color). Defaults to the theme accent. */
+  /** Line color, as any CSS color. Default: the theme accent color. */
   color?: string;
-  /** Fill for area / positive columns. Defaults to a translucent accent. */
+  /**
+   * Fill for `area` and `band`, and for positive columns and wins. Default: a translucent blue from
+   * the theme variables.
+   */
   fill?: string;
-  /** Fill for negative columns and losses. Defaults to a translucent red. */
+  /** Fill for negative columns and losses. Default: a translucent red from the theme variables. */
   negativeFill?: string;
-  /** Stroke width in px (default 1.25). */
+  /** Stroke width in px. Default: `1.25`. */
   lineWidth?: number;
-  /** Endpoint/extreme dots. */
+  /** Dots on the first, last, lowest, or highest point. `line` and `area` only. */
   markers?: SparklineMarkers;
-  /** Horizontal rule at this value (e.g. a target or a zero line). */
+  /** Draw a horizontal rule at this value, such as a target or zero line. Series marks only. */
   referenceValue?: number;
+  /**
+   * Color of the reference rule. Default: `var(--au-sparkline-reference-color)`, then a translucent
+   * gray.
+   */
   referenceColor?: string;
-  /** Gap between columns as a fraction of the slot, 0–0.9 (default 0.25). */
+  /** Gap between columns as a fraction of the slot, from 0 to 0.9. Default: `0.25`. */
   columnGap?: number;
 
   /* ---- scalar marks (bar / bullet / delta) ---- */
 
-  /**
-   * `bullet`: the target the value is measured against — a number, or a
-   * function of the row. Rendered as a vertical tick.
-   */
+  /** Target the value is measured against, drawn as a vertical tick. `bullet` only. */
   target?: number | ((params: SparklineScalarParams) => number | null | undefined);
   /**
-   * `bullet`: qualitative background bands (e.g. `[60, 85]` shades 0-60,
-   * 60-85, 85-max in increasing intensity), in data units.
+   * Upper limits of the background bands, in data units. For example, `[60, 85]` shades 0 to 60 and
+   * 60 to 85. `bullet` only.
    */
   bands?: number[];
   /**
-   * `delta`: the value being compared against (prior period, plan, …).
-   * The mark shows value − baseline.
+   * Value to compare against, such as the prior period. The mark shows the value minus the
+   * baseline. `delta` only.
    */
   baseline?: number | ((params: SparklineScalarParams) => number | null | undefined);
-  /** `delta`: render the change as a percentage of the baseline (default false). */
+  /** Show the change as a percentage of the baseline. Not implemented yet. */
   deltaAsPercent?: boolean;
-  /** Colour for positive/negative scalar marks; defaults follow the theme. */
+  /** Fill for positive scalar marks. Default: a translucent blue from the theme variables. */
   positiveColor?: string;
+  /** Fill for negative scalar marks. Default: the `negativeFill` color. */
   negativeColor?: string;
 
   /* ---- value composition ---- */
 
   /**
-   * Show a number alongside the mark. For series marks this is a summary of
-   * the series; for scalar marks it is the value itself (`'value'`).
-   * Formatted through the column's own `valueFormatter` so it matches the
-   * rest of the grid.
+   * Show a number beside the mark, formatted with the column's `valueFormatter`. Series marks show
+   * the summary you name. Scalar marks show the cell value for any setting other than `false`.
+   * `'value'` shows nothing on a series mark. Default: `false`.
    */
   showValue?: SparklineSummary | 'value' | false;
-  /** Which side the value sits on (default 'left'). */
+  /** Side the number sits on. Default: `'left'`. */
   valuePosition?: 'left' | 'right';
-  /** Width reserved for the value text in px (default 56). */
+  /** Width reserved for the number in px. Default: `56`. */
   valueWidth?: number;
-  /** Inset in px so strokes/markers are not clipped (default 2). */
+  /** Inset in px, so strokes and markers are not clipped. Default: `2`. */
   padding?: number;
   /**
-   * Accessible label for the cell. Receives the series; defaults to a concise
-   * "n points, up from a to b, min/max" summary so screen readers get the gist.
+   * Return an accessible label for the cell. Scalar marks pass an empty array. Default: a summary
+   * with the point count, trend, minimum, and maximum, or the value for scalar marks.
    */
   ariaLabel?: (values: (number | null)[]) => string;
 
   /* ---- interaction (series marks) ---- */
 
   /**
-   * Label for the hovered point's readout and click events. Default:
-   * "index+1/count: formattedValue" (via the column's valueFormatter).
+   * Return the readout text for the hovered point. Default: the point's position in the series and
+   * its formatted value.
    */
   pointLabel?: (params: { index: number; count: number; value: number; x: number | null }) => string;
-  /** Disable hover readout + point-click events for this column. */
+  /** Turn off the hover readout and `sparklinePointClicked` for this column. Default: `false`. */
   suppressInteraction?: boolean;
 }

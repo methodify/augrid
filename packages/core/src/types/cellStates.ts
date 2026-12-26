@@ -2,80 +2,101 @@ import type { BaseParams, ColDef } from './colDef.js';
 import type { IColumn } from './column.js';
 
 /**
- * How one named cell state looks. Colors are any CSS color, including
- * `var(...)`. `true` for a decoration means "use the theme variable".
+ * How one named cell state looks. Colors are any CSS color, including `var(...)`. Set a decoration
+ * to `true` to use the theme variable.
  */
 export interface CellStateDef {
   /**
-   * Mark drawn in the cell's mark gutter (`--au-cell-mark-gutter`, default 0):
-   * SVG path data on a 16×16 grid, a full `<svg>` string, or a CSS image
-   * (`url(...)`). Drawn as a mask, so `markColor` paints it.
+   * Mark drawn in the cell's mark gutter: SVG path data on a 16×16 grid, a full `<svg>` string, or
+   * a CSS image such as `url(...)`. It is drawn as a mask, so `markColor` paints it. The gutter
+   * width is `--au-cell-mark-gutter`, which defaults to 0.
    */
   mark?: string;
-  /** Default `var(--au-cell-mark-color)`, then the text color. */
+  /** Color of the mark. Default: `var(--au-cell-mark-color)`, then the text color. */
   markColor?: string;
-  /** Accessible name for the mark. */
+  /** Accessible name for the mark. Without one, assistive technology skips the mark. */
   label?: string;
   /** Text color. */
   foreground?: string;
-  /** Cell ground, painted over the column ground and under row/range tints. */
+  /** Cell background, painted over the column ground and under the row and range tints. */
   ground?: string;
-  /** Diagonal hatch over the ground (`--au-cell-hatch-color`). */
+  /** Diagonal hatch over the ground. `true` uses `--au-cell-hatch-color`. */
   hatch?: boolean | string;
-  /** Rule along the foot, inside the cell (`--au-cell-underline-color` / `-width`). */
+  /**
+   * Rule along the foot of the cell. `true` uses `--au-cell-underline-color`.
+   * `--au-cell-underline-width` sets the width.
+   */
   underline?: boolean | string;
-  /** Triangle in the top-right corner (`--au-cell-flag-color` / `-size`). */
+  /**
+   * Triangle in the top-right corner. `true` uses `--au-cell-flag-color`. `--au-cell-flag-size`
+   * sets the size.
+   */
   flag?: boolean | string;
 }
 
 /**
- * Cell states by name. KEY ORDER IS PRIORITY: when a cell has several states,
- * the first listed state that defines a property wins it. Every state stays
- * on the element in `data-au-state`, including names not listed here.
+ * Cell states by name. Key order is priority: when a cell has several states, the first listed
+ * state that defines a property supplies it. Every state stays on the element in `data-au-state`,
+ * including names not listed here.
  */
 export type CellStateDefs = Record<string, CellStateDef>;
 
+/**
+ * How a pending value compares with its `from` value. `unknown` means there is no `from`, or the
+ * two values differ and aren't both numbers or dates.
+ */
 export type PendingDirection = 'up' | 'down' | 'same' | 'unknown';
 
-/** One previewed cell (see `api.setPendingValues`). */
+/** One previewed cell. See `api.setPendingValues()`. */
 export interface PendingValue {
   /** Row id, as returned by `getRowId`. The row does not have to be loaded. */
   rowId: string;
+  /** Column id. */
   colId: string;
   /** Value to show. */
   value: unknown;
-  /** Stored value the preview changes. Omitted: direction is 'unknown'. */
+  /** Stored value the preview changes. If you omit it, the direction is `unknown`. */
   from?: unknown;
 }
 
+/** Preview shown in one cell. */
 export interface PendingCellInfo {
+  /** Previewed value. */
   value: unknown;
-  /** The `from` supplied with the entry. */
+  /** The `from` value supplied with the entry. */
   from: unknown;
+  /** How `value` compares with `from`. */
   direction: PendingDirection;
 }
 
+/** Counts over the pending previews. Entries whose value equals `from` are not counted. */
 export interface PendingSummary {
-  /** Entries whose preview differs from `from` (or that have no `from`). */
+  /** Entries whose preview differs from `from`, or that have no `from`. */
   count: number;
+  /** Entries whose preview is greater than `from`. */
   up: number;
+  /** Entries whose preview is less than `from`. */
   down: number;
+  /** Entries whose direction can't be determined. */
   unknown: number;
 }
 
+/** Params for column-level callbacks. */
 export interface ColumnParams<TData = unknown> extends BaseParams<TData> {
+  /** The column. */
   column: IColumn<TData>;
+  /** The column's resolved definition. */
   colDef: ColDef<TData>;
 }
 
 /** Vertical rule along one edge of a column, from its header to the last row. */
 export interface ColumnRule {
-  /** Default 'left'. */
+  /** Edge of the column to draw on. Default: `'left'`. */
   side?: 'left' | 'right';
-  /** Default 'solid'. */
+  /** Line style. Default: `'solid'`. */
   style?: 'solid' | 'double' | 'dashed' | 'dotted';
-  /** Px. Default 2, or 3 for 'double'. */
+  /** Width in px. Default: `2`, or `3` for `'double'`. */
   width?: number;
-  /** Default `var(--au-column-rule-color)`, then the text color. */
+  /** Rule color. Default: `var(--au-column-rule-color)`, then the text color. */
   color?: string;
 }

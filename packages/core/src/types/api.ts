@@ -17,162 +17,242 @@ import type { ServerSideRefreshResult } from './serverSide.js';
 import type { PendingCellInfo, PendingSummary, PendingValue } from './cellStates.js';
 import type { RangeSummary } from './statusBar.js';
 
+/**
+ * Rows to add, update, and remove in one step. Removals apply first, then updates, then additions.
+ */
 export interface RowDataTransaction<TData = unknown> {
+  /** Rows to add. */
   add?: TData[];
-  /** Insert position for adds (default: end). */
+  /** Position for the added rows in the source data. Default: the end. */
   addIndex?: number;
-  /** Rows to update — matched by getRowId (required for update/remove). */
+  /**
+   * Rows to update, matched by `getRowId`. Without `getRowId`, they are matched by object identity.
+   */
   update?: TData[];
+  /**
+   * Rows to remove, matched by `getRowId`. Without `getRowId`, they are matched by object identity.
+   */
   remove?: TData[];
 }
 
+/** Rows a transaction changed. */
 export interface RowDataTransactionResult<TData = unknown> {
+  /** Added rows. */
   add: IRowNode<TData>[];
+  /** Updated rows. */
   update: IRowNode<TData>[];
+  /** Removed rows. */
   remove: IRowNode<TData>[];
 }
 
+/** CSV export settings. */
 export interface CsvExportParams {
+  /** Name of the downloaded file. Default: `'export.csv'`. */
   fileName?: string;
+  /** Text between values. Default: `','`. */
   columnSeparator?: string;
-  /** Export all columns, not just visible (default false). */
+  /**
+   * Export the source columns instead of the displayed ones, which matters when grouping or
+   * pivoting. Hidden columns are never exported. Default: `false`.
+   */
   allColumns?: boolean;
-  /** Only selected rows (default false). */
+  /** Export only selected rows. Default: `false`. */
   onlySelected?: boolean;
+  /** Leave out the header row. Default: `false`. */
   skipHeaders?: boolean;
-  /** Apply valueFormatters (default true). */
+  /** Export formatted values instead of raw values. Default: `true`. */
   useFormattedValues?: boolean;
   /**
-   * Disable neutralization of spreadsheet formula triggers (values starting
-   * with = + - @ or tab/CR are prefixed with ' by default to prevent CSV
-   * formula injection when opened in Excel/Sheets).
+   * Turn off protection against formula injection. By default, text that starts with `=`, `+`, `-`,
+   * `@`, a tab, or a carriage return gets a leading `'`. Default: `false`.
    */
   suppressFormulaEscaping?: boolean;
 }
 
+/** Excel export settings. */
 export interface ExcelExportParams<TData = unknown> {
+  /** Name of the downloaded file. `.xlsx` is added if missing. Default: `'export.xlsx'`. */
   fileName?: string;
-  /** Worksheet tab name (sanitized: ≤31 chars, no : \ / ? * [ ]). */
+  /**
+   * Name of the worksheet tab. The grid shortens it to 31 characters and replaces characters Excel
+   * does not allow. Default: `'Sheet1'`.
+   */
   sheetName?: string;
-  /** Export all visible columns, not just displayed ones (default false). */
+  /**
+   * Export the source columns instead of the displayed ones, which matters when grouping or
+   * pivoting. Hidden columns are never exported. Default: `false`.
+   */
   allColumns?: boolean;
-  /** Only selected rows (default false). */
+  /** Export only selected rows. Default: `false`. */
   onlySelected?: boolean;
+  /** Leave out the header row. Default: `false`. */
   skipHeaders?: boolean;
   /**
-   * Export formatted strings instead of typed values (default false).
-   * Off by default because typed cells let Excel sum, sort, and format —
-   * turn it on when the display string IS the data.
+   * Export formatted text instead of typed values. Typed cells let Excel sum, sort, and format
+   * them. Default: `false`.
    */
   useFormattedValues?: boolean;
-  /** Header row appearance; merged over the default (bold, light fill, rule). */
+  /** Header row style, merged over the default: bold, with a light fill and a bottom border. */
   headerStyle?: ExcelHeaderStyle;
-  /** Don't freeze the header row / pinned-left columns. */
+  /** Don't freeze the header row and left-pinned columns. Default: `false`. */
   suppressFreeze?: boolean;
-  /** Don't add an autofilter over the header row. */
+  /** Don't add an autofilter to the header row. Default: `false`. */
   suppressAutoFilter?: boolean;
-  /** Transform a value on its way into the sheet (return a typed value). */
+  /** Return the value to write for a cell. `useFormattedValues` is ignored when this is set. */
   processCellForExcel?: (params: {
     value: unknown;
     node: IRowNode<TData>;
     colId: string;
   }) => string | number | boolean | Date | null;
   /**
-   * Export sparkline columns as NATIVE Excel sparklines: series values land
-   * in hidden trailing columns and the sheet carries an x14 sparkline group
-   * per column, so the charts stay live in Excel. line/area → line,
-   * column → column, winLoss → win/loss; scalar marks export their value.
-   * Default false: sparkline columns export their series as text.
+   * Export sparkline columns as live Excel sparklines, with their data in hidden columns. `line`,
+   * `area`, and `band` become lines. `column` and `winLoss` keep their type. Scalar marks export
+   * their value. When `false`, series export as text. Default: `false`.
    */
   nativeSparklines?: boolean;
 }
 
+/** Header cell style. */
 export interface ExcelHeaderStyle {
+  /** Bold text. Default: `true`. */
   bold?: boolean;
-  /** ARGB fill, e.g. 'FFEFF2F7'. */
+  /** Fill color as ARGB. Default: `'FFEFF2F7'`. */
   fill?: string;
-  /** ARGB font color, e.g. 'FF1F2937'. */
+  /** Text color as ARGB, such as `'FF1F2937'`. */
   color?: string;
+  /** Horizontal alignment. */
   align?: 'left' | 'center' | 'right';
+  /** Draw a bottom border. Default: `true`. */
   borderBottom?: boolean;
 }
 
 /**
- * One sheet's exportable content plus the style specs its cells reference
- * (cell `styleId`s index into `styleSpecs`). Returned by
- * `api.getSheetDataForExcel` and accepted by `exportMultipleSheetsAsExcel`,
- * which re-interns styles so sheets from DIFFERENT grids compose safely.
+ * One sheet's content and the styles its cells use. `api.getSheetDataForExcel()` returns it, and
+ * `api.exportMultipleSheetsAsExcel()` accepts it. Sheets from different grids can go in one
+ * workbook.
  */
 export interface ExcelSheetPayload {
+  /** Sheet content. */
   sheet: ExcelSheetContent;
+  /** Styles, referenced by the `styleId` of each cell. */
   styleSpecs: ExcelHeaderStyle_[];
 }
 
-/** Structural sheet content; `rows[r][c]` is a typed cell. */
+/** Content of one sheet. */
 export interface ExcelSheetContent {
+  /** Name of the worksheet tab. */
   name: string;
+  /** Typed cells by row, then column. */
   rows: { value: string | number | boolean | Date | null; styleId?: number }[][];
+  /** Column widths in Excel character units. */
   columnWidths?: (number | undefined)[];
+  /** Number of rows and columns to freeze. */
   freeze?: { rows: number; cols: number };
+  /** Number of header rows the autofilter covers. `0` for no autofilter. */
   autoFilterRows?: number;
 }
 
-/** Style spec (superset of ExcelHeaderStyle: also carries number formats). */
+/** Cell style: a header style plus a number format. */
 export interface ExcelHeaderStyle_ extends ExcelHeaderStyle {
+  /** Excel number format code. */
   numberFormat?: string;
 }
 
+/**
+ * Methods for controlling a grid. `createGrid()` returns it, and every event and callback carries
+ * it.
+ */
 export interface GridApi<TData = unknown> {
   /* lifecycle */
+  /** Destroy the grid and remove it from the page. */
   destroy(): void;
+  /** Return whether the grid is destroyed. */
   isDestroyed(): boolean;
 
   /* options */
+  /** Change one option. `undefined` restores the default. */
   setGridOption<K extends keyof GridOptions<TData>>(key: K, value: GridOptions<TData>[K]): void;
+  /** Change several options in one update. */
   updateGridOptions(options: Partial<GridOptions<TData>>): void;
+  /** Return the value of an option, or its default. */
   getGridOption<K extends keyof GridOptions<TData>>(key: K): GridOptions<TData>[K];
 
   /* events */
+  /** Add a listener for an event. */
   addEventListener<K extends GridEventName>(type: K, listener: GridEventListener<K, TData>): void;
+  /** Remove a listener added with `addEventListener()`. */
   removeEventListener<K extends GridEventName>(
     type: K,
     listener: GridEventListener<K, TData>,
   ): void;
 
   /* rows / model */
+  /**
+   * Add, update, and remove rows in one step. Returns the changed rows, or `null` with other row
+   * models. Client-side row model only.
+   */
   applyTransaction(tx: RowDataTransaction<TData>): RowDataTransactionResult<TData> | null;
+  /**
+   * Queue a transaction. Transactions queued within about 16 ms are applied together in one
+   * refresh. Client-side row model only.
+   */
   applyTransactionAsync(
     tx: RowDataTransaction<TData>,
     callback?: (res: RowDataTransactionResult<TData>) => void,
   ): void;
+  /** Apply queued transactions now. Client-side row model only. */
   flushAsyncTransactions(): void;
+  /** Return a row by id. Finds loaded rows only, and not pinned or total rows. */
   getRowNode(id: string): IRowNode<TData> | undefined;
+  /**
+   * Return the number of displayed rows, on the current page when pagination is on. Other row
+   * models include rows that are not loaded.
+   */
   getDisplayedRowCount(): number;
+  /**
+   * Return the row at a displayed index. With the infinite and server-side row models, this
+   * requests the block if it isn't loaded and returns a placeholder row.
+   */
   getDisplayedRowAtIndex(index: number): IRowNode<TData> | undefined;
+  /**
+   * Call a function for every row, including groups and filtered rows. With other row models, only
+   * for loaded rows.
+   */
   forEachNode(fn: (node: IRowNode<TData>, index: number) => void): void;
+  /**
+   * Call a function for every leaf row, in source order, including filtered rows. Client-side row
+   * model only.
+   */
   forEachLeafNode(fn: (node: IRowNode<TData>) => void): void;
+  /**
+   * Call a function for every row that passes the filter, including groups. Client-side row model
+   * only.
+   */
   forEachNodeAfterFilter(fn: (node: IRowNode<TData>, index: number) => void): void;
+  /**
+   * Call a function for every row that passes the filter, including groups, in sorted order.
+   * Client-side row model only.
+   */
   forEachNodeAfterFilterAndSort(fn: (node: IRowNode<TData>, index: number) => void): void;
+  /** Return a pinned row by its index within the band. Client-side row model only. */
   getPinnedRow(pinned: 'top' | 'bottom', index: number): IRowNode<TData> | undefined;
-  /** Re-run the client-side pipeline from a stage. */
+  /**
+   * Run the row pipeline again from a stage. `step` defaults to `'group'`. Client-side row model
+   * only.
+   */
   refreshClientSideRowModel(step?: 'group' | 'filter' | 'aggregate' | 'sort' | 'flatten'): void;
   /**
-   * Infinite model: refetch loaded blocks IN PLACE — rows stay visible until
-   * replaced, so scroll/focus/selection survive. Pass a row range to
-   * invalidate only the blocks it touches (server data changed underneath).
+   * Fetch loaded blocks again. Rows stay visible until they are replaced. Pass a row range to
+   * refresh only the blocks it touches. Failed blocks are not retried. Infinite row model only.
    */
   refreshInfiniteCache(params?: { fromRow?: number; toRow?: number }): void;
-  /** Infinite model: drop the whole cache, reset counts, reload from row 0. */
+  /** Drop all loaded rows and load again from the first row. Infinite row model only. */
   purgeInfiniteCache(): void;
   /**
-   * Server-side model: refetch loaded blocks IN PLACE (rows stay visible
-   * until replaced; selection carries by getRowId). `groupKeys` targets one
-   * parent's children (null/number members round-trip exactly); omit to
-   * refresh every store. `fromRow`/`toRow` are offsets WITHIN the parent.
-   *
-   * The promise settles once every block this call re-requested has loaded,
-   * failed, or been taken over by a later request. It never rejects: read
-   * `status`. New rows are in the model, not yet painted, when it settles.
+   * Fetch cached blocks again. Rows stay visible until they are replaced. `groupKeys` limits the
+   * refresh to one parent's children, and `fromRow` and `toRow` are offsets among them. The promise
+   * never rejects: read `status`. When it settles, the new rows are in the model but might not be
+   * painted yet. Server-side row model only.
    */
   refreshServerSideStore(params?: {
     groupKeys?: (string | number | null)[];
@@ -181,83 +261,195 @@ export interface GridApi<TData = unknown> {
   }): Promise<ServerSideRefreshResult>;
 
   /* columns */
+  /** Return a column by id, including group and pivot result columns. */
   getColumn(colId: string): IColumn<TData> | undefined;
+  /** Return all columns from `columnDefs`, in order, including hidden ones. */
   getColumns(): IColumn<TData>[];
+  /** Return the displayed columns in order, including the group and checkbox columns. */
   getDisplayedColumns(): IColumn<TData>[];
+  /**
+   * Return the state of every column from `columnDefs`, in order. Group and pivot result columns
+   * are not included.
+   */
   getColumnState(): ColumnStateItem[];
+  /**
+   * Apply column state. `defaultState` fills in missing properties, and applies to all columns when
+   * you omit `state`. Set `applyOrder` to reorder the columns. Returns `false` if a column id is
+   * unknown. Dispatches only `displayedColumnsChanged`, not the event for each change.
+   */
   applyColumnState(params: {
     state?: ColumnStateItem[];
     applyOrder?: boolean;
     defaultState?: Partial<ColumnStateItem>;
   }): boolean;
+  /**
+   * Restore the column order from `columnDefs`. Partly implemented: width, visibility, pinning,
+   * sort, grouping, and aggregation are not reset. With `maintainColumnOrder`, the order isn't
+   * either.
+   */
   resetColumnState(): void;
+  /** Show or hide columns. Skips columns with `lockVisible`. */
   setColumnsVisible(colIds: string[], visible: boolean): void;
+  /** Pin columns to an edge, or pass `null` to unpin them. Skips columns with `lockPinned`. */
   setColumnsPinned(colIds: string[], pinned: PinnedPosition): void;
+  /**
+   * Move columns to an index in the order of all columns, counted without the moved ones. Skips
+   * columns with `suppressMovable` or `lockPosition`.
+   */
   moveColumns(colIds: string[], toIndex: number): void;
+  /**
+   * Set column widths in px, within each column's limits. This clears `flex`. `finished` sets the
+   * flag on the `columnResized` event and defaults to `true`.
+   */
   setColumnWidths(widths: { colId: string; width: number }[], finished?: boolean): void;
+  /**
+   * Scale all displayed columns to fit the width of the scrollable area. With pinned columns, the
+   * result is too narrow, because their width is not added to the available space.
+   */
   sizeColumnsToFit(): void;
+  /**
+   * Fit column widths to the text of the header and the rendered rows. Without `colIds`, all
+   * displayed columns are sized. Custom renderers are not measured. `skipHeader` defaults to
+   * `false`.
+   */
   autoSizeColumns(colIds?: string[], skipHeader?: boolean): void;
+  /** Fit the widths of all displayed columns to their text. `skipHeader` defaults to `false`. */
   autoSizeAllColumns(skipHeader?: boolean): void;
-  /** Pivot result (secondary) columns, when pivot active. */
+  /** Return the columns generated by pivoting, or an empty array. */
   getPivotResultColumns(): IColumn<TData>[];
 
   /* sort / filter */
+  /** Return the active sort, highest priority first. */
   getSortModel(): SortModelItem[];
+  /** Replace the sort. Pass `[]` to clear it. */
   setSortModel(model: SortModelItem[]): void;
+  /** Return the active column filters by column id. */
   getFilterModel(): FilterModelMap;
+  /** Replace all column filters. Pass `null` to clear them. */
   setFilterModel(model: FilterModelMap | null): void;
+  /** Return one column's filter model, or `null`. */
   getColumnFilterModel(colId: string): FilterModel | null;
+  /** Set one column's filter. Pass `null` to clear it. */
   setColumnFilterModel(colId: string, model: FilterModel | null): void;
+  /** Return whether a column has an active filter. */
   isColumnFilterActive(colId: string): boolean;
+  /**
+   * Filter the rows again after your external filter changes. With other row models, it reloads the
+   * rows. Dispatches no `filterChanged` event.
+   */
   onFilterChanged(): void;
-  /** Distinct values shown by a set filter for a column (post other filters). */
+  /**
+   * Return a column's distinct values as strings, sorted, with `null` for blanks last. Other
+   * filters are not applied. Stops at 10,000 values. Client-side row model only.
+   */
   getSetFilterValues(colId: string): (string | null)[];
 
   /* selection */
+  /** Return the selected rows. */
   getSelectedNodes(): IRowNode<TData>[];
+  /** Return the data of the selected rows. */
   getSelectedRows(): TData[];
+  /**
+   * Select or deselect rows. Requires `rowSelection`. In `'singleRow'` mode, it selects only the
+   * first row.
+   */
   setNodesSelected(params: { nodes: IRowNode<TData>[]; newValue: boolean }): void;
+  /**
+   * Select all leaf rows, or only the filtered ones when `justFiltered` is `true`. Requires
+   * `'multiRow'` mode. Client-side row model only.
+   */
   selectAll(justFiltered?: boolean): void;
+  /** Clear the row selection. */
   deselectAll(): void;
 
   /* cell ranges */
+  /** Return the selected cell ranges, or an empty array when `cellSelection` is off. */
   getCellRanges(): CellRange[];
+  /**
+   * Add a selected range, or replace the selection when `suppressMultiRanges` is on. Requires
+   * `cellSelection`.
+   */
   addCellRange(range: CellRange): void;
+  /** Clear the selected cell ranges. */
   clearCellSelection(): void;
-  /** Aggregate stored values over `ranges` (default: the current selection). Never triggers loading. */
+  /**
+   * Aggregate the stored values in some ranges. It never loads rows. `ranges` defaults to the
+   * selected ranges.
+   */
   getRangeSummary(ranges?: CellRange[]): RangeSummary;
 
   /* focus / navigation */
+  /** Return the focused cell, or `null`. */
   getFocusedCell(): CellPosition | null;
+  /**
+   * Focus a cell and scroll it into view. Does nothing when `suppressCellFocus` is on. `rowPinned`
+   * defaults to `null`.
+   */
   setFocusedCell(rowIndex: number, colId: string, rowPinned?: RowPinnedPosition): void;
+  /** Clear the focused cell. */
   clearFocusedCell(): void;
+  /**
+   * Scroll vertically to a displayed row index. Without `position`, the grid scrolls only as far as
+   * needed.
+   */
   ensureIndexVisible(index: number, position?: 'top' | 'middle' | 'bottom' | null): void;
+  /** Scroll horizontally until a column is in view. */
   ensureColumnVisible(colId: string): void;
+  /**
+   * Scroll vertically to a displayed row. Without `position`, the grid scrolls only as far as
+   * needed.
+   */
   ensureNodeVisible(node: IRowNode<TData>, position?: 'top' | 'middle' | 'bottom' | null): void;
 
   /* editing */
+  /**
+   * Start editing a cell if it is editable. `key` is the character that replaces the current text.
+   * Pinned rows can't be edited.
+   */
   startEditingCell(params: { rowIndex: number; colId: string; key?: string }): void;
+  /** Stop editing and commit the value, or discard it when `cancel` is `true`. */
   stopEditing(cancel?: boolean): void;
+  /** Return the cells being edited. */
   getEditingCells(): CellPosition[];
+  /** Undo the last recorded action. Requires `undoRedoCellEditing`. */
   undoCellEditing(): void;
+  /** Redo the last undone action. Requires `undoRedoCellEditing`. */
   redoCellEditing(): void;
+  /** Return the number of actions that can be undone. */
   getCurrentUndoSize(): number;
+  /** Return the number of actions that can be redone. */
   getCurrentRedoSize(): number;
 
   /* clipboard */
+  /**
+   * Copy the selected ranges, else the selected rows, else the focused cell. `includeHeaders`
+   * defaults to the `copyHeadersToClipboard` option.
+   */
   copyToClipboard(params?: { includeHeaders?: boolean }): void;
+  /** Copy like `copyToClipboard()`, then clear the editable cells. */
   cutToClipboard(): void;
+  /**
+   * Paste at the top left of the latest range, or at the focused cell. A single value fills the
+   * whole range.
+   */
   pasteFromClipboard(): void;
 
   /* grouping */
+  /** Expand all groups. Master rows are not affected. Client-side row model only. */
   expandAll(): void;
+  /** Collapse all groups. Master rows are not affected. Client-side row model only. */
   collapseAll(): void;
+  /**
+   * Expand or collapse a row, and expand its parents when `expandParents` is `true`.
+   * `expandParents` defaults to `false`.
+   */
   setRowNodeExpanded(node: IRowNode<TData>, expanded: boolean, expandParents?: boolean): void;
 
   /* rendering */
   /**
-   * Re-render cells. `rowNodes` and `colIds` combine as every row × every
-   * column; `cells` names exact cells instead and leaves all others untouched.
+   * Draw cells again. `rowNodes` and `colIds` combine as every listed row by every listed column.
+   * `cells` names exact cells instead, in scrolling rows only. `force` is not implemented yet:
+   * every matching cell is always redrawn.
    */
   refreshCells(params?: {
     rowNodes?: IRowNode<TData>[];
@@ -265,84 +457,157 @@ export interface GridApi<TData = unknown> {
     cells?: { rowId: string; colId: string }[];
     force?: boolean;
   }): void;
-  /** A cell's stored value (after valueGetter / aggregation), ignoring pending previews. */
+  /**
+   * Return a cell's stored value, after `valueGetter` and aggregation. Pending previews are
+   * ignored.
+   */
   getCellValue(node: IRowNode<TData>, colId: string): unknown;
 
-  /* pending previews: shown in place of stored values, never written to data */
-  /** Replace the whole overlay in one step; only cells that differ repaint. */
-  setPendingValues(entries: PendingValue[]): void;
-  clearPendingValues(): void;
-  getPendingValue(rowId: string, colId: string): PendingCellInfo | undefined;
-  getPendingSummary(): PendingSummary;
+  /**
+   * Remove and rebuild all rendered rows. `rowNodes` is not implemented yet: all rows are always
+   * redrawn.
+   */
   redrawRows(params?: { rowNodes?: IRowNode<TData>[] }): void;
+  /** Rebuild the column headers. */
   refreshHeader(): void;
+  /** Flash rendered cells. Without params, all of them flash. Pinned rows don't flash. */
   flashCells(params?: { rowNodes?: IRowNode<TData>[]; colIds?: string[] }): void;
+  /** Return the displayed indexes of the first and last rendered rows, including the row buffer. */
   getVisibleRowRange(): { first: number; last: number };
 
+  /* pending previews: shown in place of stored values, never written to data */
+  /** Replace all pending previews. Only cells that differ are redrawn. */
+  setPendingValues(entries: PendingValue[]): void;
+  /** Remove all pending previews. */
+  clearPendingValues(): void;
+  /** Return the pending preview of a cell, or `undefined`. */
+  getPendingValue(rowId: string, colId: string): PendingCellInfo | undefined;
+  /** Return counts over the pending previews. */
+  getPendingSummary(): PendingSummary;
+
   /* overlays */
+  /** Show the loading overlay. */
   showLoadingOverlay(): void;
+  /** Show the overlay for an empty grid. */
   showNoRowsOverlay(): void;
+  /**
+   * Hide the overlay and keep it hidden, even when the grid is empty, until you show one again or
+   * change `loading`. The `loading` option takes precedence.
+   */
   hideOverlay(): void;
 
   /* pagination */
+  /** Go to a page. The first page is `0`. Values out of range go to the nearest page. */
   paginationGoToPage(page: number): void;
+  /** Go to the next page. */
   paginationGoToNextPage(): void;
+  /** Go to the previous page. */
   paginationGoToPreviousPage(): void;
+  /** Return the current page, zero-based. */
   paginationGetCurrentPage(): number;
+  /** Return the number of pages. `1` when pagination is off. */
   paginationGetTotalPages(): number;
+  /** Return the number of rows per page. */
   paginationGetPageSize(): number;
+  /** Set the number of rows per page. */
   paginationSetPageSize(size: number): void;
 
   /* side bar / tool panels */
+  /** Show or hide the side bar. Requires the `sideBar` option. */
   setSideBarVisible(visible: boolean): void;
+  /** Return whether the side bar is visible. */
   isSideBarVisible(): boolean;
+  /**
+   * Open a tool panel, and show the side bar if it is hidden. Does nothing if the `sideBar` option
+   * doesn't offer the panel.
+   */
   openToolPanel(id: 'columns' | 'filters'): void;
+  /** Close the open tool panel. */
   closeToolPanel(): void;
+  /** Return the open tool panel, or `null`. */
   getOpenedToolPanel(): 'columns' | 'filters' | null;
 
   /* find */
-  /** Set the find text; matches recompute and highlight ('' clears). */
+  /**
+   * Find text in the displayed rows and highlight the matches. Matching ignores case and uses
+   * formatted values. `''` clears the search. With pagination, it searches the current page only.
+   */
   setFindText(text: string): void;
-  /** Step the active match forward/backward (wraps; scrolls it into view). */
+  /**
+   * Go to the next match, scroll to it, and focus it. Continues from the start after the last
+   * match.
+   */
   findNext(): void;
+  /**
+   * Go to the previous match, scroll to it, and focus it. Continues from the end before the first
+   * match.
+   */
   findPrevious(): void;
+  /** Clear the find text and highlights. */
   clearFind(): void;
+  /**
+   * Return the find text, the number of matches, and the zero-based index of the active match, or
+   * `-1` when there is none.
+   */
   getFindState(): { text: string; totalMatches: number; activeIndex: number };
 
   /* context menu */
   /**
-   * Open the context menu anchored to a cell (defaults to the focused cell).
-   * Returns false when nothing opened (no cell, suppressed, or empty menu).
+   * Open the context menu at a cell, by default the focused one. Returns `false` when nothing
+   * opened: no cell, a suppressed menu, or no items.
    */
   showContextMenu(params?: { rowIndex?: number; colId?: string }): boolean;
+  /** Close the context menu. */
   hideContextMenu(): void;
 
   /* export */
+  /**
+   * Download the filtered and sorted rows as a CSV file. Group and pinned rows are left out.
+   * Client-side row model only: with other row models, the file has only headers.
+   */
   exportDataAsCsv(params?: CsvExportParams): void;
+  /**
+   * Return the CSV text that `exportDataAsCsv()` downloads. Client-side row model only: with other
+   * row models, the text has only headers.
+   */
   getDataAsCsv(params?: CsvExportParams): string;
-  /** Build and download an .xlsx of the current view. */
+  /**
+   * Download the filtered and sorted rows as an Excel file. Group and pinned rows are left out.
+   * With other row models, it exports loaded rows, but also requests every block that is not
+   * loaded.
+   */
   exportDataAsExcel(params?: ExcelExportParams<TData>): Promise<void>;
-  /** Workbook bytes for the current view (for upload, tests, custom delivery). */
+  /** Return the Excel file as bytes, for example to upload it. */
   getDataAsExcel(params?: ExcelExportParams<TData>): Promise<Uint8Array>;
-  /** This grid's content as a composable sheet payload (see ExcelSheetPayload). */
+  /** Return this grid's content as a sheet for `exportMultipleSheetsAsExcel()`. */
   getSheetDataForExcel(params?: ExcelExportParams<TData>): ExcelSheetPayload;
-  /** Download one workbook containing several sheets (any grid can contribute). */
+  /**
+   * Download one Excel file with several sheets, which can come from different grids. `fileName`
+   * defaults to `'export.xlsx'`.
+   */
   exportMultipleSheetsAsExcel(params: {
     sheets: ExcelSheetPayload[];
     fileName?: string;
   }): Promise<void>;
 
   /* state */
+  /**
+   * Return the column, filter, quick filter, pivot, expansion, and pagination state. Selection and
+   * scroll position are not included.
+   */
   getState(): GridState;
+  /**
+   * Restore state from `getState()`. Parts you leave out are not changed. Dispatches
+   * `stateUpdated`.
+   */
   applyState(state: GridState): void;
 
   /* pivot */
+  /** Return whether pivot mode is on. */
   isPivotMode(): boolean;
   /**
-   * Intersection coordinates (row keys × pivot keys × source field) for a
-   * cell, for use in renderers, tooltips, context menus, and click handling.
-   * Null when the cell carries no group/pivot context or the position is
-   * invalid. See PivotCellContext.
+   * Return the group and pivot coordinates of a cell, or `null` when it has none or doesn't exist.
+   * `row` is a displayed row index or a row node.
    */
   getPivotCellContext(
     row: number | IRowNode<TData>,
