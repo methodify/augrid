@@ -16,7 +16,7 @@ function MedalCard({ data }: { data?: Row }) {
     <div style={{ display: 'grid', gap: 2, fontSize: 12, lineHeight: 1.4 }}>
       <strong>{data.athlete}</strong>
       <span>🥇 {data.gold} · 🥈 {data.silver} · 🥉 {data.bronze}</span>
-      <span style={{ opacity: 0.7 }}>hover me — I stay open (tooltipInteraction)</span>
+      <span style={{ opacity: 0.7 }}>Move the pointer in here: the tooltip stays open.</span>
     </div>
   );
 }
@@ -91,10 +91,9 @@ export function WriteBack({ theme }: PageProps) {
           {pending === 0 ? 'All changes saved' : `Saving… (${pending} pending)`}
         </span>
         <p className="demo-note">
-          readOnlyEdit grid — edits go to a fake server (300ms) and come back via
-          applyTransaction. Double-click a cell to edit; total is recomputed server-side.
-          Try a negative medal count: validateEdit rejects it and cellEditRejected
-          carries the message (see log). Hover a Total cell for a component tooltip.
+          Double-click a cell to edit it. The change goes to a fake server, which works out the new total and sends the row
+          back after 300 ms. Try a negative number of medals: the grid rejects it, and the log shows why. Point at a
+          total to see a tooltip with its own content.
         </p>
       </div>
       <div className="demo-split">
@@ -113,7 +112,7 @@ export function WriteBack({ theme }: PageProps) {
                   : null
               }
               onCellEditRejected={(e: CellEditRejectedEvent<Row>) =>
-                appendLog(`REJECTED ${e.data?.id}.${e.colId} = ${String(e.newValue)} — ${e.error}`)
+                appendLog(`REJECTED ${e.data?.id}.${e.colId} = ${String(e.newValue)}: ${e.error}`)
               }
               tooltipInteraction={true}
               tooltipShowDelay={300}

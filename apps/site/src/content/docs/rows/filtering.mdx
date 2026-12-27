@@ -90,7 +90,7 @@ A set filter compares the value as text, so numbers are strings in the model: `[
 
 When a filter is active, it lists what to show. A new value that arrives later isn't in the list, so its rows stay hidden. An empty `values` array hides every row.
 
-On the infinite and server-side row models, the list can only offer what the grid has. The infinite model offers no values, so set the model from your own control there.
+On the infinite and server-side row models, the list is empty, because the grid doesn't have all the rows. Set the filter model from your own control there.
 
 ## Search all columns
 
@@ -101,7 +101,7 @@ api.setGridOption('quickFilterText', 'bergström tent');
 ```
 
 Each word must appear in some column, not necessarily the same one. The search ignores case and matches the formatted text people see. For the underlying values, set `quickFilterMatchesFormatted: false`.
-Hidden columns aren't searched. To leave out a visible one, set `suppressQuickFilter: true` on it.
+The search covers the visible columns and those that rows are grouped or pivoted by. Other hidden columns aren't searched. To leave out a column, set `suppressQuickFilter: true` on it.
 
 ## Filter by your own rule
 

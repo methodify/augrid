@@ -205,10 +205,9 @@ export function PivotPlan({ theme }: PageProps) {
           {pending === 0 ? 'All changes saved' : `Saving… (${pending} pending)`}
         </span>
         <p className="demo-note">
-          Editable pivot: ALLOCATION and Reason are write fields (highlighted); other measures
-          are read-only. Edits at store level write one source row; edits at market/item level
-          are spread by the app. Double-click a highlighted cell, or right-click any cell for
-          intersection-aware actions (drill-through, clear).
+          You can type into the highlighted cells, ALLOCATION and Reason. An edit on a store changes one row. An edit on
+          a market or an item goes to the application, which spreads it over the stores. Right-click a cell to see the
+          rows behind it or to clear it.
         </p>
       </div>
       <div className="demo-split">

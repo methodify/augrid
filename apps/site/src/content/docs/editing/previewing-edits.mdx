@@ -52,10 +52,12 @@ The up and down arrows need room beside the value, and that space is zero by def
 ```ts options
 theme: { params: { cellMarkGutter: '14px' } },
 cellStates: {
-  'pending-up': { foreground: 'seagreen' },
-  'pending-down': { foreground: 'crimson' },
+  'pending-up': { foreground: 'seagreen', mark: 'M8 3L14 13H2Z' },
+  'pending-down': { foreground: 'crimson', mark: 'M8 13L2 3H14Z' },
 },
 ```
+
+A state that you list replaces the built-in one completely. Without a `mark` of its own, it has no arrow.
 
 Formatters, renderers, class rules, and tooltips receive `params.pending`, so a tooltip can show both values:
 

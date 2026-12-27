@@ -62,7 +62,7 @@ p.success({
 
 The grid never adds anything up. `aggFunc` only tells your server which total the column wants, so any name works: the example sends `'distinct'` for the number of species.
 
-By default, every level above the last `rowGroup` column is a group, and its key is the value of that level's field. Two options change this, for hierarchies with uneven depth or keys in another field:
+By default, each `rowGroup` column is one level of group rows, with the value of its field as the key, and the rows below the last level are leaf rows. Two options change this, for hierarchies with uneven depth or keys in another field:
 
 ```ts options
 isServerSideGroup: (row) => row.id === undefined,
@@ -126,9 +126,7 @@ if (result.status === 'failed') {
 | `'failed'` | At least one block failed. See `failures`. |
 | `'superseded'` | Nothing failed, but a later refresh, a sort, or a filter took over some blocks. See `superseded`. |
 
-The promise result needs version 0.13.1 or later.
-
-If you set a new `serverSideDatasource`, call `refreshServerSideStore()` afterward. The grid doesn't ask again by itself.
+If you set a new `serverSideDatasource`, call `refreshServerSideStore()` afterward. The grid calls `destroy()` on the old datasource if it has one, but doesn't ask for the rows again by itself.
 
 ## Know what a failure looks like
 
@@ -137,7 +135,9 @@ If you set a new `serverSideDatasource`, call `refreshServerSideStore()` afterwa
 
 ## Sorting and filtering start again
 
-A sort or a filter discards all rows and asks again from the top. Groups that were open open again as their parents arrive, with one request for each.
+A sort or a filter discards all rows and asks again from the top. Expanded groups open again as their parents arrive, with one request for each. With `getRowId`, selected rows stay selected, and `getSelectedRows()` also returns those that aren't loaded or that a filter hides. To start over after a filter, call `api.deselectAll()` in `onFilterChanged`.
+
+Changing the row groups or the value columns also starts again. If the groups changed, they all start closed.
 
 Closing a group is different: its children stay in memory, and opening it again needs no request.
 
@@ -159,7 +159,7 @@ onCellEditRequest: async (e) => {
 
 - **No pivoting.** With `pivotMode` on, the grid shows the groups without their values.
 - **One row height.** `getRowHeight` and `autoHeight` have no effect.
-- `groupDefaultExpanded`, `expandAll()`, total rows, pinned rows, pages, and transactions don't work here. To open a group from code, call `node.setExpanded(true)` once it has loaded.
+- `groupDefaultExpanded`, `expandAll()`, total rows, pinned rows, detail panels, pages, and transactions don't work here. To open a group from code, call `node.setExpanded(true)` once it has loaded.
 - `getState()` doesn't include open groups.
 
 ## Next

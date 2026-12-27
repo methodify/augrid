@@ -59,8 +59,8 @@ Without a parser, the column's data type decides how text converts:
 | `cellDataType` | Typed text becomes |
 |---|---|
 | `number` | A number. Empty text becomes `null`. Text that isn't a number stays a string. |
-| `boolean` | `true` for `true` or `1`, otherwise `false` |
-| `date` | A `Date`, if the browser can parse the text |
+| `boolean` | `true` for `true` in any case or `1`, otherwise `false` |
+| `date` | A `Date`. `2026-03-14` is that day in local time. Text that isn't a date stays a string. |
 | `text`, `object` | The same text |
 
 Because `twelve` in a number column stays a string, use `validateEdit` to reject it.
@@ -94,11 +94,10 @@ With [`readOnlyEdit`](/docs/editing/write-back/), the grid never calls the sette
 
 - Only the client-side row model infers types. With [infinite scrolling](/docs/server/infinite-scrolling/) or [server-side rows](/docs/server/server-side-rows/), an undeclared column is `text`.
 - The grid looks at the first row only. If that value is `null`, the column becomes `text`, whatever the other rows hold.
-- It looks when `rowData` first fills an empty grid. Rows that arrive only through `applyTransaction()` don't count, and neither do columns you add later.
+- It looks when the first rows arrive, or when you add the column. With `getRowId`, later data doesn't change the type.
 
 <Note title="Declare the types that matter">
 Set `cellDataType` on every number, date, and boolean column. It costs one property, and the column no longer depends on what the first row contains.
-Do it from the start: changing the type of an existing column has no effect until the column is removed and added again.
 </Note>
 
 A date stored as a string, such as `'2026-03-14'`, is inferred as `text`. In that format, text order is also date order, so sorting works.

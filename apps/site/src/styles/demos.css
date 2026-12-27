@@ -84,4 +84,13 @@ h2.demo-h2 { margin: 6px 0 0; font: 750 19px/1.3 var(--body); }
   .demo-results { min-width: 0; width: 100%; }
 }
 
-@media (max-width: 560px) { .demo-density { gap: 0 10px; } .demo-density legend { margin-right: 4px; } }
+.demo-sideways { display: none; }
+@media (max-width: 560px) {
+  .demo-density { gap: 0 10px; }
+  .demo-density legend { margin-right: 4px; }
+  .demo-sideways { display: block; margin-bottom: 10px; color: var(--muted); }
+  /* One row that scrolls, so that the grid stays in view. The button cut off at the edge shows there is more. */
+  .demo-toolbar-many { flex-wrap: nowrap; padding-bottom: 6px; overflow-x: auto; }
+  .demo-toolbar-many > * { flex: none; }
+  .demo-toolbar-many > input { width: 130px; }
+}

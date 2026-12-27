@@ -44,17 +44,5 @@ export default function (host: HTMLElement): GridApi<Station> {
         ...defaultItems,
       ];
     },
-    // Select the cell under the pointer, so Copy, Cut, and Paste act on it.
-    onCellContextMenu: ({ api, rowIndex, colId }) => {
-      const selected = api.getCellRanges().some(
-        (r) =>
-          r.colIds.includes(colId) &&
-          rowIndex >= Math.min(r.startRowIndex, r.endRowIndex) &&
-          rowIndex <= Math.max(r.startRowIndex, r.endRowIndex),
-      );
-      if (selected) return;
-      api.clearCellSelection();
-      api.addCellRange({ startRowIndex: rowIndex, endRowIndex: rowIndex, colIds: [colId] });
-    },
   });
 }

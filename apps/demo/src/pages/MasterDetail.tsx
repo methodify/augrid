@@ -47,7 +47,7 @@ function detailRenderer(p: { data?: Order }) {
     )
     .join('');
   wrap.innerHTML =
-    `<strong>${o.id} — ${o.lines.length} lines</strong>` +
+    `<strong>${o.id}, ${o.lines.length} lines</strong>` +
     `<table style="margin-top:6px;border-collapse:collapse;min-width:360px">` +
     `<thead><tr><th style="text-align:left">SKU</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead>` +
     `<tbody>${rows}</tbody></table>`;
@@ -56,7 +56,7 @@ function detailRenderer(p: { data?: Order }) {
 
 export function MasterDetail({ theme }: PageProps) {
   const [orders] = useState(() => makeOrders(40));
-  const [dragLog, setDragLog] = useState('drag a row by its ⠿ handle to reorder');
+  const [dragLog, setDragLog] = useState('Open an order with the arrow in front of it. Drag the ⠿ handle to move a row.');
 
   const columnDefs = useMemo<ColDef<Order>[]>(
     () => [
@@ -77,10 +77,10 @@ export function MasterDetail({ theme }: PageProps) {
   }
   const spanRows = useMemo<Span[]>(
     () => [
-      { section: 'Apparel — spans all columns', item: '', q1: 0, q2: 0 },
+      { section: 'Apparel', item: '', q1: 0, q2: 0 },
       { section: '', item: 'Tees', q1: 120, q2: 140 },
       { section: '', item: 'Hoodies', q1: 80, q2: 95 },
-      { section: 'Accessories — spans all columns', item: '', q1: 0, q2: 0 },
+      { section: 'Accessories', item: '', q1: 0, q2: 0 },
       { section: '', item: 'Caps', q1: 60, q2: 66 },
       { section: '', item: 'Totes', q1: 30, q2: 41 },
     ],
@@ -102,7 +102,7 @@ export function MasterDetail({ theme }: PageProps) {
 
   return (
     <div className="demo-page">
-      <h3 className="demo-h">Master / detail — orders expand to their line items (+ row drag)</h3>
+      <h3 className="demo-h">Orders that open to show their lines. Drag a row to move it</h3>
       <p className="demo-note">{dragLog}</p>
       <div className="demo-grid" style={{ height: 420 }}>
         <AuGrid<Order>
@@ -114,13 +114,13 @@ export function MasterDetail({ theme }: PageProps) {
           detailRowHeight={(p) => 70 + (p.data?.lines.length ?? 0) * 24}
           rowDragManaged={true}
           onRowDragEnd={(e: RowDragEvent<Order>) =>
-            setDragLog(`moved ${e.data?.id} → display index ${e.overIndex}`)
+            setDragLog(`${e.data?.id} is now row ${e.node.rowIndex! + 1}.`)
           }
           theme={theme}
         />
       </div>
       <h3 className="demo-h" style={{ marginTop: 18 }}>
-        Cell spanning — section rows span the full width (colSpan)
+        Section rows whose cell spans every column
       </h3>
       <div className="demo-grid" style={{ height: 260 }}>
         <AuGrid<Span> columnDefs={spanDefs} rowData={spanRows} theme={theme} />

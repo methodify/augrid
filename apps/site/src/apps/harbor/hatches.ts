@@ -17,7 +17,6 @@ export interface Desk {
 
 export const HATCH_ROW = 28;
 export const hatchesHeight = (v: Vessel | undefined) => 34 + HATCH_ROW * (v?.packages.length ?? 0) + 34 + 18;
-const stop = (e: Event) => e.stopPropagation();
 
 /** The work packages of one ship, in a grid of their own under its row. */
 export class Hatches implements CellRendererComp<Vessel> {
@@ -33,8 +32,6 @@ export class Hatches implements CellRendererComp<Vessel> {
     host.className = 'harbor-hatches';
     const box = document.createElement('div');
     host.append(this.note, box);
-    // Keys and clicks belong to this grid, not to the one around it.
-    for (const t of ['keydown', 'mousedown', 'click', 'dblclick', 'contextmenu']) host.addEventListener(t, stop);
     const settled = this.ship.sailed != null;
     this.api = createGrid<WorkPackage>(box, {
       columnDefs: this.columns(settled),

@@ -42,7 +42,7 @@ Apply the server's row, not the typed value. The server may have rounded it, cha
 Each cell raises its own event, so pasting ten cells raises ten. Cells that aren't editable raise none.
 
 <Note title="Equal values raise requests too">
-Opening an editor and pressing Enter, or clicking away, raises a request even if the value is the same. The grid can't know whether that means something in your application. If it doesn't, return early when `e.newValue === e.oldValue`.
+Opening an editor and pressing Enter, or clicking away, raises a request even if the value is the same. The date editor is an exception: it raises none if the day is unchanged. The grid can't know whether that means something in your application. If it doesn't, return early when `e.newValue === e.oldValue`.
 </Note>
 
 ## Send a paste as one call
@@ -104,7 +104,7 @@ async function undoLast() {
 
 An edit to a group row's total, a pivot cell, or any group row in the server-side row model has no single value behind it. Those always raise `cellEditRequest`, even without `readOnlyEdit`, with the group and pivot keys in `e.pivot`. See [Editable pivot](/docs/server/editable-pivot/).
 
-`applyTransaction` works with the client-side row model. With the [server-side](/docs/server/server-side-rows/) row model, call `refreshServerSideStore()` after the save instead.
+`applyTransaction` works with the client-side row model. With the other row models, ask for the rows again after the save: call `refreshServerSideStore()` for [server-side groups](/docs/server/server-side-rows/), or `refreshInfiniteCache()` for [infinite scrolling](/docs/server/infinite-scrolling/).
 
 ## Next
 

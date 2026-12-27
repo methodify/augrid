@@ -25,10 +25,7 @@ export default function (host: HTMLElement): GridApi<PortCall> {
       { field: 'delay', headerName: 'Delay (h)', width: 120, filter: 'number' },
       { field: 'tonnes', width: 130, aggFunc: 'sum' },
     ],
-    onModelUpdated: (e) => {
-      events.push(`pipeline ran from ${e.step}`);
-      e.api.refreshCells(); // Repaints group totals after an edit or a filter.
-    },
+    onModelUpdated: (e) => events.push(`pipeline ran from ${e.step}`),
     onSortChanged: () => events.push('sortChanged'),
     onFilterChanged: () => events.push('filterChanged'),
     onCellValueChanged: (e) => events.push(`cellValueChanged on ${e.node.id}`),

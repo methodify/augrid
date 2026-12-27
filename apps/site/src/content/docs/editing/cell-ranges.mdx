@@ -67,7 +67,7 @@ cellSelection: true,
 onCellSelectionChanged: (e) => {
   if (!e.finished) return; // still dragging
   const { cellCount, sum, partial } = e.api.getRangeSummary();
-  console.log(cellCount, sum, partial ? '(some rows not loaded)' : '');
+  console.log(cellCount, sum, partial ? '(incomplete)' : '');
 },
 ```
 
@@ -75,6 +75,7 @@ onCellSelectionChanged: (e) => {
 - `sum`, `avg`, `min`, and `max` cover the finite numbers in the selection. They are `null` when there are none.
 - The figures use stored values, not formatted text or [pending values](/docs/editing/previewing-edits/).
 - The call never loads rows. If some aren't loaded, `partial` is `true` and `unloadedRows` counts them.
+- Above 2,000,000 cells, only `cellCount` is worked out, and `partial` is `true`.
 
 `fillEnd` fires after a fill, with `initialRange` and `finalRange`. Every changed cell also fires `cellValueChanged` with `source: 'fill'`.
 

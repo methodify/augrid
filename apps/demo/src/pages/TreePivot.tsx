@@ -88,7 +88,7 @@ export function TreePivot({ theme }: PageProps) {
 
   return (
     <div className="demo-page">
-      <h2 className="demo-h2">Tree data — org chart (getDataPath) with aggregated headcount</h2>
+      <h2 className="demo-h2">Tree data: an organization chart with total headcount</h2>
       <div className="demo-grid-half">
         <AuGrid<OrgRow>
           columnDefs={orgCols}
@@ -103,7 +103,7 @@ export function TreePivot({ theme }: PageProps) {
         />
       </div>
       <h2 className="demo-h2">
-        Full pivot mode — rowGroup: country, pivot: year, value: sum(gold)
+        Pivot: gold medals by country and year
       </h2>
       <div className="demo-grid-half">
         <AuGrid<Row>

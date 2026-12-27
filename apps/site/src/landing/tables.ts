@@ -129,5 +129,17 @@ whenNear(boardHost, () => show('week'));
 for (const b of views) b.addEventListener('click', () => show(b.dataset.view!));
 $('#board-excel').addEventListener('click', () => {
   if (!board) show('week');
-  void board!.exportDataAsExcel({ fileName: 'boardings.xlsx', sheetName: 'Boardings', nativeSparklines: true });
+  const grid = board!;
+  const payload = grid.getSheetDataForExcel({
+    sheetName: 'Boardings', nativeSparklines: true,
+    // Plain rows have an empty group cell, so say which groups they are in.
+    processCellForExcel: ({ value, node, colId }) =>
+      colId === 'au-group-col' && node.data ? `${node.data.district}, ${node.data.station}, ${node.data.part}` : (value as string | number | null),
+  });
+  // The file has one header row. In the pivot, name each column after its day and time.
+  grid.getDisplayedColumns().forEach((c, i) => {
+    const keys = grid.getPivotCellContext(0, c.getColId())?.pivotKeys ?? [];
+    if (keys.length) payload.sheet.rows[0]![i]!.value = keys.map((k) => k.key).join(', ');
+  });
+  void grid.exportMultipleSheetsAsExcel({ fileName: 'boardings.xlsx', sheets: [payload] });
 });

@@ -22,7 +22,7 @@ To see what your own browser does with a large list, open the [benchmark](/demos
 If the grid's element has no fixed height, it grows to fit all rows and draws every one. Run this in the browser console:
 
 ```js
-document.querySelectorAll('.au-row').length
+document.querySelectorAll('.au-body-center-vp .au-row').length
 ```
 
 The answer should be near the number of rows you can see. If it is close to the length of your data, look for one of these:
@@ -37,7 +37,7 @@ Only center columns are drawn on demand. Pinned columns are always in the page, 
 
 ## Update in batches
 
-Each `setDataValue()` filters, totals, and sorts again before it returns. For more than one row, use a transaction, which does this once:
+Each `setDataValue()` that changes something filters, totals, and sorts again before it returns. For more than one row, use a transaction, which does this once:
 
 ```ts
 const changed: Order[] = await server.loadChanges();

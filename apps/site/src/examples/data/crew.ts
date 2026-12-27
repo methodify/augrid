@@ -34,7 +34,7 @@ export interface Shift {
   id: string;
   person: string;
   role: string;
-  /** Midnight UTC, so the calendar day is the same in every time zone. */
+  /** Midnight local time: the day that cells show and the date editor edits. */
   day: Date;
   hours: number;
   confirmed: boolean;
@@ -57,13 +57,13 @@ export function makeShifts(count = 40): Shift[] {
     id: `S${101 + i}`,
     person: PEOPLE[i % PEOPLE.length]!,
     role: pick(ROLES),
-    day: new Date(Date.UTC(2026, 8, 7 + Math.floor(i / 5))),
+    day: new Date(2026, 8, 7 + Math.floor(i / 5)),
     hours: 4 + Math.floor(r() * 9) / 2,
     confirmed: r() > 0.7,
     notes: pick(NOTES),
   }));
 }
 
-/** A shift's day as text, read in UTC to match how it is stored. */
+/** A shift's day as text. */
 export const formatDay = (day: unknown): string =>
-  day instanceof Date ? day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+  day instanceof Date ? day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '';

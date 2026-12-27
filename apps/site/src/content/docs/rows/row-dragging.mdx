@@ -3,7 +3,7 @@ title: Row dragging
 description: Let people reorder rows by hand, or drop a row on another group and decide what that means.
 ---
 
-<Example name="rows/row-dragging" height={330} caption="Drag a song by its handle. The start times follow the new order." />
+<Example name="rows/row-dragging" height={365} caption="Drag a song by its handle. The start times follow the new order." />
 
 ## Let the grid reorder rows
 
@@ -27,14 +27,11 @@ Managed dragging needs:
 
 - the client-side row model
 - no sorted column
-- no row groups
+- no row groups or tree data
 
 When one of these isn't met, a drop changes nothing. Handles that are already on the screen stay there after a sort, so set `sortable: false` if a hand-made order is the point of the grid.
 
-{/* Library bugs (0.13.1): moveRowToIndex maps the drop slot over displayed rows. It ignores the page offset, and treats filtered positions as source positions. canManageReorder checks neither, nor treeData. Remove or shorten this note when fixed. */}
-<Note kind="warning" title="Don't combine it with filters, pages, or tree data">
-The grid doesn't check for these three, and the result is wrong. With a filter on, the row lands in the wrong place. On any page after the first, it moves to the first page. In tree data, the handles appear but the row doesn't move.
-</Note>
+Filters and pages are fine. A row lands next to the row you drop it beside, and hidden rows keep their place in the order. People can drag only within the page they see.
 
 ## Save the new order
 
@@ -80,7 +77,7 @@ onRowDragEnd: (e) => {
 | `rowDragLeave` | The drag is canceled with <kbd>Esc</kbd> |
 
 Each event carries `node` and `data` for the row being dragged, and `overNode` and `overIndex` for the row *below* the line.
-For a drop after the last row, `overNode` is that last row, so compare `e.event?.clientY` if the difference matters to you.
+Below the last row there is none, so `overNode` is the last row and `dropPosition` is `'after'`. Everywhere else, `dropPosition` is `'before'`.
 With `rowDragManaged`, read `overNode` before the drop: at `rowDragEnd` the rows have already moved.
 
 ## Limits

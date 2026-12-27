@@ -8,8 +8,6 @@ class StationGrid implements CellRendererComp<Voyage> {
   init(params: CellRendererParams<Voyage>): HTMLElement {
     const panel = document.createElement('div');
     panel.style.cssText = 'width: 100%; height: 100%; padding: 8px 12px 12px 36px; box-sizing: border-box';
-    // Keep clicks in the panel from also counting as clicks on a row of the outer grid.
-    panel.addEventListener('click', (e) => e.stopPropagation());
     this.grid = createGrid<Station>(panel, {
       rowData: params.data!.stations,
       theme: params.api.getGridOption('theme'),

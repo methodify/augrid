@@ -18,9 +18,9 @@ pinnedBottomRowData: rows.slice(-1),
 
 They stay in place while the other rows scroll, and on every page. They aren't part of the data:
 
-- Sorting, filters, row selection, and cell ranges skip them. A checkbox column draws a box in them that does nothing.
+- Sorting, filters, row selection, and cell ranges skip them.
 - People can't edit them, and the keyboard doesn't move into them.
-- CSV export leaves them out.
+- CSV and Excel exports leave them out.
 - They always have the default row height, even with `getRowHeight`.
 
 You can't pin a row that is already in the grid. To get that effect, take it out of `rowData` and pass it as a pinned row.
@@ -29,7 +29,7 @@ Renderers and class callbacks run for pinned rows too. To tell them apart, check
 
 ## Keep a total in view
 
-Calculate the total and pass it as a pinned row. Update it when the filter or the data changes:
+Calculate the total and pass it as a pinned row. The `modelUpdated` event covers every change to the rows: new data, edits, and all filters.
 
 ```ts
 import type { GridApi } from '@augrid/core';
@@ -42,9 +42,7 @@ function showTotal(grid: GridApi<Order>) {
   grid.setGridOption('pinnedBottomRowData', [{ customer: 'Total', quantity } as Order]);
 }
 
-api.addEventListener('filterChanged', (e) => showTotal(e.api));
-api.addEventListener('rowDataUpdated', (e) => showTotal(e.api));
-api.addEventListener('cellValueChanged', (e) => showTotal(e.api));
+api.addEventListener('modelUpdated', (e) => showTotal(e.api));
 showTotal(api);
 ```
 

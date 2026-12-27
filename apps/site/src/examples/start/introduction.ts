@@ -26,8 +26,6 @@ export default function (host: HTMLElement): GridApi<PortCall> {
     undoRedoCellEditing: true,
     statusBar: true,
     sideBar: true,
-    // Repaint group totals after an edit or a filter.
-    onModelUpdated: (e) => e.api.refreshCells(),
   });
   api.setRowNodeExpanded(api.getDisplayedRowAtIndex(0)!, true);
   api.addCellRange({ startRowIndex: 1, endRowIndex: 4, colIds: ['tonnes'] });

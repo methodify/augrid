@@ -68,59 +68,40 @@ Return any of these names, in any order. A name that does not apply is left out,
 There is no built-in name for Excel. Add an item that calls `api.exportDataAsExcel()`. The built-in labels are in English;
 to translate one, return your own item that calls the matching [grid API](/docs/reference/grid-api/) method.
 
-## Make Copy, Cut, and Paste act on the clicked cell
+## Know what Copy, Cut, and Paste act on
 
-<Note kind="warning" title="A right-click does not move the selection">
-Copy, Cut, and Paste use the selected range, then the selected rows, then the focused cell. A right-click changes none of
-those. If someone selects one cell, right-clicks another, and chooses **Cut**, the grid clears the first cell.
+A right-click selects the cell under the pointer. If the cell is inside a selected range, the range stays selected, and the menu acts on
+all of it. `api.showContextMenu()` and the keyboard do the same.
+
+<Note kind="warning" title="Without cell ranges, selected rows come first">
+When `cellSelection` is off and rows are selected, **Copy** and **Cut** act on those rows, not on the cell under the pointer. **Cut**
+clears every editable cell in them. **Paste** still starts at the clicked cell. If your cells are editable, turn on `cellSelection`, or
+leave `cut` out of the list.
 </Note>
-
-If your cells are editable, select the clicked cell before the menu opens. `cellContextMenu` fires at the right moment:
-
-```ts options
-cellSelection: true,
-onCellContextMenu: ({ api, rowIndex, colId }) => {
-  const selected = api.getCellRanges().some(
-    (r) =>
-      r.colIds.includes(colId) &&
-      rowIndex >= Math.min(r.startRowIndex, r.endRowIndex) &&
-      rowIndex <= Math.max(r.startRowIndex, r.endRowIndex),
-  );
-  if (selected) return; // keep a selection the reader right-clicked inside
-  api.clearCellSelection();
-  api.addCellRange({
-    startRowIndex: rowIndex,
-    endRowIndex: rowIndex,
-    colIds: [colId],
-  });
-},
-```
-
-Do not call `api.setFocusedCell` here. It focuses the cell one frame later, which takes the keyboard away from the open menu.
 
 ## The column menu
 
-<Shot name="tools-column-menu" alt="The column menu open below the Trips header, listing Sort ascending, Sort descending, Pin column, Autosize this column, Autosize all columns, Group by Trips, Hide column, and Choose columns." />
+<Shot name="tools-column-menu" alt="The column menu open below the Trips header, listing Sort ascending, Sort descending, Pin column, Autosize this column, Autosize all columns, Group by Trips, and Hide column." />
 
 The items follow the column: no sort items when it is not sortable, no **Pin column** when it has `lockPinned`, and no grouping
 or hiding on pivot result columns. You cannot add items. To remove the button, set `suppressHeaderMenuButton` on one column or
 on the whole grid.
 
-**Choose columns…** opens the columns panel of the [side bar](/docs/tools/side-bar/). The item is also there when the grid has
-no side bar, and then it does nothing.
+**Choose columns…** opens the columns panel of the [side bar](/docs/tools/side-bar/). The item is there only when the side bar has
+that panel.
 
 ## Keyboard
 
 | Key | Effect |
 |---|---|
-| <kbd>Shift</kbd>+<kbd>F10</kbd> or the menu key | Opens the context menu on the focused cell |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> or the menu key | On a cell, opens the context menu. On a header, opens the column menu |
+| <kbd>Alt</kbd>+<kbd>↓</kbd> | On a header, opens the column menu |
 | <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Home</kbd>, <kbd>End</kbd> | Move between items |
 | <kbd>→</kbd> and <kbd>←</kbd> | Open and close a submenu |
 | <kbd>Enter</kbd> or <kbd>Space</kbd> | Runs the item |
-| <kbd>Esc</kbd> or <kbd>Tab</kbd> | Closes the menu and returns focus to the grid |
+| <kbd>Esc</kbd> or <kbd>Tab</kbd> | Closes the menu and returns focus to the cell or header |
 
-Once the column menu is open, the same keys work in it. No key opens it, so offer its actions another way for people who do not
-use a pointer: buttons above the grid, or items in the context menu.
+Without the menu button, no key opens the column menu either.
 
 ## Open it from code, or turn it off
 

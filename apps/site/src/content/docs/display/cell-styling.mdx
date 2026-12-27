@@ -22,7 +22,7 @@ cellClassRules: {
 .high { font-weight: 700; }
 ```
 
-Grids created with the `dark` color scheme set `color-scheme: dark` on their element, so the CSS function `light-dark()` picks the right color inside the grid with no extra selector.
+A grid with a dark [color scheme](/docs/display/theming/) sets `color-scheme: dark` on its element, so the CSS function `light-dark()` picks the right color inside the grid with no extra selector.
 
 For a class that doesn't depend on the value, use `cellClass` with a string, an array, or a function that returns either. If you find yourself naming classes such as `is-over-limit` or `has-note`, [cell states](/docs/display/cell-states/) give those names a priority, an icon, and an accessible label.
 
@@ -40,9 +40,7 @@ cellStyle: (p) => ({
 }),
 ```
 
-<Note kind="warning" title="Return the same properties every time">
-The grid adds what `cellStyle` returns and does not remove what an earlier call set. Cells are reused as you scroll, so a function that returns `null` for some rows leaves the color of a previous row behind. To clear a property, return it empty: `{ color: late ? 'red' : '' }`.
-</Note>
+Return `null` for a cell that needs no style. The grid clears every property that an earlier call set and the latest one leaves out.
 
 ## Give a cell a background
 
@@ -84,7 +82,7 @@ There are three more options for rows: `rowClass` for a fixed class, `getRowClas
 
 ## When styles are worked out again
 
-The grid runs these functions when it redraws a cell: after the row's data changes, and when the row scrolls into view. If the result depends on something outside the row, such as a threshold in a form, redraw when it changes:
+The grid runs these functions after the row's data changes, and when the row scrolls into view. The cell functions also run when a cell's focus or range selection changes. If the result depends on something outside the row, such as a threshold in a form, redraw when it changes:
 
 ```ts
 api.refreshCells({ colIds: ['quantity'] });

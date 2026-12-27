@@ -51,28 +51,13 @@ It covers the rows and columns that the grid displays, whether or not they are s
 - pinned rows
 - text that only a [cell renderer](/docs/display/cell-renderers/) adds
 
-## Keep the marks right when groups open and close
+The matches follow the grid. When rows, columns, sorting, filters, groups, or the page change, find searches again and fires
+`findChanged`.
 
-The matches update by themselves when rows, sorting, filters, or columns change. They do not update when a group opens or closes,
-and until they do, the marks can sit on the wrong rows. If your grid has groups, search again at that moment:
+## Server data
 
-```ts
-const searchAgain = () => {
-  const { text } = api.getFindState();
-  if (text) api.setFindText(text);
-};
-api.addEventListener('rowGroupOpened', searchAgain);
-api.addEventListener('expandOrCollapseAll', searchAgain);
-```
-
-## Do not use it with server data
-
-<Note kind="warning" title="Client-side row model only">
-With the infinite and server-side row models, find asks for every row it does not have. In the infinite model it can keep
-requesting blocks for as long as the text is set, because the cache drops old blocks to make room for new ones.
-</Note>
-
-When rows come from a server, search there. Send the text with your request, and let the server return the matching rows.
+With the infinite and server-side row models, find searches only the rows that are loaded. It requests no others, and more matches can
+appear as people scroll. To search everything, send the text to your server, and let it return the matching rows.
 
 ## Change the colors
 

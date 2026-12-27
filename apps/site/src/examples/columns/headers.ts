@@ -9,7 +9,7 @@ const month = (i: number): ColDefOrGroup<Reservoir> => ({
   headerName: MONTHS[i]!,
   width: 80,
   suppressHeaderMenuButton: true,
-  suppressMovable: true, // keeps each month under its quarter
+  suppressMovable: true, // keeps the months in order
   cellDataType: 'number',
   valueGetter: (p) => p.data?.months[i],
   headerOverline: i < NOW ? 'measured' : i === NOW ? 'now' : 'forecast',

@@ -122,9 +122,35 @@ await fetch('/api/reports', { method: 'POST', body: file });
 
 - **Grouping:** group rows and their totals are left out, and the group column is empty. Pass `allColumns: true` to get the grouping
   columns themselves. A grouping column with `hide: true` stays out.
-- **Pivot mode:** the pivot result is not exported, and the file has empty rows. With `allColumns: true` you get the rows behind it.
-- **Infinite and server-side row models:** the file has only the rows that are loaded, and the export makes the grid request the others.
+- **Pivot result:** the file has the group rows that are open on the screen, without total rows. With `allColumns: true` you get the
+  rows behind them.
+- **Column groups:** the header row has only the lowest level of the headers. In a pivot, the names of the column groups are missing,
+  so several columns can have the same name.
+- **Infinite and server-side row models:** the file has only the rows that are loaded, and the export requests no others.
   Build complete exports on the server.
+
+To say in each row which group it belongs to, fill the group column. Its id is `au-group-col`:
+
+```ts
+await api.exportDataAsExcel({
+  processCellForExcel: ({ value, node, colId }) => {
+    if (colId === 'au-group-col' && node.data) return node.data.country;
+    return value as string | number | boolean | Date | null;
+  },
+});
+```
+
+To name the columns of a pivot, change the header row before you write the file:
+
+```ts
+const payload = api.getSheetDataForExcel({ sheetName: 'By quarter' });
+api.getDisplayedColumns().forEach((column, i) => {
+  const cell = api.getPivotCellContext(0, column.getColId());
+  if (!cell?.pivotKeys.length) return;
+  payload.sheet.rows[0]![i]!.value = cell.pivotKeys.map((k) => k.key).join(', ');
+});
+await api.exportMultipleSheetsAsExcel({ fileName: 'pivot.xlsx', sheets: [payload] });
+```
 
 ## Next
 

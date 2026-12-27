@@ -37,11 +37,11 @@ const LIST: [part: string, features: [name: string, what: string, api: string, d
     ['Filters', 'Text, number, date, and set filters', 'filter', 'rows/filtering'],
     ['Side bar', 'Choose columns and set filters', 'sideBar', 'tools/side-bar'],
     ['Find in grid', 'Step through matches in any column', 'setFindText', 'tools/find'],
-    ['Saved layout', 'Read and restore the whole grid state', 'getState', 'tools/saving-layout'],
+    ['Saved layout', 'Columns, sorting, filters, and open groups', 'getState', 'tools/saving-layout'],
   ]],
   ['Appearance and output', [
     ['Excel export', 'Typed cells, several sheets, sparklines', 'exportDataAsExcel', 'tools/excel-export'],
-    ['CSV export', 'What is on screen, or every column', 'exportDataAsCsv', 'tools/csv-export'],
+    ['CSV export', 'Filtered and sorted rows as plain text', 'exportDataAsCsv', 'tools/csv-export'],
     ['Sparklines', 'Lines, bars, bullets, and bands in a cell', 'sparkline', 'display/sparklines'],
     ['Cell states', 'Named states with marks and grounds', 'cellStates', 'display/cell-states'],
     ['Theming', 'CSS variables, light, dark, and density', 'theme', 'display/theming'],

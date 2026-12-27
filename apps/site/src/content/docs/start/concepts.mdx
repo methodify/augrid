@@ -77,7 +77,7 @@ A change starts at its own step, and the steps after it follow. This explains be
 
 - **An edited row can move or vanish.** If you change a value in the sorted or filtered column, the row goes to its new place at once.
 - **An edited row doesn't change group.** Editing starts at the filter step, after grouping. To move the row, apply a transaction with it, or call `api.refreshClientSideRowModel('group')`.
-- **Totals follow the filter.** Aggregation comes after filtering, so a group's sum covers the rows that pass. The new total can stay unpainted: see [Repaint totals](/docs/rows/grouping/#repaint-totals-after-a-filter-or-an-edit).
+- **Totals follow the filter.** Aggregation comes after filtering, so a group's sum covers the rows that pass.
 
 Steps without work do nothing: no pivot columns, no pivot. On the other row models, your server does these steps. See [Choosing a row model](/docs/start/choosing-a-row-model/).
 
@@ -97,7 +97,7 @@ An edit goes the other way. `valueParser` turns the typed text into a value, `va
 
 The grid draws only the rows and columns in view, plus a few rows on each side. Changes made in the same task are painted together, in the next frame.
 
-A cell on screen repaints when its row gets new data or a new value, when its focus or selection changes, or when its column definition changes. `cellClass`, `cellStyle`, and `cellRenderer` run only then.
+The grid draws a cell when it scrolls into view, and again when its row gets new data or a new value, or when the column definitions change. `cellClass`, `cellStyle`, and `cellRenderer` run only then. When a cell gains or loses the focus or joins a cell range, `cellClass` and `cellStyle` run again, but its content stays as it is.
 
 The grid can't see a change that you make inside your own object, or in a variable that a callback reads. After one of those, call [`api.refreshCells()`](/docs/reference/grid-api/#refreshCells). If the change also affects sorting, filters, or totals, call `api.refreshClientSideRowModel()` first.
 

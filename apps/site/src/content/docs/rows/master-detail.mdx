@@ -72,25 +72,18 @@ api.forEachLeafNode((row) => row.setExpanded(false));
 ```
 
 From the keyboard, with the focus on the first column, <kbd>→</kbd> opens the panel, <kbd>←</kbd> closes it, and <kbd>Enter</kbd> does either.
-`rowGroupOpened` fires each time, which is the place to load details that aren't in the row yet. `expandAll()` and `collapseAll()` are for groups and leave panels alone.
+`rowGroupOpened` fires each time, which is the place to load details that aren't in the row yet. When they arrive, put them in the row with `applyTransaction({ update: [row] })`, and the panel is built again. `expandAll()` and `collapseAll()` are for groups and leave panels alone.
 
 An open panel stays with its row when you sort or filter. It isn't part of `getState()`, so save the open row IDs yourself if you need them.
 
 ## Keep these in mind
 
-**Panels come and go.** The grid removes a panel that scrolls out of view and builds it again later. Text typed into it is lost unless you store it elsewhere.
+**Panels come and go.** The grid keeps the 10 panels that last scrolled out of view, with whatever was typed in them. It removes older ones, and those of closed rows, and builds them again when needed. Store anything that must last elsewhere.
 
-{/* Library behavior (0.13.1): the synthetic detail node's __version never changes, so FullWidthBand keeps its content when the master row's data does. Remove when fixed. */}
-**Panels don't follow data changes.** If a transaction updates the row while its panel is open, the panel still shows the old data. `api.refreshCells()` builds all open panels again.
+**A panel follows its row's data.** When the row changes, through an edit or new data, the grid builds its panel again. To update in place and keep what was typed, use a class with a `refresh(params)` method that returns `true`. `api.refreshCells()` always builds all open panels again.
 
-**A panel counts as a row.** With `rowSelection` on, a click inside a panel selects it, and the master row's data then appears in `getSelectedRows()`. To prevent that, stop the click in your panel:
-
-```ts
-const panel = document.createElement('div');
-panel.addEventListener('click', (e) => e.stopPropagation());
-```
-
-Panels are also included in `getDisplayedRowCount()` and `getDisplayedRowAtIndex()`, and `node.data` on a panel is the master row's data. Skip nodes where `node.detail` is `true`, or you count those rows twice.
+**A panel counts as a row.** Clicking in a panel doesn't select a row, but `rowClicked` fires, with `node.detail` set to `true`. A grid inside the panel handles its own clicks and keys.
+Panels are included in `getDisplayedRowCount()` and `getDisplayedRowAtIndex()`, and `node.data` on a panel is the master row's data. Skip nodes where `node.detail` is `true`, or you count those rows twice.
 
 Exports leave panels out. Master and detail works on the client-side row model, and combines with [grouping](/docs/rows/grouping/): the leaf rows open.
 

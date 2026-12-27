@@ -184,11 +184,9 @@ export function Sparklines({ theme }: PageProps) {
           </select>
         </label>
         <p className="demo-note">
-          Click a sparkline header to sort — an array-valued column sorts by its series summary
-          (try "trend" to rank by who's rising fastest). The two demand columns hold the SAME
-          data: per-cell scaling shows each SKU's <em>shape</em>; the shared scale makes rows
-          comparable by <em>magnitude</em>. Missing weeks break the line rather than reading as
-          zero.
+          Click the header of a sparkline column to sort by the series. The two demand columns hold the same data. In the
+          first, each line has its own scale, which shows its shape. In the second, all rows share a scale, so you can
+          compare their size. A missing week leaves a gap in the line.
         </p>
       </div>
       <div className="demo-grid">

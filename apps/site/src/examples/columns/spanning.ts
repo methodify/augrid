@@ -36,8 +36,6 @@ export default function (host: HTMLElement): GridApi<Work> {
     rowData: work,
     // Spans depend on the row order, so keep the order fixed.
     defaultColDef: { sortable: false, suppressMovable: true, suppressHeaderMenuButton: true },
-    // Rows clip their cells. Let the rows that start a span draw over the rows below.
-    getRowStyle: (p) => (p.data?.crews ? { zIndex: '1', contain: 'layout' } : undefined),
     columnDefs: [
       { field: 'dam', width: 110, pinned: 'left', rowSpan: (p) => p.data?.crews ?? 1 },
       { field: 'crew', width: 110, pinned: 'left' },

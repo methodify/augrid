@@ -27,15 +27,15 @@ The callback guards every kind of change: typing, paste, cut, fill, and Delete. 
 
 ## Choose an editor
 
-The grid picks an editor from the column's data type, which it infers from the first row. Set `cellEditor` to choose another.
+The grid picks an editor from the column's data type. With the client-side row model, it infers the type from the first row. Set `cellEditor` to choose another.
 
 | `cellEditor` | Used by default for | Value it commits |
 |---|---|---|
 | `'text'` | text | The text. |
 | `'number'` | numbers | A number. Empty becomes `null`. Text that isn't a number is kept as text. |
-| `'date'` | `Date` values | A `Date` at midnight UTC, or `null`. In a text column, `yyyy-mm-dd`. |
+| `'date'` | `Date` values | A `Date` at midnight local time, or `null`. In a text column, `yyyy-mm-dd`. |
 | `'checkbox'` | booleans | `true` or `false`. <kbd>Space</kbd> toggles it while editing. |
-| `'select'` | | One of `cellEditorParams.values`, as text. |
+| `'select'` | | One of `cellEditorParams.values`, as text. A number or boolean column converts it. |
 | `'largeText'` | | The text, from a larger box over the cell. |
 
 ```ts column
@@ -48,11 +48,11 @@ cellEditorParams: { values: ['Pending', 'Packed', 'Shipped', 'Delivered'] },
 Four details to plan for:
 
 - The number editor doesn't block letters. Reject them with [`validateEdit`](/docs/editing/validation-and-undo/).
-- If a cell's value isn't in the `select` list, the editor opens on the first item, and <kbd>Enter</kbd> saves that item. Include every value your data can hold.
-- In `largeText`, <kbd>Enter</kbd> saves, with or without Shift. People can paste line breaks but not type them.
-- The date editor reads and writes dates in UTC. If you store local midnight, people east of Greenwich see the previous day. Store midnight UTC, and format with `timeZone: 'UTC'`.
+- If a cell's value isn't in the `select` list, the editor offers it as an extra first choice, so opening and closing the editor doesn't change the cell.
+- In `largeText`, <kbd>Enter</kbd> saves, and <kbd>Shift</kbd>+<kbd>Enter</kbd> adds a line break.
+- The date editor reads and writes days in the person's time zone, as cells show them. Store dates at local midnight, such as `new Date(2026, 8, 7)`. JavaScript reads `new Date('2026-09-07')` as midnight UTC, which is the day before in the Americas.
 
-If the data starts out empty, or the first row has no value in a column, set `cellDataType` so the grid knows the type.
+Set `cellDataType` yourself if the first row has no value in a column, or if the rows come from the infinite or server-side row model. Without it, those columns are text.
 
 ## Convert what people type
 
@@ -125,7 +125,7 @@ onRowValueChanged: (e) => console.log('save', e.data),
 
 Every editable cell in the row opens at once, and they save or cancel together. `rowValueChanged` fires once after the cells, if any of them changed, and one undo reverts the row. Validation still runs cell by cell, so a rejected cell keeps its old value while the others save.
 
-<kbd>Tab</kbd> saves the row and leaves it. It doesn't move between the open editors, so people need the mouse to reach another field.
+<kbd>Tab</kbd> saves the row and closes its editors. It doesn't move between them, so people need the mouse to reach another field.
 
 ## Start and stop from code
 

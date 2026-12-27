@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { AuGrid } from '@augrid/react';
 import type { AuGridRef } from '@augrid/react';
-import type { CellRendererParams, ColDef, ColumnStateItem, GridApi, IRowNode, SideBarDef, StatusBarOptions } from '@augrid/core';
+import type { CellRendererParams, ColDef, ColumnStateItem, GridApi, IRowNode, SideBarDef, StateUpdatedEvent, StatusBarOptions } from '@augrid/core';
 import { onSchemeChange, siteTheme } from '../../lib/grid-theme';
 import { Plot, colorMagnitude, skyMap } from './plot';
 import type { Projection } from './plot';
@@ -169,8 +169,7 @@ function Catalog({ stars }: { stars: Star[] }) {
     const target = first as IRowNode<Star> | null;
     if (!target) return;
     if (target.parent && target.parent.level >= 0 && !target.parent.expanded) api.setRowNodeExpanded(target.parent, true, true);
-    // A group that has opened gets its height with the next frame.
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (!api.isDestroyed()) api.ensureNodeVisible(target, 'middle'); }));
+    api.ensureNodeVisible(target, 'middle');
   }, []);
 
   const onReady = useCallback(({ api }: { api: GridApi<Star> }) => {
@@ -180,7 +179,7 @@ function Catalog({ stars }: { stars: Star[] }) {
     api.setNodesSelected({ nodes, newValue: true });
   }, [stars]);
 
-  // The quick filter reads displayed columns, and grouping hides two of them. Match the words here while it does.
+  // The quick filter doesn't read hidden columns, and grouping hides the names. Match the words here while it does.
   const words = useRef<string[]>([]);
   const grouped = grouping !== 'none';
   useEffect(() => {
@@ -205,7 +204,8 @@ function Catalog({ stars }: { stars: Star[] }) {
 
   /* ----------------------------------------------------------------- layout */
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const save = useCallback(({ api }: { api: GridApi<Star> }) => {
+  const save = useCallback(({ api, sources }: StateUpdatedEvent<Star>) => {
+    if (!sources.includes('columns')) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       if (api.isDestroyed()) return;
@@ -220,15 +220,10 @@ function Catalog({ stars }: { stars: Star[] }) {
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
   const baseline = useRef('');
-  const original = useRef<ColumnStateItem[]>([]);
   const ready = useCallback((e: { api: GridApi<Star> }) => {
-    original.current = e.api.getColumnState();
-    baseline.current = JSON.stringify(original.current);
+    baseline.current = JSON.stringify(e.api.getColumnState());
     const state = read();
-    if (state) {
-      e.api.applyColumnState({ state, applyOrder: true });
-      e.api.refreshHeader();
-    }
+    if (state) e.api.applyColumnState({ state, applyOrder: true });
     onReady(e);
   }, [onReady]);
   const group = (by: Grouping) => {
@@ -243,14 +238,11 @@ function Catalog({ stars }: { stars: Star[] }) {
         { colId: 'magnitude', sort: by === 'none' ? ('asc' as const) : null },
       ],
     });
-    api.refreshHeader();
-    save({ api });
   };
   const reset = () => {
     const api = grid.current?.api;
     if (!api) return;
-    api.applyColumnState({ state: original.current, applyOrder: true });
-    api.refreshHeader();
+    api.resetColumnState();
     localStorage.removeItem(SAVED);
     setGrouping('none');
     setChanged(false);
@@ -270,7 +262,7 @@ function Catalog({ stars }: { stars: Star[] }) {
   return (
     <div className="sky">
       <div className="sky-bar">
-        <label className="sky-field"><span>Filter rows</span><input type="search" value={quick} placeholder="orion supergiant" onChange={(e) => setQuick(e.target.value)} /></label>
+        <label className="sky-field"><span>Filter rows</span><input type="search" value={quick} placeholder="carina supergiant" onChange={(e) => setQuick(e.target.value)} /></label>
         <div className="sky-field sky-find">
           <label><span>Find</span><input type="search" value={find} placeholder="K2 III" onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (e.shiftKey) grid.current?.api?.findPrevious(); else grid.current?.api?.findNext(); const input = e.currentTarget; setTimeout(() => input.focus(), 60); } }} /></label>
           {find.trim() !== '' && <>
@@ -309,12 +301,7 @@ function Catalog({ stars }: { stars: Star[] }) {
             onModelUpdated={follow}
             onSelectionChanged={onSelection}
             onFindChanged={(e) => setFound({ total: e.totalMatches, at: e.activeIndex })}
-            onColumnMoved={save}
-            onColumnResized={save}
-            onColumnVisible={save}
-            onColumnPinned={save}
-            onSortChanged={save}
-            onColumnRowGroupChanged={save}
+            onStateUpdated={save}
           />
         </div>
         <aside className="sky-plots" aria-label="Plots of the catalog">

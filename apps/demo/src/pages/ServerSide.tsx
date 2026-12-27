@@ -184,10 +184,9 @@ export function ServerSide({ theme }: PageProps) {
     <div className="demo-page">
       <div className="demo-toolbar">
         <p className="demo-note">
-          Server-side row model: children fetched per parent on expand (watch the log); the
-          "(unnamed)" region is a NULL member — blank keys round-trip. TARGET is editable at any
-          level; group edits are event-routed with the raw key path, the fake server decomposes
-          to leaves and the affected stores refresh in place.
+          The grid asks the server for the rows of a group when you open it. The log shows the requests. You can edit
+          TARGET at every level: the fake server divides the amount among the stores, and the grid loads the affected
+          groups again. The region without a name has a blank key in the data.
         </p>
       </div>
       <div className="demo-split">

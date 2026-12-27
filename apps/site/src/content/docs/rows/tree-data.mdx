@@ -81,18 +81,11 @@ createGrid<{ path: string[]; title: string }>(host, {
 });
 ```
 
-{/* Library bugs (0.13.1), stages.ts: buildTree pushes into a data-backed parent's old childrenAfterGroup (never reset), so each regroup repeats its children; runAggStage reads a data-backed child's own aggData as if it were a leaf value. Remove this note when fixed. */}
-<Note kind="warning" title="Two problems with these rows">
-**Updates repeat the children.** After `applyTransaction()`, new `columnDefs`, or anything else that builds the tree again, a parent with its own data lists its children twice, then three times. Until this is fixed, leave out `getRowId` and replace `rowData` to update such a tree. Open levels stay open.
-
-**Totals are wrong above the first level of parents.** An `aggFunc` on such a row leaves out the row's own value, and the levels above count the row's children again. Calculate these totals yourself, and leave out `aggFunc`.
-
-Neither affects a tree like the first example, where only the deepest rows have data.
-</Note>
+In a column with an `aggFunc`, such a row shows a total: its own value plus those of all rows below it, each counted once. Editing the cell changes the row's own value, so the editor opens with that, not with the total. Filters test the row's own value too.
 
 ## Change the tree
 
-When only the deepest rows have data, transactions work as they do elsewhere. To move a row, change its path and keep its ID:
+Transactions work as they do elsewhere, and open levels stay open. To move a row, change its path and keep its ID:
 
 ```ts
 import type { GridApi } from '@augrid/core';
@@ -107,7 +100,7 @@ function move(tree: GridApi<ArchiveFile>, id: string, path: string) {
 
 This needs a `getRowId` that doesn't use the path. Generated levels appear when their first row arrives and go when the last one leaves.
 
-Managed [row dragging](/docs/rows/row-dragging/) can't move rows from one parent to another.
+Managed [row dragging](/docs/rows/row-dragging/) is off with tree data. Without `rowDragManaged`, you can handle the drop yourself and change the path of a row that has no children.
 
 ## Next
 

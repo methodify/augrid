@@ -21,17 +21,12 @@ A span stops at the edge of its area. A cell in a left-pinned column can cover o
 
 ## Span rows
 
-`rowSpan` returns how many rows a cell covers, starting with its own. It needs a second setting, because each row clips its cells. Let the rows that start a span draw outside their own height:
+`rowSpan` returns how many rows a cell covers, starting with its own:
 
-```ts options
-columnDefs: [
-  { field: 'country', rowSpan: (p) => (p.data?.notes === 'first' ? 3 : 1) },
-  { field: 'customer' },
-],
-getRowStyle: (p) => (p.data?.notes === 'first' ? { zIndex: '1', contain: 'layout' } : undefined),
+```ts column
+field: 'country',
+rowSpan: (p) => (p.data?.notes === 'first' ? 3 : 1),
 ```
-
-Without that row style, the tall cell is cut off at the bottom of its first row and the cells below stay visible.
 
 The covered cells still exist underneath. They keep their values for copying and exporting, and arrow keys can move the focus to them.
 
@@ -55,21 +50,18 @@ function runLength(grid: GridApi<Order>, rowIndex: number): number {
   return count;
 }
 
-api.updateGridOptions({
-  columnDefs: [
-    { field: 'country', sort: 'asc', rowSpan: (p) => runLength(p.api, p.rowIndex) },
-    { field: 'customer' },
-  ],
-  getRowStyle: (p) => (runLength(api, p.rowIndex) > 1 ? { zIndex: '1', contain: 'layout' } : undefined),
-});
-api.addEventListener('modelUpdated', () => api.redrawRows());
+api.setGridOption('columnDefs', [
+  { field: 'country', sort: 'asc', rowSpan: (p) => runLength(p.api, p.rowIndex) },
+  { field: 'customer' },
+]);
 ```
 
-The last line matters because the grid remembers a row's style until that row changes or moves, and here the answer also depends on the neighbors.
+The grid asks for the span again each time it draws the row, so spans follow every sort and filter. Keep the function fast.
 
 ## Know the limits
 
-- **Scrolling:** the grid draws only the rows and columns near the visible area. When the first row or column of a span scrolls well out of view, the whole span goes with it, and the covered cells appear. Keep spans short.
+- **Scrolling sideways:** when the first column of a `colSpan` scrolls out of view, the whole span goes with it, and the covered cells appear.
+- **Long row spans:** a `rowSpan` stays in view while you scroll through it, up to 100 rows. Beyond that, it disappears and the covered cells show.
 - **Keyboard:** the arrow keys step through covered columns one at a time. The focus is not visible while it is under a span.
 - **Pinned rows:** `rowSpan` has no effect in rows pinned to the top or bottom. `colSpan` works there.
 - **Exports:** cells aren't merged in Excel or CSV files. Every cell exports its own value.

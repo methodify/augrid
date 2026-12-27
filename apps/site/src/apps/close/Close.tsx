@@ -162,7 +162,6 @@ export function Close() {
   const preview = useMemo(() => (draft.size ? statement(withDraft(books, draft)) : rows), [books, draft, rows]);
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const after = useMemo(() => new Map(preview.map((r) => [r.id, r])), [preview]);
-  const firstRows = useRef(rows).current;
   const live = useRef({ rows, view });
   live.current = { rows, view };
 
@@ -189,20 +188,7 @@ export function Close() {
     [],
   );
 
-  // The ledger is the source: the grid gets the changed rows, then the preview on top.
-  useEffect(() => {
-    const api = grid.current?.api;
-    if (!api) return;
-    let changed = false;
-    for (const row of rows) {
-      const node = api.getRowNode(row.id);
-      if (!node || node.data === row) continue;
-      node.setData(row);
-      changed = true;
-    }
-    // The hierarchy never changes, so only the filter has to look at the new rows.
-    if (changed) api.refreshClientSideRowModel('filter');
-  }, [rows]);
+  // The ledger is the source: the grid gets its rows, then the preview on top.
   useEffect(() => {
     const api = grid.current?.api;
     if (!api) return;
@@ -339,7 +325,7 @@ export function Close() {
       </div>
       <div className="close-grid">
         <AuGrid<Line>
-          ref={grid} theme={theme} rowData={firstRows} columnDefs={columnDefs} autoGroupColumnDef={groupColumn} defaultColDef={DEFAULTS}
+          ref={grid} theme={theme} rowData={rows} columnDefs={columnDefs} autoGroupColumnDef={groupColumn} defaultColDef={DEFAULTS}
           treeData getDataPath={getDataPath} getRowId={getRowId} cellStates={STATES} rowClassRules={rowClassRules}
           cellSelection statusBar={statusBar} readOnlyEdit suppressHeaderMenuButton tooltipShowDelay={350}
           isExternalFilterPresent={isExternalFilterPresent} doesExternalFilterPass={doesExternalFilterPass} validateEdit={validateEdit}

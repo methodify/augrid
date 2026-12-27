@@ -43,8 +43,8 @@ export function Infinite({ theme }: PageProps) {
     <div className="demo-page">
       <div className="demo-toolbar">
         <p className="demo-note">
-          rowModelType=&quot;infinite&quot; — 10,000 rows on a fake server with 500ms latency,
-          100-row blocks. Scroll to fetch blocks; sort a column to watch the server round-trip.
+          The grid asks for 100 rows at a time as you scroll. This demo has 10,000 rows on a fake server that answers
+          after half a second. Sort a column to send the sort order to the server.
         </p>
       </div>
       <div className="demo-split">

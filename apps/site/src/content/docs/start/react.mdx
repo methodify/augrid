@@ -42,7 +42,7 @@ The component fills its parent, so the parent needs a height. Every [grid option
 
 When a prop is a different object from the last render, the grid applies it again. For most props this costs little. For `columnDefs` it doesn't: the grid rebuilds its columns, puts them back in their original order, and mounts all cell components again.
 
-Create `columnDefs`, `rowData`, `theme`, and other objects outside the component, or with `useMemo`. Functions such as `getRowId` and event handlers can be written inline.
+Create `columnDefs`, `rowData`, `theme`, and other objects outside the component, or with `useMemo`. `getRowId` and event handlers can be written inline. Keep `getDataPath` and `getRowHeight` stable, because the grid works out its rows again when they change.
 
 ## Let React own the data
 
@@ -92,7 +92,7 @@ const status: ColDef<Order> = {
 
 These components stay in your React tree. They can read context, such as a router, a store, or a theme, and they render again when it changes.
 
-The grid mounts a cell's component anew each time it repaints that cell, for example when the value or the focus changes. Keep state that must last in your store or in the row, not in `useState` inside the cell.
+The grid mounts a cell's component anew each time it redraws the cell's content: when anything in its row changes, and when the cell scrolls back into view. A change of focus or selection doesn't do this. Keep state that must last in your store or in the row, not in `useState` inside the cell.
 
 The same wrapper works for a [cell editor](/docs/editing/cell-editing/). Your component then also receives `onValueChange`: call it with each new value.
 
@@ -125,7 +125,7 @@ The API is ready in `onGridReady` and in your component's effects. In developmen
 
 ## Next.js and server rendering
 
-Put the grid in a file that starts with `'use client'`. Without that line, the build stops with `useRef is not a function`:
+Put the grid and its column definitions in a file that starts with `'use client'`:
 
 ```tsx
 'use client';
@@ -146,7 +146,8 @@ export function OrdersGrid({ orders }: { orders: Order[] }) {
 ```
 
 A server component can import this file and pass it rows. You don't need a dynamic import. The server sends an empty element, and the grid draws its rows in the browser, so row text isn't in the HTML.
-Column definitions contain functions, which can't cross from the server to the client. Define them in the client file.
+
+A server component can also render `<AuGrid>` itself, but only with props that contain no functions. Formatters, renderers, `getRowId`, and event handlers can't cross from the server to the client, so most grids need the client file.
 
 ## Next steps
 

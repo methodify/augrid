@@ -73,22 +73,24 @@ To set one height yourself, use the `rowHeight` and `headerHeight` options, or t
 
 ## Follow light and dark mode
 
-Set `colorScheme` to `'light'` or `'dark'`. If your page has its own switch, update the theme when the switch changes. To follow the operating system, listen for its setting:
+Set `colorScheme` to `'light'`, which is the default, `'dark'`, or `'auto'`. With `'auto'`, the grid follows the operating system, also when the setting changes while the page is open.
 
-```ts
-const system = matchMedia('(prefers-color-scheme: dark)');
-const apply = () => {
-  api.setGridOption('theme', { colorScheme: system.matches ? 'dark' : 'light' });
-};
-system.addEventListener('change', apply);
-apply();
+```ts options
+theme: { colorScheme: 'auto' },
 ```
 
-<Note kind="warning" title="colorScheme: 'auto' keeps the light colors">
-`'auto'` is meant to follow the operating system. In this version, the built-in light colors stay in place when the system is dark, and only native parts such as scrollbars change. Use the listener above. If your theme sets its colors from variables that already change with the page, as in the previous section, you need neither.
-</Note>
+Colors in `params` apply in both modes. To give one param a color for each mode, use `light-dark()`: `accentColor: 'light-dark(#0f766e, #5eead4)'`.
 
-With `'dark'`, the grid also sets `color-scheme: dark` on its element. Native controls turn dark, and `light-dark()` in [your own cell styles](/docs/display/cell-styling/) picks its second color.
+If your page has its own switch, set the scheme when the switch changes:
+
+```ts
+const dark = document.documentElement.classList.contains('dark');
+api.setGridOption('theme', { colorScheme: dark ? 'dark' : 'light' });
+```
+
+If your theme sets its colors from variables that already change with the page, as in the previous section, you need neither.
+
+In dark mode, the grid also sets `color-scheme: dark` on its element. Native controls turn dark, and `light-dark()` in [your own cell styles](/docs/display/cell-styling/) picks its second color.
 
 ## Use plain CSS
 
@@ -102,13 +104,13 @@ You can set a variable in a stylesheet, on the grid's element or anything around
 }
 ```
 
-This works for the variables a color scheme doesn't set. The grid writes the scheme's own colors, such as the background, text, borders, and accent, onto its root element, where they win over your stylesheet. Change those with `params`. In the reference, they are the ones with separate light and dark values.
+This works for the variables a color scheme doesn't set. The grid writes the scheme's own colors, such as the background, text, borders, and accent, on its root element, where they win over your stylesheet. Change those with `params`. In the reference, they are the ones with separate light and dark values.
 
 Setting `--au-row-height` in CSS has no effect, because the grid needs the number before it draws.
 
 For a rule that isn't covered by a variable, grid elements have stable class names, such as `au-header-cell` and `au-row`. The grid's stylesheet comes after yours, so add a class of your own to the selector to win: `.reports .au-header-cell { text-transform: uppercase; }`.
 
-Tooltips sit outside the grid element. [Style them on the page](/docs/display/tooltips/#style-tooltips).
+[Tooltips](/docs/display/tooltips/#style-tooltips) and drag labels sit outside the grid element, and still use the grid's theme.
 
 ## Next
 

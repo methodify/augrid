@@ -16,20 +16,13 @@ export default function (host: HTMLElement): GridApi<Turbine> {
     columnDefs: [
       { field: 'id', headerName: 'Turbine', width: 120 },
       { field: 'site', width: 150 },
-      { field: 'wind', headerName: 'Wind (m/s)', width: 140, valueFormatter: (p) => Number(p.value).toFixed(1) },
-      { field: 'power', headerName: 'Power (MW)', width: 160, sort: 'desc', valueFormatter: (p) => Number(p.value).toFixed(2) },
+      { field: 'wind', headerName: 'Wind (m/s)', width: 140, enableCellChangeFlash: true, valueFormatter: (p) => Number(p.value).toFixed(1) },
+      { field: 'power', headerName: 'Power (MW)', width: 160, sort: 'desc', enableCellChangeFlash: true, valueFormatter: (p) => Number(p.value).toFixed(2) },
       { field: 'status', width: 120 },
     ],
   });
 
-  function tick() {
-    api.applyTransactionAsync({ update: farm.next() }, (result) => {
-      // Flash after the grid has painted the new values.
-      requestAnimationFrame(() => {
-        if (!api.isDestroyed()) api.flashCells({ rowNodes: result.update, colIds: ['wind', 'power'] });
-      });
-    });
-  }
+  const tick = () => api.applyTransactionAsync({ update: farm.next() });
 
   const button = document.createElement('button');
   button.type = 'button';

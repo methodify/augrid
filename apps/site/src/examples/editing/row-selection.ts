@@ -22,7 +22,6 @@ export default function (host: HTMLElement): GridApi<Shift> {
     ],
     rowSelection: {
       mode: 'multiRow',
-      checkboxes: false,
       isRowSelectable: (node) => !node.data!.confirmed,
     },
     onSelectionChanged: (e) => {

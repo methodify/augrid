@@ -27,6 +27,8 @@ in Excel, the [Excel export](/docs/tools/excel-export/) serves them better: numb
 For another program, turn formatting off. `$1,898.20` becomes `1898.2`. Dates are the exception: a raw `Date` is written in the long form
 that JavaScript uses, with a time zone. To control it, add a `valueFormatter` to the date column and keep formatted values.
 
+A [sparkline](/docs/display/sparklines/) column without a `valueFormatter` is written as its numbers, with spaces between them.
+
 Values that contain a comma, a quotation mark, a line break, or your separator are put in quotation marks. Quotation marks inside a value
 are doubled.
 
@@ -77,9 +79,13 @@ URL.revokeObjectURL(link.href);
 
 - **Grouping:** group rows and their totals are left out, and the group column is empty. Pass `allColumns: true` to get the grouping
   columns themselves. A grouping column with `hide: true` stays out.
-- **Pivot mode:** the pivot result is not exported, and the lines are empty. With `allColumns: true` you get the rows behind it.
+- **Pivot result:** the file has the group rows that are open on the screen, without total rows. With `allColumns: true` you get the
+  rows behind them.
+- **Column groups:** the header line has only the lowest level of the headers. In a pivot, the names of the column groups are missing,
+  so several columns can have the same name. Pass `skipHeaders: true` and write a header line of your own.
 - **Pinned rows** are not exported.
-- **Infinite and server-side row models:** the file has only the header row. Build the file on the server.
+- **Infinite and server-side row models:** the file has only the rows that are loaded, and the export requests no others.
+  Build complete exports on the server.
 
 **Export to CSV** in the [context menu](/docs/tools/menus/) uses the default options. To give it others, leave out `csvExport` and add an
 item of your own.

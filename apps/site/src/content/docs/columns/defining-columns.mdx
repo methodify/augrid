@@ -41,7 +41,7 @@ The rest of the API refers to columns by ID. The ID is `colId` if you set it, ot
 Set `colId` in two cases:
 
 - **The column has no `field`.** The grid generates an ID, but it can differ on the next page load, so a saved layout may not find the column again.
-- **Two columns use the same `field`.** Without distinct IDs, only one of them shows.
+- **Two columns use the same `field`.** Without distinct IDs, only the last one shows its values.
 
 ```ts options
 columnDefs: [

@@ -90,7 +90,7 @@ console.log(result?.update.length); // rows that were found and updated
 - `remove` needs only enough of the row for `getRowId` to work.
 - `addIndex` is a position in the unsorted data. If the grid is sorted, the new row appears where the sort puts it.
 - Rows to update or remove that the grid can't find are skipped without an error. Compare the counts in the result if that matters.
-- Adding a row whose ID already exists creates a duplicate. Use `update` for those.
+- Adding a row whose ID already exists updates that row, and lists it under `update` in the result. This needs `getRowId`.
 
 The grid sorts, filters, groups, and totals again after each transaction, then fires `rowDataUpdated` with the affected rows.
 
@@ -116,22 +116,20 @@ To apply everything that is waiting right away, for example before an export, ca
 
 ## Flash the cells that changed
 
-Transactions don't flash cells on their own. Call `flashCells()` after the grid has painted the new values:
+Set `enableCellChangeFlash` on the grid, or on the columns that matter:
 
-```ts
-const changed: Order[] = await server.changedOrders();
-
-api.applyTransactionAsync({ update: changed }, (result) => {
-  requestAnimationFrame(() => {
-    api.flashCells({ rowNodes: result.update, colIds: ['price', 'total'] });
-  });
-});
+```ts options
+columnDefs: [
+  { field: 'customer' },
+  { field: 'price', enableCellChangeFlash: true },
+  { field: 'total', enableCellChangeFlash: true },
+],
+cellFlashDuration: 1000,
 ```
 
-The `requestAnimationFrame()` matters: a flash that starts before the repaint is removed by it.
-For the same reason, don't rely on `enableCellChangeFlash`. It responds to edits and `setDataValue()`, not to transactions, and the repaint that follows the edit ends the flash before it is visible.
+A cell flashes when an edit, `setDataValue()`, or a transaction changes its value. New `rowData` doesn't flash. To flash cells from your own code, call `api.flashCells({ rowNodes, colIds })`.
 
-Only cells on the screen flash. Set the color with `--au-value-change-flash-color` and the length with `--au-cell-flash-duration`. See [Theme variables](/docs/reference/theme-variables/).
+Only cells on the screen flash. The length is in milliseconds, 700 by default. Set the color with `--au-value-change-flash-color`: see [Theme variables](/docs/reference/theme-variables/).
 
 Offer a way to pause a live grid, as the example does. Rows that move while someone reads them are hard to follow.
 
@@ -139,8 +137,8 @@ Offer a way to pause a live grid, as the example does. Rows that move while some
 
 | | With `getRowId` | Without `getRowId` |
 |---|---|---|
-| Row selection | Stays with each row. Removed rows leave it, and `selectionChanged` fires. | Cleared when you replace `rowData` |
-| Open editor | Stays open, moves with its row, and keeps what was typed | Closes when you replace `rowData`, and what was typed is lost |
+| Row selection | Stays with each data row. Removed rows leave it, and `selectionChanged` fires. | Cleared when you replace `rowData` |
+| Open editor | Stays open, moves with its row, and keeps what was typed | Closes when you replace `rowData`. What was typed goes to the old row object, not the new one. |
 | Scroll position | Same distance from the top | Same |
 | Focused cell | Same position on the screen, not the same row | Same |
 

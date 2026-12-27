@@ -1,12 +1,7 @@
-import { createGrid, type GridApi, type GridEventName } from '@augrid/core';
+import { createGrid, type GridApi } from '@augrid/core';
 import { stations, type Station } from '../data/stations';
 
 const KEY = 'stations-layout';
-const LAYOUT_EVENTS: GridEventName[] = [
-  'columnMoved', 'columnResized', 'columnPinned', 'columnVisible',
-  'columnRowGroupChanged', 'columnPivotChanged', 'columnValueChanged', 'pivotModeChanged',
-  'sortChanged', 'filterChanged', 'rowGroupOpened', 'expandOrCollapseAll',
-];
 
 export default function (host: HTMLElement): GridApi<Station> {
   const bar = document.createElement('div');
@@ -40,22 +35,17 @@ export default function (host: HTMLElement): GridApi<Station> {
   const defaults = api.getState();
   const saved = localStorage.getItem(KEY);
   if (saved) api.applyState(JSON.parse(saved));
-  message.textContent = saved ? 'Restored your layout.' : 'Change something: it is saved as you go.';
+  message.textContent = 'Change something: it is saved as you go.';
 
-  const save = () => {
+  api.addEventListener('stateUpdated', () => {
     localStorage.setItem(KEY, JSON.stringify(api.getState()));
-    message.textContent = 'Saved.';
-  };
-  for (const name of LAYOUT_EVENTS) api.addEventListener(name, save);
+    message.textContent = 'Saved in this browser.';
+  });
 
   bar.addEventListener('click', (e) => {
     const action = (e.target as HTMLElement).dataset.do;
     if (action === 'reload') location.reload();
-    if (action === 'reset') {
-      api.applyState(defaults);
-      localStorage.removeItem(KEY);
-      message.textContent = 'Back to the defaults.';
-    }
+    if (action === 'reset') api.applyState(defaults);
   });
   return api;
 }

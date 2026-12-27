@@ -27,7 +27,7 @@ For a column header, set `headerTooltip` to a string. The browser shows that one
 
 Give the column a `tooltipComponent`. The grid handles the delay, the position, and the edges of the window. You build what is inside.
 
-<Shot name="tooltip-card" alt="A dark card under a humidity reading of 58 percent. It says Too humid, and shows the agreed range of 45 to 55 percent as a green segment, with a marker to its right." caption="A component tooltip under the cell it belongs to." />
+<Shot name="tooltip-card" alt="A card under a humidity reading of 58 percent. It says Too humid, and shows the agreed range of 45 to 55 percent as a green segment, with a marker to its right." caption="A component tooltip under the cell it belongs to." />
 
 <Tabs labels={['TypeScript', 'React']}>
 <div>
@@ -85,7 +85,7 @@ The text from `tooltipField` or `tooltipValueGetter` arrives as `tip`. It also d
 
 ## Keep a card open for links and buttons
 
-A tooltip closes when the pointer leaves its cell. To let people move into it, set `tooltipInteraction`, and let the pointer reach your content:
+A tooltip closes when the pointer leaves its cell. To let people move into it, set `tooltipInteraction`. The tooltip then stays open while the pointer is over it:
 
 ```ts
 import type { TooltipComp } from '@augrid/core';
@@ -93,7 +93,6 @@ import type { TooltipComp } from '@augrid/core';
 class LinkCard implements TooltipComp<Order> {
   init() {
     const el = document.createElement('div');
-    el.style.pointerEvents = 'auto';
     const a = document.createElement('a');
     a.href = '/help';
     a.textContent = 'How is this calculated?';
@@ -104,29 +103,28 @@ class LinkCard implements TooltipComp<Order> {
 api.setGridOption('tooltipInteraction', true);
 ```
 
-<Note kind="warning" title="pointer-events is required">
-The tooltip's own element ignores the pointer. Without `pointer-events: auto` on your content, the tooltip closes when the pointer leaves the cell, even with `tooltipInteraction` on.
-</Note>
-
 ## Style tooltips
 
-The grid adds tooltips to the end of `<body>`, so they can extend past the edge of the grid. A theme set on the grid does not reach them there. Set their colors on the page:
+Tooltips use the colors of the grid's theme. Set them with two [params](/docs/display/theming/):
 
-```css
-:root {
-  --au-tooltip-background-color: #14342b;
-  --au-tooltip-foreground-color: #ffffff;
-}
+```ts options
+theme: {
+  params: {
+    tooltipBackgroundColor: '#14342b',
+    tooltipForegroundColor: '#ffffff',
+  },
+},
 ```
 
-For anything else, style the class `au-tooltip`, or the content of your component.
+The built-in tooltip is dark in the light scheme, and light in the dark scheme. In your own content, use `currentColor` for lines and shapes, so they show in both.
+
+For anything else, style the class `au-tooltip`, or the content of your component. The grid adds tooltips to the end of `<body>`, so that they can extend past its edge. A selector that starts from the grid or its container doesn't match them.
 
 ## Limits
 
 - Tooltips need a pointer that can hover. Keyboard focus doesn't open them, so never make one the only place to find something.
 - In a column with a series [sparkline](/docs/display/sparklines/), the point readout takes the place of the tooltip. Set `suppressInteraction: true` on the sparkline to get the tooltip back. Columns with `bar`, `bullet`, or `delta` show tooltips as usual.
-- Hovering a pinned top or bottom row shows the tooltip of the scrolling row with the same index. In columns with tooltips, avoid relying on them for [pinned rows](/docs/rows/pinned-rows-and-pagination/).
-- In group rows, `data` is undefined and `value` is the aggregated value.
+- In group rows, `data` is undefined and `value` is the aggregated value. `tooltipField` finds no text there.
 
 If you need a card that you open and place yourself, listen to `cellMouseOver` and `cellMouseOut`. They fire whether or not the column has a tooltip.
 

@@ -33,9 +33,7 @@ When groups differ in size by a lot, `domain: 'group'` gives each group its own 
 
 <Example name="display/sparkline-group-scale" height={405} caption="Solar sites are readable next to each other on the left. On the right, wind flattens them." />
 
-<Note kind="warning" title="Updating a few rows on a shared scale">
-The grid works out a shared scale again when data changes, but redraws only the rows that changed. If a transaction moves the largest or smallest value, the other rows keep their old drawing until they redraw. Follow the update with `api.refreshCells({ colIds: ['history'] })`. This also applies to group scales, and to `bar`, `bullet`, and `delta`.
-</Note>
+A shared or group scale covers the rows that pass the filter. When data or a filter changes the scale, every cell drawn on it repaints.
 
 ## Draw a series
 
@@ -75,12 +73,13 @@ field: 'total',
 sparkline: {
   type: 'bullet',
   target: (p) => ((p.data as Order).quantity > 20 ? 1500 : 500),
-  domain: [0, 2000],
   showValue: 'value',
 },
 ```
 
-These marks share the column's scale unless you set a fixed `domain`. For `bullet`, that scale covers the values and not the targets: a target beyond the largest value is drawn at the edge of the cell. Set a `domain` that leaves room for your targets.
+To show a `delta` as a percentage of its baseline, set `deltaAsPercent: true`. The mark is then missing if the baseline is 0 or absent.
+
+These marks share the column's scale unless you set `domain: 'group'` or a fixed range. The shared scale always includes zero. For `bullet`, it covers the values and their targets, but not `bands`, so set a fixed `domain` if a band should reach further.
 
 ## Put the number beside the mark
 
@@ -112,7 +111,7 @@ Set the text of the readout with `pointLabel`. The readout takes the place of th
 
 - **Sort:** a series sorts by its last value. Choose another summary with `sortBy`. `'slope'` puts the fastest-rising rows at one end.
 - **Copy:** a series becomes its numbers, separated by spaces.
-- **CSV:** pass `useFormattedValues: false` to get the same. By default, the export uses the column's formatter, which receives the whole array. See [CSV export](/docs/tools/csv-export/).
+- **CSV:** a series exports the same way, unless the column has a `valueFormatter`. The formatter then receives the whole array. To export the numbers anyway, pass `useFormattedValues: false`. See [CSV export](/docs/tools/csv-export/).
 - **Excel:** pass `nativeSparklines: true` to get live Excel sparklines. See [Excel export](/docs/tools/excel-export/).
 - **Screen readers:** each drawing has a label, such as "30 points, up from 373 to 477, min 339, max 503". Write your own with `ariaLabel`.
 

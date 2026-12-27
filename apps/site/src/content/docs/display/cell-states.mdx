@@ -107,7 +107,7 @@ Every state name stays on the cell in `data-au-state`, including names missing f
 [data-au-state~='over'] { font-weight: 700; }
 ```
 
-Cells that show a [pending value](/docs/editing/previewing-edits/) get the states `pending` and `pending-up`, `pending-down`, `pending-same`, or `pending-unknown`. List those names in `cellStates` to change their look or their priority.
+Cells that show a [pending value](/docs/editing/previewing-edits/) get the states `pending` and `pending-up`, `pending-down`, `pending-same`, or `pending-unknown`. Your own states come before them, so a `foreground` of yours wins over the pending color. To change how they look, list their names in `cellStates`. An entry replaces the built-in look completely, including the arrow.
 
 ## Next
 

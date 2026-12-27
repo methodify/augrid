@@ -11,7 +11,7 @@ The side bar sits beside the rows and holds two panels: **Columns** and **Filter
 sideBar: true,
 ```
 
-That shows both tabs, closed, on the right. For anything else, pass a panel name or an object:
+That shows both tabs, closed, on the right. `sideBar: 'columns'` or `'filters'` shows one tab. For anything else, pass an object:
 
 ```ts options
 sideBar: {
@@ -79,7 +79,7 @@ api.closeToolPanel();
 api.setSideBarVisible(false); // hides the tabs too
 ```
 
-`api.openToolPanel` also shows a side bar that you hid. `toolPanelVisibleChanged` fires when a panel opens or closes, with the
+`api.openToolPanel` also shows a side bar that you hid. It opens only panels that the option lists. `toolPanelVisibleChanged` fires when a panel opens or closes, with the
 panel's name or `null` in `open`.
 
 These methods do nothing unless the `sideBar` option is set. The open panel is not part of `api.getState()`. If you want to
@@ -88,7 +88,7 @@ restore it, save the value of `api.getOpenedToolPanel()` yourself.
 ## With the keyboard
 
 <kbd>Tab</kbd> reaches the panel tabs, and <kbd>Enter</kbd> or <kbd>Space</kbd> opens or closes one. The search box, the
-checkboxes, and the filter inputs are ordinary form controls. The drop zones need a pointer. For people who cannot drag, give
+checkboxes, and the filter inputs are ordinary form controls. The drop zones, and the crosses on chips and filters, need a pointer. For people who cannot use one, give
 the same choices as buttons that call `api.applyColumnState`:
 
 ```ts

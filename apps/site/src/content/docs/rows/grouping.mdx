@@ -36,7 +36,7 @@ Row grouping on this page belongs to the client-side row model. When a server do
 | `'first'`, `'last'` | Value of the first or last row, in data order |
 
 Each group works from all the leaf rows under it, not from the results of its subgroups. An average is therefore a true average at every level.
-Rows that a filter hides don't count.
+Rows that a filter hides don't count. Totals and row counts follow every edit, filter, and transaction.
 
 The header shows the function, as in *sum(Quantity)*. To show only the name, set `suppressAggFuncInHeader: true`.
 
@@ -98,11 +98,11 @@ A grand total needs at least one column with an `aggFunc`. It scrolls with the r
 | `'multipleColumns'` | One group column for each level |
 | `'groupRows'` | Each group is a band across the grid with its key and row count. The band shows no totals and ignores `autoGroupColumnDef`. |
 
-If you use `'groupRows'` with total rows, the total rows have no label, because there is no group column to put it in. For groups with figures, use one of the other two.
+With `'groupRows'`, a group's figures appear only in its total row, which carries its label in the first column without an `aggFunc`. To see totals while groups are closed, use one of the other two.
 
 ## Customize the group column
 
-`autoGroupColumnDef` is a column definition for the generated column: its header, width, and pinning.
+`autoGroupColumnDef` is a column definition for the generated column: its header, width, and pinning. With `'multipleColumns'`, the headers come from the grouped columns.
 To change the text of the group cell, use `innerRenderer`. The arrow, the indent, and the row count stay:
 
 ```ts options
@@ -121,7 +121,7 @@ Return a string, an element, or `null` for the default text. `innerRenderer` mus
 
 On a leaf row, a single group column repeats the first data column. To show something else there, return it when `p.node.group` is `false`.
 
-The grid reads `autoGroupColumnDef` when it creates the group column. Changing the option later has no effect.
+You can change `autoGroupColumnDef` later. A width, sort, or pinning that someone set stays, unless the new definition changes that property.
 
 ## Open and close groups
 
@@ -140,23 +140,10 @@ To remember which groups are open, see [Saving the layout](/docs/tools/saving-la
 
 ## Know how keys work
 
-- The key is the raw value as text, before any `valueFormatter`. To group by month or by price band, return that from a `valueGetter`.
+- The key is the value as text, before any `valueFormatter`. Dates use the browser's short date format. To group by month or by price band, return that from a `valueGetter`.
 - `null`, `undefined`, and an empty string share one group with an empty key.
 - Groups appear in the order their first row does. Set `initialGroupOrderComparator` to order them, or sort a column. Sorting a value column sorts groups by their totals.
 - After you edit the value a row is grouped by, the row stays in its old group. To move it, send the row through `applyTransaction({ update: [row] })`.
-
-{/* Library bug (0.13.1): clientSideRowModel reuses group nodes after the filter/aggregate steps without bumping __version, so rowRenderer skips their cells. Remove this note when fixed. */}
-## Repaint totals after a filter or an edit
-
-<Note kind="warning">
-After a filter, a cell edit, or `setDataValue()`, the grid calculates new totals but leaves the old ones on the screen in rows it has already drawn. Row counts are affected too. Repaint them yourself:
-
-```ts options
-onModelUpdated: (e) => e.api.refreshCells(),
-```
-
-Transactions and new `rowData` don't need this.
-</Note>
 
 ## Next
 

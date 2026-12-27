@@ -17,7 +17,7 @@ export default function (host: HTMLElement): GridApi<Site> {
         field: 'total',
         flex: 1,
         valueFormatter: whole,
-        sparkline: { type: 'bullet', target: (p) => (p.data as Site).plan, domain: [0, 14000], showValue: 'value' },
+        sparkline: { type: 'bullet', target: (p) => (p.data as Site).plan, showValue: 'value' },
       },
       {
         colId: 'delta',

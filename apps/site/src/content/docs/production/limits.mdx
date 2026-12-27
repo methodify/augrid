@@ -5,8 +5,6 @@ description: Check for anything that rules the grid out for your project, before
 
 <Example name="production/limits" height={400} caption="A grid set up for German readers. Headers, numbers, dates, and the status bar are translated. The filter boxes and the page controls stay in English." />
 
-This page describes version 0.13.
-
 ## Not built
 
 - **Charts.** [Sparklines](/docs/display/sparklines/) draw inside a cell. To chart a selection, read it with [`getRangeSummary()`](/docs/reference/grid-api/#getRangeSummary) or `getCellRanges()` and pass it to a chart library.
@@ -21,49 +19,30 @@ This page describes version 0.13.
 
 **Translation.** You can translate headers, values, the status bar, the message for an empty grid, and the context menu. These are fixed in English: the placeholders in filter boxes, the column menu, the side bar, the page controls, "Loading…", the names of total rows, and the labels for screen readers.
 
-**Accessibility.** Moving, editing, sorting, and selecting work from the keyboard. Column resizing and the column menu don't, and changes aren't announced. [Accessibility](/docs/production/accessibility/) has the whole list and what to add.
+**Accessibility.** Moving, editing, sorting, selecting, and the menus work from the keyboard. Resizing and dragging don't. Sort and filter changes aren't announced to screen readers, and the project makes no claim that the grid is tested with one. [Accessibility](/docs/production/accessibility/) has the whole list and what to add.
 
-**Touch.** Scrolling and tapping work. Opening an editor by touch can leave the keyboard focus on the cell, so that typing goes nowhere. Row, column, and range dragging are made for a mouse.
+**Touch.** The grid has no touch gestures of its own. The browser scrolls it, and a tap counts as a click. Dragging rows, columns, column edges, and cell ranges needs a mouse. The project makes no claim of testing on touch devices, so try your grid on the ones your users have.
 
-**Server row models.** They sort, filter, and group on your server, but don't have pivoting, tree data, detail panels, transactions, pinned rows, pages, set filter values, or rows of different heights. Exports hold loaded rows at most. [Choosing a row model](/docs/start/choosing-a-row-model/) has a table.
+**Server row models.** They sort, filter, and group on your server, but don't have a quick filter, pivoting, tree data, detail panels, transactions, pinned rows, pages, set filter values, or rows of different heights. Exports and find cover the loaded rows. [Choosing a row model](/docs/start/choosing-a-row-model/) has a table.
 
 ## What does not combine
 
 | With | This doesn't work |
 |---|---|
 | Any grouping | Moving a row to another group by editing the grouped value. The row moves when you apply a transaction with it. |
-| Pagination | Turning to a row's page with `ensureNodeVisible()` |
+| Pagination | Turning to a row's page with `ensureNodeVisible()`. Call `paginationGoToPage()` first. |
 | `rowData: null` | Clearing the grid. Pass `[]`. |
+| `cellSelection` off | Copying or cutting the right-clicked cell while rows are selected. The [menu](/docs/tools/menus/) acts on the rows. |
+| `aggFunc` as a function | Recording it in a [saved layout](/docs/tools/saving-layout/), because JSON can't hold a function. Register it under a name. |
+| `rowSpan` | Drawing a cell that starts more than 100 rows above the window |
+| Pivot or column groups | Exporting the names of the groups. The file has only the lowest header row. |
 | `undoRedoCellEditing` | Turning it on after the grid is created |
 | `readOnlyEdit` | Undo, because the grid made no change it could take back |
 | Several million rows | Scrolling to the end. In Chrome, with rows 32 pixels high, the limit is about one million. |
 
-## Known problems
+## Report a problem
 
-{/* Library bugs (0.13.1). Remove each item when fixed. Floating filters: floatingFilters.ts doesn't stop keydown. Checkboxes and Tab: columnModel.getColumn('au-selection-col') is undefined. Lost click: rowRenderer renderContent rebuilds on focus. Flash: rowRenderer overwrites className. Totals: see rows/grouping.mdx. Find: fetches and evicts every block. */}
-These are defects, not design. Each has a way around it.
-
-- **Typing in a filter box can change a cell.** If a cell has the focus and you click a filter box under a header, the keys you type go to the cell. In an editable cell, Backspace clears its value. The filters in the [side bar](/docs/tools/side-bar/) don't have this problem. If you use `floatingFilter`, add the listener below.
-- **Group totals can look out of date after a filter or an edit.** The grid calculates them but doesn't repaint them. Set `onModelUpdated: (e) => e.api.refreshCells()`.
-- **Clicking a row's checkbox doesn't select the row.** The mark changes, but the selection doesn't. Clicking the row, Space, and the header checkbox work. See [Row selection](/docs/editing/row-selection/).
-- **With selection checkboxes, Tab stops at the end of a row,** and Home does nothing. With `rowSelection: { mode: 'multiRow', checkboxes: false }`, both work.
-- **The first click on a button inside a cell can be lost.** The click moves the focus, which repaints the cell and replaces the button. Use a renderer class whose `refresh()` returns `true`, or handle `onCellClicked`.
-- **`enableCellChangeFlash` shows nothing.** Call `api.flashCells()` after a change.
-- **Find loads every row on a server model,** block after block. Offer a search on your server.
-
-This listener keeps the keys in the filter box. Add it to the element that you gave to `createGrid()`:
-
-```ts
-host.addEventListener(
-  'keydown',
-  (event) => {
-    if ((event.target as Element).closest('.au-floating')) event.stopPropagation();
-  },
-  true,
-);
-```
-
-If you find another, open an [issue](https://github.com/methodify/augrid/issues) with a small example.
+If something doesn't work as these pages say, open an [issue](https://github.com/methodify/augrid/issues) with a small example.
 
 ## Versions
 

@@ -38,8 +38,8 @@ A column outside any group gets a header as tall as all the levels together. A g
 
 Groups are headings only. They can't be collapsed, and clicking one does nothing.
 
-<Note kind="warning" title="Keep grouped columns together">
-The grid doesn't stop anyone from dragging a column out of its group. If that happens, the group heading is drawn over the wrong columns. Set `suppressMovable: true` on the columns in a group, as the example does.
+<Note title="Groups can split">
+People can drag a column out of its group, or drop another column into the middle of it. The heading then repeats over each separate run of the group's columns. To prevent dragging, set `suppressMovable: true` on the columns, as the example does for the months.
 </Note>
 
 ## Mark columns

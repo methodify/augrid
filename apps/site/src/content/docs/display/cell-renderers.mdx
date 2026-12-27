@@ -40,7 +40,7 @@ api.setGridOption('columnDefs', [{ field: 'customer', cellRenderer: customerLink
 - `null` leaves the cell empty.
 - Return an `HTMLElement`. To show an SVG, put it inside a `<span>`: a bare `<svg>` element is not an `HTMLElement`, and the cell shows it as the text `[object SVGSVGElement]`.
 
-The grid calls the function again each time it redraws the cell, and replaces the old element. A redraw happens when the row's data changes, when the cell gains or loses focus, when its range selection changes, and when another row scrolls into its place.
+The grid calls the function again each time it redraws the cell, and replaces the old element. A redraw happens when the row's data changes, when an editor closes, and when another row scrolls into its place. Focus and selection don't redraw the content.
 
 ## Keep the element between updates
 
@@ -72,7 +72,7 @@ If `refresh()` is missing or returns `false`, the grid calls `destroy()` and bui
 
 ## Respond to clicks
 
-Listeners on your element work as usual. The cell also receives the click, so `cellClicked` fires and the cell takes focus. To keep a button from triggering your own cell-click logic, check the event's target:
+Listeners on your element work as usual. The cell also receives the click, so `cellClicked` fires and the cell becomes the focused cell. To keep a button from triggering your own cell-click logic, check the event's target:
 
 ```ts options
 onCellClicked: (e) => {
@@ -127,9 +127,9 @@ Components keep your app's context, because the grid renders them through portal
 
 ## Group rows, pending values, and redraws
 
-- **Group rows** call the renderer only in columns that have an aggregated value, with `data` undefined. To change the group cell itself, see [grouping](/docs/rows/grouping/).
+- **Group rows** call the renderer only in columns that have an aggregated value. **Total rows** call it in every column that has a renderer. In both, `data` is undefined. To change the group cell itself, see [grouping](/docs/rows/grouping/).
 - **Pending values** arrive as `value`, with the details in `pending`. See [previewing an edit](/docs/editing/previewing-edits/).
-- **State outside the row data** is invisible to the grid. After it changes, redraw with `api.refreshCells({ colIds: ['status'] })`. Calling `params.refreshCell()` schedules a render pass but does not redraw a cell whose row is unchanged.
+- **State outside the row data** is invisible to the grid. After it changes, redraw with `api.refreshCells({ colIds: ['status'] })`. From inside a renderer, `params.refreshCell()` redraws that one cell, and calls `refresh()` if a class renderer has it.
 - **Copy, export, sort, and filter** use the value, not what the renderer draws.
 
 ## Next

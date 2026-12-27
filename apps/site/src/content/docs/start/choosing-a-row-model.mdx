@@ -57,15 +57,15 @@ On a server model, the grid knows only the rows it has loaded. Features that nee
 
 | Feature | Client-side | Infinite | Server-side |
 |---|---|---|---|
-| Sort and filter | In the grid | On your server | On your server |
+| Sort and column filters | In the grid | On your server | On your server |
+| Quick filter and external filter | Yes | No | No |
 | Group rows and totals | In the grid | No | On your server |
 | Pivot, tree data, master and detail | Yes | No | No |
 | Set filter with a list of values | Yes | No | No |
 | Transactions, pinned rows, pagination | Yes | No | No |
 | Rows of different heights | Yes | No | No |
 | Select all rows | Yes | No | No |
-| CSV export | All rows | Header only | Header only |
-| Excel export | All rows | Loaded rows | Loaded rows |
+| CSV and Excel export | All rows that pass the filters | Loaded rows | Loaded rows |
 | Column types found from the data | Yes | No | No |
 
 Cell editing, cell ranges, clipboard, cell states, row selection one by one, and the side bar work on all three. On a server model, set `cellDataType` on number, date, and boolean columns yourself. To export everything, let your server create the file.

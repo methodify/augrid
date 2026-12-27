@@ -48,19 +48,18 @@ Set `rowModelType` when you create the grid. You can't change it later.
 
 `lastRow` in `success()` is the total number of rows. If you know it, send it with every block.
 
-If you don't, leave it out. The grid then adds room for another block whenever a full one arrives. When you reach the end, say so:
+If you don't, leave it out. The grid then adds room for another block whenever a full one arrives, and takes a block with fewer rows than it asked for as the end:
 
 ```ts options
 datasource: {
   getRows: async (p) => {
     const found: Order[] = await server.ordersFrom(p.startRow, p.endRow);
-    const isLast = found.length < p.endRow - p.startRow;
-    p.success({ rowData: found, lastRow: isLast ? p.startRow + found.length : -1 });
+    p.success({ rowData: found });
   },
 },
 ```
 
-Don't skip this step. The grid doesn't take a short block as the end, and leaves empty rows below it.
+So fill every block except the last. If your server can return fewer rows than you ask for in the middle of the list, send `lastRow`.
 
 ## Sort and filter on the server
 
@@ -83,21 +82,21 @@ Three things differ from a grid that has its own rows:
 
 | Call | What happens |
 |---|---|
-| `api.refreshInfiniteCache()` | Asks again for every block that has loaded. Old rows stay until new ones arrive, and the scroll position stays. |
+| `api.refreshInfiniteCache()` | Asks again for every block the grid holds, including blocks that failed. Old rows stay until new ones arrive, and the scroll position stays. |
 | `api.refreshInfiniteCache({ fromRow: 200, toRow: 340 })` | The same, for the blocks that contain these rows |
 | `api.purgeInfiniteCache()` | Discards everything, including the row count, and starts again |
 
-A refresh keeps the selection if you set `getRowId`. Transactions and new `rowData` have no effect on this row model.
+If you set `getRowId`, rows stay selected through a refresh, a sort, and a filter, and when the grid drops their block to [limit the memory](#limit-the-memory). `getSelectedRows()` also returns selected rows that aren't loaded or that a filter hides. To start over after a filter, call `api.deselectAll()` in `onFilterChanged`. Transactions and new `rowData` have no effect on this row model.
 
-{/* Library bug (0.13.1): InfiniteRowModel has no per-block request token (the server-side model got one in 0.12.2), so a slow older answer replaces a newer one. Remove this paragraph when fixed. */}
-If two refreshes overlap, the grid keeps whichever answer comes last, even if it belongs to the older request. Wait for the first before you start another, or cancel the older one in your datasource.
+If two refreshes overlap, the grid keeps the answer to the latest request for each block and ignores older ones, whatever order they arrive in.
 
-To show other data altogether, set a new `datasource` with `setGridOption()`. The grid discards its rows and starts again.
+To show other data altogether, set a new `datasource` with `setGridOption()`. The grid discards its rows, starts again, and calls `destroy()` on the old datasource if it has one.
 
 ## Recover from a failure
 
-After `fail()`, the gray bars stay in that block, and the grid doesn't try again. `refreshInfiniteCache()` skips it too, because the block never loaded.
-Only a purge, a sort, or a filter asks for it again. It is therefore best to retry inside `getRows`, and call `fail()` when you give up:
+After `fail()` on a first load, the gray bars stay in that block, and the grid doesn't try again by itself. Call `refreshInfiniteCache()`, for example from a **Try again** button. When a refresh fails, the block keeps its old rows.
+
+To ride out short interruptions, retry inside `getRows`, and call `fail()` when you give up:
 
 ```ts options
 datasource: {

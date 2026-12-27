@@ -23,7 +23,7 @@ If both selection modes are on, clicking a row also selects one cell, so Ctrl+C 
 
 Several ranges copy as one block, stacked in the order you selected them, when they have the same number of columns. Otherwise only the last range is copied.
 
-The text is tab-separated, one line per row. It holds stored values, not formatted text: `1040.5`, not `$1,040.50`. Dates copy as `yyyy-mm-dd` in UTC. Tabs and line breaks inside a value become spaces.
+The text is tab-separated, one line per row. It holds stored values, not formatted text: `1040.5`, not `$1,040.50`. Dates copy as `yyyy-mm-dd`, the day in the person's time zone. An array, such as the values of a [sparkline](/docs/display/sparklines/), copies as its items separated by spaces. A value that holds a tab or a line break is put in quotes, as spreadsheets do, so it stays one cell.
 
 To include column headers, set `copyHeadersToClipboard: true`, choose **Copy with headers** in the context menu, or call the API:
 
@@ -75,12 +75,12 @@ When this callback is set, its result is written as is for every column. The gri
 Spreadsheets use the same tab-separated text, so blocks copy both ways. Watch for these:
 
 - **Formatted numbers** such as `1,040.50`, `$5`, or `12%` need a `valueParser`.
-- **Booleans** are read only from `true` and `1`. A spreadsheet's `TRUE` becomes `false`.
-- **Slashed dates** such as `4/5/2026` are read by the browser's own rules, in local time. Prefer `yyyy-mm-dd`.
-- **Cells with line breaks or quotes** aren't unquoted. A line break inside a copied spreadsheet cell splits it into two grid rows.
+- **Booleans** are `true` for the text `true` or `1`, in any case. Any other text becomes `false`.
+- **Slashed dates** such as `4/5/2026` are read by the browser's own rules, in local time. Prefer `yyyy-mm-dd`, which always means that day.
+- **Cells with line breaks** arrive in quotes. The grid removes the quotes and keeps the text in one cell.
 - **Formulas:** copied text isn't escaped, so a value that starts with `=` can become a formula when someone pastes it. If your data comes from untrusted people, handle that in `processCellForClipboard`. [CSV export](/docs/tools/csv-export/) escapes these values for you.
 
-Use `clipboardDelimiter` to replace the tab with another character. It applies to both copy and paste, without quoting.
+Use `clipboardDelimiter` to replace the tab with another character. It applies to both copy and paste.
 
 ## Browser permission
 
@@ -91,7 +91,7 @@ If the browser refuses to let the grid read the clipboard, paste uses the last t
 ## Events and API
 
 - `copyToClipboard()`, `cutToClipboard()`, and `pasteFromClipboard()` do the same as the keys.
-- `pasteStart` and `pasteEnd` fire around a paste. Changed cells fire `cellValueChanged` with `source: 'paste'` or `'cut'`.
+- `pasteStart` and `pasteEnd` fire around a paste, also when no cell changes. Changed cells fire `cellValueChanged` with `source: 'paste'` or `'cut'`.
 - `suppressClipboardPaste: true` turns pasting off and leaves copying on.
 
 ## Next

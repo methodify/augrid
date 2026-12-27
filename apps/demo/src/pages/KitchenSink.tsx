@@ -74,7 +74,8 @@ export function KitchenSink({ theme }: PageProps) {
 
   const columnDefs = useMemo<ColDef<Row>[]>(
     () => [
-      { field: 'athlete', pinned: 'left', filter: 'text', editable: true, minWidth: 170 },
+      // On a phone, a pinned column would leave no room for the others.
+      { field: 'athlete', pinned: matchMedia('(max-width: 560px)').matches ? null : 'left', filter: 'text', editable: true, minWidth: 170 },
       {
         field: 'country',
         filter: 'set',
@@ -239,7 +240,7 @@ export function KitchenSink({ theme }: PageProps) {
     const a = api();
     if (!a) return;
     localStorage.setItem(STATE_KEY, JSON.stringify(a.getState()));
-    setEditInfo('state saved to localStorage');
+    setEditInfo('State saved in this browser.');
   };
 
   const restoreState = () => {
@@ -247,7 +248,7 @@ export function KitchenSink({ theme }: PageProps) {
     const raw = localStorage.getItem(STATE_KEY);
     if (!a || !raw) return;
     a.applyState(JSON.parse(raw) as GridState);
-    setEditInfo('state restored from localStorage');
+    setEditInfo('State restored.');
   };
 
   const doScrollTo = () => {
@@ -257,7 +258,7 @@ export function KitchenSink({ theme }: PageProps) {
 
   return (
     <div className="demo-page">
-      <div className="demo-toolbar">
+      <div className="demo-toolbar demo-toolbar-many">
         <label>
           Rows{' '}
           <select value={rowCount} onChange={(e) => setRowCount(Number(e.target.value))}>
@@ -283,10 +284,10 @@ export function KitchenSink({ theme }: PageProps) {
           onClick={async () => {
             const a = api();
             if (!a) return;
-            setEditInfo('building xlsx…');
+            setEditInfo('Building the workbook…');
             const t = performance.now();
             await a.exportDataAsExcel({ fileName: 'augrid-demo.xlsx', sheetName: 'Medals' });
-            setEditInfo(`xlsx exported in ${Math.round(performance.now() - t)}ms`);
+            setEditInfo(`Workbook exported in ${Math.round(performance.now() - t)} ms`);
           }}
         >
           Export Excel
@@ -350,8 +351,8 @@ export function KitchenSink({ theme }: PageProps) {
             if (e.key === 'Enter') (e.shiftKey ? api()?.findPrevious() : api()?.findNext());
           }}
         />
-        <button onClick={() => api()?.findPrevious()}>◀</button>
-        <button onClick={() => api()?.findNext()}>▶</button>
+        <button aria-label="Previous match" onClick={() => api()?.findPrevious()}>◀</button>
+        <button aria-label="Next match" onClick={() => api()?.findNext()}>▶</button>
         {findInfo && <span>{findInfo}</span>}
       </div>
       <div className="demo-grid">

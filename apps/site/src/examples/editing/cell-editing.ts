@@ -28,7 +28,6 @@ export default function (host: HTMLElement): GridApi<Shift> {
     ],
     onCellValueChanged: (e) => {
       host.querySelector('output')!.textContent = `${e.data!.person}: ${e.column.getHeaderName()} changed`;
-      if (e.colId === 'confirmed') e.api.refreshCells({ rowNodes: [e.node], colIds: ['hours'] });
     },
   });
 

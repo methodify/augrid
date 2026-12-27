@@ -26,11 +26,11 @@ class HumidityCard implements TooltipComp<Loan> {
     const title = document.createElement('strong');
     title.textContent = p.tip;
     const scale = document.createElement('div');
-    scale.style.cssText = 'position: relative; height: 8px; margin: 10px 0 6px; border-radius: 4px; background: rgba(255,255,255,.2)';
+    scale.style.cssText = 'position: relative; height: 8px; margin: 10px 0 6px; border-radius: 4px; background: color-mix(in srgb, currentColor 25%, transparent)';
     const safe = document.createElement('div');
-    safe.style.cssText = `position: absolute; inset: 0 ${100 - high}% 0 ${low}%; background: #6fd39b; border-radius: 4px`;
+    safe.style.cssText = `position: absolute; inset: 0 ${100 - high}% 0 ${low}%; background: #3fae74; border-radius: 4px`;
     const now = document.createElement('div');
-    now.style.cssText = `position: absolute; left: ${p.data!.now}%; top: -4px; width: 2px; height: 16px; background: #fff`;
+    now.style.cssText = `position: absolute; left: ${p.data!.now}%; top: -4px; width: 2px; height: 16px; background: currentColor`;
     scale.append(safe, now);
     card.append(title, scale, `Agreed range ${low}% to ${high}%`);
     return card;

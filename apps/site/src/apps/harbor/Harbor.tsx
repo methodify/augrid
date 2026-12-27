@@ -173,11 +173,7 @@ export function Harbor() {
     const over = e.overNode;
     if (!over) return -1;
     const i = board.order.findIndex((v) => v.id === over.data!.id);
-    if (over.detail) return i + 1;
-    if (e.overIndex < e.api.getDisplayedRowCount() - 1) return i;
-    // The last row reports the same index for a drop before and after it.
-    const box = document.querySelector(`.harbor-grid [data-au-row-id="${over.id}"]`)?.getBoundingClientRect();
-    return box && e.y > box.top + box.height / 2 ? i + 1 : i;
+    return over.detail || e.dropPosition === 'after' ? i + 1 : i;
   };
   const clear = (api: GridApi<Vessel>) => {
     lastDrop.current = '';

@@ -5,7 +5,7 @@ description: Know what the grid does for keyboard and screen reader users, and a
 
 <Example name="production/accessibility" height={420} caption="Press Tab to enter the grid and move with the arrow keys. Press Enter on Report, or sort a column, and read the announcement above." />
 
-This page describes what the code does, including the gaps. If your project must meet a standard such as WCAG 2.2, test your finished page with the assistive technology your users have. The project makes no conformance claim.
+This page describes what the code does, including the gaps. The project makes no claim of testing with screen readers. If your project must meet a standard such as WCAG 2.2, test your finished page with the assistive technology your users have. The project makes no conformance claim.
 
 ## Name the grid
 
@@ -19,8 +19,8 @@ It stays when you sort, load data, or change the theme.
 
 ## What works with the keyboard
 
-- Tab enters at the first cell, moves cell by cell, and leaves after the last one. Shift+Tab from the first cell goes to the headers.
-- On a header, Enter or Space sorts, and Shift+Enter adds a second sort. Left and Right move between headers.
+- Tab stops first at the grid itself, then at the first cell, moves on cell by cell, and leaves after the last one. To reach the headers, press Shift+Tab from the first cell. In Chrome, the scrolling area can be one more stop on the way.
+- On a header, Enter or Space sorts, and Shift+Enter adds a second sort. Left and Right move between headers. Alt+Down opens the [column menu](/docs/tools/menus/).
 - In the rows, the arrow keys, Home, End, Page Up, and Page Down move the focus. Enter or F2 edits, and Escape cancels.
 - Shift+F10 opens the [context menu](/docs/tools/menus/), and Escape returns to the cell.
 
@@ -34,15 +34,14 @@ Offer these through your own controls, with the API call shown:
 
 | Task | Do it from your own button |
 |---|---|
-| Resize or move a column | `api.applyColumnState()` |
-| Open the column menu | `api.setSortModel()`, `api.applyColumnState()`, `api.autoSizeColumns()` |
+| Resize or move a column | `api.setColumnWidths()`, `api.moveColumns()` |
 | Drag a row | `api.applyTransaction()`, or change your data's order |
 | Drag columns in the side bar | `api.applyColumnState()` with `rowGroup` or `pivot` |
-| Press a button or link inside a cell | Handle the key as the next section shows |
+| Reach a button or link inside a cell | Handle a key as the next section shows |
 
 ## Give cell actions a key
 
-The grid keeps Enter and Space for itself, so a button inside a cell can't be pressed from the keyboard. Let the focused cell do the job. The listener below runs before the grid's own:
+Tab and the arrow keys move from cell to cell and never stop at a button inside one. Let the focused cell do the job. The listener below runs before the grid's own:
 
 ```ts
 host.addEventListener(
@@ -74,7 +73,7 @@ These parts are missing:
 - **Announcements.** Nothing is read out after a sort or a filter. Add a live region, as the example does.
 - **Group level.** Rows in a `treegrid` don't report their depth.
 - **Read-only and invalid cells.** Neither is reported. Say in the column header or in help text which columns can be edited, and announce [refused values](/docs/editing/validation-and-undo/) yourself.
-- **Labels.** Filter boxes under the headers and the page buttons have no name. Every row's checkbox has the same one, "Select row".
+- **Labels.** The filter boxes under the headers don't say which column they filter, and the page buttons are named only by their arrows. Every row's checkbox has the same name, "Select row".
 - **Pinned columns.** Their cells are in a separate part of the page from the rest of the row, so a screen reader may not connect them. Test with yours, or don't pin.
 
 A live region takes a few lines. Create it when the page loads, and change its text later:
@@ -93,7 +92,7 @@ api.addEventListener('filterChanged', () => {
 
 In the default theme, cell text has a contrast above 7:1 in light and dark, also on selected rows. The focus ring is above 3:1. These are lower:
 
-- The borders of filter boxes and the lines between rows are below 3:1. Raise them with the border color in your [theme](/docs/display/theming/).
+- The borders of filter boxes and the lines between rows are below 3:1. Raise them with `inputBorderColor` and `rowBorderColor` in your [theme](/docs/display/theming/).
 - Faded text, such as the count beside a group, falls below 4.5:1.
 - Filter boxes show no focus outline.
 - In Windows high-contrast mode, the focus ring and the tint of selected rows disappear. Checkboxes and the frame around a cell range remain.
@@ -120,4 +119,4 @@ The grid has little motion. When someone asks their system for reduced motion, t
 ## Next
 
 - [Keyboard](/docs/editing/keyboard/)
-- [Limits and what is not built](/docs/production/limits/), which also lists known keyboard problems
+- [Limits and what is not built](/docs/production/limits/), for the rest of what to plan around

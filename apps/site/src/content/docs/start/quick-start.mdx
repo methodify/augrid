@@ -5,7 +5,7 @@ description: Go from an empty folder to a grid you can sort and edit.
 
 <Example name="start/quick-start" height={300} caption="What you will build. Click a header to sort. Double-click a quantity, type a new one, and press Enter." />
 
-You need [Node.js](https://nodejs.org/) 22.12 or later. The steps use Vite and TypeScript. For a React app, go to [React](/docs/start/react/).
+You need [Node.js](https://nodejs.org/) 22.12 or later, or 20.19 or later in version 20. The steps use Vite and TypeScript. For a React app, go to [React](/docs/start/react/).
 
 ## 1. Create a project
 
@@ -115,7 +115,8 @@ The grid saw that `quantity` and `price` hold numbers in the first row. That is 
 | What you see | Cause |
 |---|---|
 | An empty page and an error in the console | `querySelector` found no element. Check that its ID is in `index.html`. |
-| Headers and "No rows to show" | `rowData` is missing or empty. You can add it later with `setGridOption('rowData', rows)`. |
+| Headers and nothing below them | `rowData` is missing. You can add it later with `setGridOption('rowData', rows)`. |
+| Headers and "No rows to show" | `rowData` is an empty array. |
 | Rows with empty cells | `field` doesn't match the property name. Upper and lower case matter. |
 | Every row on a long page | No element around the grid limits its height. In a flex layout, add `min-height: 0` to the grid's element. |
 

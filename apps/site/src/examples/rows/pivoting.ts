@@ -41,10 +41,7 @@ export default function (host: HTMLElement): GridApi<Reading> {
   for (const [name, state] of Object.entries(LAYOUTS)) {
     const button = bar.appendChild(document.createElement('button'));
     button.textContent = name;
-    button.onclick = () => {
-      api.applyColumnState({ state });
-      api.refreshHeader();
-    };
+    button.onclick = () => api.applyColumnState({ state });
   }
   const label = bar.appendChild(document.createElement('label'));
   const box = label.appendChild(document.createElement('input'));

@@ -24,10 +24,7 @@ columnDefs: [
 
 When someone resizes a flex column, it becomes a fixed-width column. To make it flexible again, call `applyColumnState()` with a `flex` value.
 
-<Note title="Flex and pinned columns">
-Flex is for columns in the scrolling area. A pinned column uses its `width` even if it has a `flex`.
-When any columns are pinned, flex columns stop short of the right edge and leave a gap as wide as the pinned columns. `sizeColumnsToFit()` has the same gap. If you pin columns, prefer fixed widths.
-</Note>
+Flex is for columns in the scrolling area, and they share the room that pinned columns leave. A pinned column uses its `width` even if it has a `flex`.
 
 ## Fit columns to their contents or to the grid
 
@@ -37,10 +34,10 @@ api.autoSizeAllColumns(true);                 // true ignores the headers
 api.sizeColumnsToFit();                       // scale all columns to fill the width once
 ```
 
-Autosizing measures the rows in view, up to about 50, so a longer value further down can still be cut off.
-It measures formatted text, not what a cell renderer draws. Headers are measured without their menu button, so a long label can still end in "…": set `minWidth` for those columns.
+Autosizing measures the rows in view and the next ones, about 50 in all, so a longer value further down can still be cut off.
+It measures formatted text, not what a cell renderer draws: set `minWidth` for columns whose renderer needs more room. For a header, it leaves room for the sort arrow and the menu button.
 
-`sizeColumnsToFit()` is a single adjustment. It doesn't repeat when the grid changes size; `flex` does.
+`sizeColumnsToFit()` is a single adjustment. It doesn't repeat when the grid changes size, and it turns flex columns into fixed-width columns.
 
 ## Pin columns
 
@@ -70,15 +67,17 @@ A hidden column still sorts, filters, and supplies values to other columns.
 |---|---|
 | `resizable: false` | No drag handle on the header |
 | `suppressMovable: true` | The header can't be dragged, and `moveColumns()` skips the column |
+| `lockPosition: true` | The same as `suppressMovable`. Other columns can still move past it. |
+| `lockPosition: 'left'` or `'right'` | The column stays first or last, and no column can move past it |
 | `lockPinned: true` | The pinned side can't change, from the menu, by dragging, or with `setColumnsPinned()` |
 | `lockVisible: true` | The column can't be hidden or shown |
 
-A lock fixes that column, not its neighbors: another column can still be dropped in front of it. To keep a column first, pin it to the left.
-`applyColumnState()` ignores every lock, so a restored layout can still hide or unpin a locked column.
+`lockPosition: 'left'` keeps a column first within its area: the scrolling area, or the pinned one if you also pin it.
+`applyColumnState()` respects only `lockPosition: 'left'` and `'right'`. A restored layout can still move, hide, or unpin a column with any other lock.
 
 ## Read and restore the layout
 
-`getColumnState()` returns the width, order, visibility, pinning, sort, and grouping of every column. Pass it back to restore them:
+`getColumnState()` returns the width, order, visibility, pinning, sort, grouping, pivoting, and aggregation of every column. Pass it back to restore them:
 
 ```ts
 const original = api.getColumnState();
@@ -87,17 +86,22 @@ const original = api.getColumnState();
 api.applyColumnState({ state: original, applyOrder: true });
 ```
 
-Without `applyOrder`, the order stays as it is. You can also change one property on every column with `defaultState`, on its own:
+Without `applyOrder`, the order stays as it is. To change a property on all columns, use `defaultState`:
 
 ```ts
 api.applyColumnState({ defaultState: { pinned: null } });
 ```
 
-If you pass `state` as well, `defaultState` fills in only the columns that `state` lists. The rest don't change.
+If you pass `state` as well, `defaultState` applies to every column and property that `state` leaves out. This sorts by one column and clears any other sort:
 
-<Note kind="warning" title="resetColumnState() resets the order only">
-It returns columns to the order in `columnDefs`, but keeps widths, visibility, pinning, and sort. For a full reset, save `getColumnState()` when the grid starts and apply it as shown above.
-</Note>
+```ts
+api.applyColumnState({
+  state: [{ colId: 'total', sort: 'desc' }],
+  defaultState: { sort: null },
+});
+```
+
+To go back to what `columnDefs` says, including the order, call `api.resetColumnState()`.
 
 To save filters and groups along with the columns, see [Saving the layout](/docs/tools/saving-layout/).
 

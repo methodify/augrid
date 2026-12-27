@@ -3,12 +3,12 @@ title: Row selection
 description: Let people select one row or many, decide which rows they can select, and act on the result.
 ---
 
-<Example name="editing/row-selection" height={360} caption="Click a row, then Shift+click another. Ctrl+click (Cmd+click on macOS) adds or removes one row. Booked shifts can't be selected." />
+<Example name="editing/row-selection" height={360} caption="Use the checkboxes, or click a row and Shift+click another. Booked shifts can't be selected." />
 
 ## Turn it on
 
 ```ts options
-rowSelection: { mode: 'multiRow', checkboxes: false },
+rowSelection: { mode: 'multiRow' },
 onSelectionChanged: (e) => {
   console.log(e.selectedNodes.length, e.api.getSelectedRows());
 },
@@ -19,21 +19,17 @@ Use `singleRow` to allow one selected row at a time. The short forms `rowSelecti
 | Option | Default | What it does |
 |---|---|---|
 | `checkboxes` | on for `multiRow` | Adds a checkbox column at the left. |
-| `headerCheckbox` | `true` | Adds a select-all checkbox to that column. `multiRow` only. |
-| `enableClickSelection` | `true` | Clicking anywhere on a row selects it. |
+| `headerCheckbox` | `true` | Adds a select-all checkbox to that column. `multiRow` with the client-side row model only. |
+| `enableClickSelection` | `true` | Clicking anywhere on a row selects it. Turn it off to select with the checkboxes only. |
 | `enableDeselection` | `false` | Clicking a selected row deselects it. |
-| `isRowSelectable` | every row | Return `false` to keep a row out. |
+| `isRowSelectable` | every row | Return `false` to keep a row out. Its checkbox stays empty. |
 | `groupSelects` | `'self'` | `'descendants'` makes a group row stand for its leaf rows. |
-
-{/* Remove this note when row checkbox clicks reach the selection: Column lookup for au-selection-col in columnModel.getColumn. */}
-<Note kind="warning" title="Row checkboxes don't select yet">
-Clicking a row's checkbox changes the mark in the box, but not the selection. The header checkbox, row clicks, and <kbd>Space</kbd> all work, and the boxes show the result correctly. The example on this page sets `checkboxes: false` for that reason.
-</Note>
 
 ## What each action does
 
 In `multiRow` mode:
 
+- **A row's checkbox** adds or removes that row.
 - **Click** selects the row and clears the others.
 - **Ctrl+click** or **Cmd+click** adds or removes one row.
 - **Shift+click** adds every row between the last row you clicked and this one. It never removes rows.
@@ -72,15 +68,15 @@ The ways to select everything treat the filter differently:
 
 Clearing the header checkbox deselects every row, including rows the filter hides. When a row is removed from the data, it leaves the selection and `selectionChanged` fires with `source: 'modelUpdate'`. Set [`getRowId`](/docs/rows/updating-data/) so rows keep their identity when you replace the data.
 
-The header checkbox compares the selection with all filtered rows. If `isRowSelectable` rules out any of them, the box can't show a complete selection.
+The header checkbox is checked when every row it could select is selected, and shows a dash when only some are. Rows that `isRowSelectable` refuses don't count. Pinned rows and total rows can't be selected and have no checkbox.
 
 ## Groups
 
-With `groupSelects: 'self'`, a group row is a row like any other, and selecting it doesn't touch its children. With `'descendants'`, selecting a group selects the leaf rows under it that pass the filter, and `getSelectedRows()` returns those leaf rows. A group with some of its rows selected reports `node.isSelected()` as `undefined`.
+With `groupSelects: 'self'`, a group row is a row like any other, and selecting it doesn't touch its children. `getSelectedNodes()` includes it, but `getSelectedRows()` doesn't, because a group row has no data of its own. With `'descendants'`, selecting a group selects the leaf rows under it that pass the filter, and `getSelectedRows()` returns those leaf rows. If only some of a group's rows are selected, its checkbox shows a dash and `node.isSelected()` returns `undefined`.
 
 ## Limits
 
-- Select all works with the client-side row model only. With the [infinite](/docs/server/infinite-scrolling/) and [server-side](/docs/server/server-side-rows/) row models, `selectAll()`, Ctrl+A, and the header checkbox select nothing, because the grid doesn't hold every row. Set `headerCheckbox: false` there.
+- Select all works with the client-side row model only. With the [infinite](/docs/server/infinite-scrolling/) and [server-side](/docs/server/server-side-rows/) row models, `selectAll()` and Ctrl+A select nothing, and the header has no checkbox, because the grid doesn't hold every row.
 - `getState()` doesn't include the selection. Store the row ids yourself if you need them later.
 
 ## Next

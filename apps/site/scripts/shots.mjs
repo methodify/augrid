@@ -10,9 +10,8 @@ const base = process.env.BASE ?? 'http://localhost:4321';
 const only = process.argv.slice(2);
 const jobs = SHOTS.filter((s) => !only.length || only.some((o) => s.name.startsWith(o))).flatMap((s) => [{ ...s, dark: false }, { ...s, dark: true }]);
 mkdirSync('public/shots', { recursive: true });
-const browser = await launch();
 let failed = 0;
-async function take(s) {
+async function take(browser, s) {
   const p = await browser.page(base + s.path, { width: s.width ?? 1200, height: s.height ?? 700, dark: s.dark });
   try {
     await p.until(s.ready ?? '.au-row .au-cell');
@@ -37,6 +36,10 @@ async function take(s) {
   }
 }
 const queue = [...jobs];
-await Promise.all([0, 1, 2].map(async () => { while (queue.length) await take(queue.shift()); }));
-await browser.close();
+// A browser each: Chrome doesn't paint tabs that another tab hides.
+await Promise.all([0, 1, 2].map(async () => {
+  const browser = await launch();
+  while (queue.length) await take(browser, queue.shift());
+  await browser.close();
+}));
 process.exit(failed ? 1 : 0);

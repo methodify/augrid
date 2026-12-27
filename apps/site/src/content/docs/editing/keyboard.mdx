@@ -36,7 +36,7 @@ If no cell has focus, the first of these keys focuses the first cell and does no
 | Key | Action |
 |---|---|
 | Enter, F2 | Start editing the cell with its current value. |
-| Any character | Start editing. In text and number editors, the character replaces the value. |
+| Any character except Space | Start editing. In text and number editors, the character replaces the value. |
 | Delete, Backspace | Clear the editable cells in all selected ranges, or the focused cell. |
 | Ctrl+C, Ctrl+X, Ctrl+V | [Copy, cut, and paste](/docs/editing/clipboard/). |
 | Ctrl+Z | Undo. Needs [`undoRedoCellEditing`](/docs/editing/validation-and-undo/). |
@@ -46,7 +46,7 @@ While an editor is open, the grid handles only these keys. Everything else goes 
 
 | Key | Action |
 |---|---|
-| Enter, Shift+Enter | Save, and move down or up. |
+| Enter, Shift+Enter | Save, and move down or up. In the `largeText` editor, Shift+Enter adds a line break. |
 | Tab, Shift+Tab | Save, and move to the next or previous cell. The next cell doesn't open for editing. |
 | Esc | Cancel. |
 
@@ -69,8 +69,9 @@ Sortable headers are part of the page's Tab order.
 | Key | Action |
 |---|---|
 | Enter, Space | Change the sort. |
-| Shift+Enter, Shift+Space | Add this column to the sort. |
+| Shift+Enter, Shift+Space | Add this column to the sort. With `multiSortKey: 'ctrl'`, hold Ctrl. |
 | Left arrow, Right arrow | Move between headers. |
+| Alt+Down arrow, Shift+F10, Menu key | Open the [column menu](/docs/tools/menus/). |
 
 ## Menus
 
@@ -81,8 +82,6 @@ Sortable headers are part of the page's Tab order.
 | Enter, Space | Choose an item, or open its submenu. |
 | Right arrow, Left arrow | Open or close a submenu. |
 | Esc, Tab | Close the menu and return to the cell. |
-
-No key opens the column menu.
 
 ## Change where Tab goes
 
@@ -114,10 +113,9 @@ navigateToNextCell: ({ key, previousCellPosition, nextCellPosition }) => {
 
 `suppressCellFocus: true` turns off cell focus, and with it every key that needs a focused cell.
 
-{/* Remove this note when FocusService.onKeyDown ignores events from inputs and nested grids inside the root. */}
-<Note kind="warning" title="Inputs and grids inside the grid share its keys">
-Key presses in a floating filter, or in a grid inside a detail panel, also reach the outer grid. If a cell there still has focus, typing in the filter opens that cell's editor, and Delete clears the cell. In detail panels, stop `keydown` events at the panel's element with `stopPropagation()`. For floating filters, there's no setting that prevents this.
-</Note>
+## Inputs and buttons inside the grid
+
+Keys that someone types in an input inside the grid, such as a floating filter or a field in a cell renderer, belong to that input and don't act on the focused cell. Enter and Space on a focused button or link activate it. A grid inside a [detail panel](/docs/rows/master-detail/) handles its own keys.
 
 ## Next
 

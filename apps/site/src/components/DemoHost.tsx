@@ -42,6 +42,7 @@ export function DemoHost({ slug, density: initial = 'normal' }: { slug: string; 
           </label>
         ))}
       </fieldset>
+      {slug !== 'benchmark' && <p className="demo-sideways">Swipe sideways in a grid to see more columns.</p>}
       <Suspense fallback={<p className="demo-loading">Loading the demo.</p>}>
         <Page theme={theme} />
       </Suspense>
