@@ -7,6 +7,8 @@ interface Block<TData> {
   /** Sparse: real nodes once loaded; placeholder nodes while loading/failed. */
   nodes: (RowNode<TData> | undefined)[];
   state: 'loading' | 'loaded' | 'failed';
+  /** Bumped per request: an answer to an earlier request is dropped. */
+  req: number;
   lastTouched: number;
 }
 
@@ -24,6 +26,8 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
   private blocks = new Map<number, Block<TData>>();
   /** Exact total row count once the datasource reports lastRow. */
   private knownRowCount: number | null = null;
+  /** knownRowCount was read off a short block, not reported by the datasource. */
+  private inferredEnd = false;
   /** Speculative count while total is unknown (grows as blocks load). */
   private virtualRowCount: number;
   /** Monotonic counter for LRU touch stamps. */
@@ -31,6 +35,8 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
   /** Bumped on purge/destroy; stale datasource callbacks are dropped. */
   private generation = 0;
   private started = false;
+  /** The datasource in use, so that it can be released when it is replaced. */
+  private datasource: Datasource<TData> | undefined;
 
   constructor(ctx: GridContext<TData>) {
     this.ctx = ctx;
@@ -51,12 +57,24 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
 
   start(): void {
     this.started = true;
+    this.datasource = this.ctx.options.get('datasource');
     this.loadBlock(0);
   }
 
   destroy(): void {
     this.generation++;
     this.blocks.clear();
+    this.datasource?.destroy?.();
+    this.datasource = undefined;
+  }
+
+  onDatasourceChanged(): void {
+    const next = this.ctx.options.get('datasource');
+    const old = this.datasource;
+    if (next === old) return;
+    this.datasource = next;
+    this.purgeCache(); // retires the old one's pending answers before releasing it
+    old?.destroy?.();
   }
 
   /* ----------------------------------------------------------- row access */
@@ -171,24 +189,25 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
   /* ------------------------------------------------------------------ cache */
 
   /**
-   * Refetch loaded blocks in place — current data stays visible until each
-   * block's replacement arrives, so scroll/focus/selection survive. With a
+   * Refetch every cached block in place — current data stays visible until each
+   * block's replacement arrives, so scroll/focus/selection survive. Failed
+   * blocks are tried again, and a block still loading is requested anew: its
+   * pending answer may predate the change this refresh is about. With a
    * range, only blocks intersecting [fromRow, toRow] refetch (targeted
    * invalidation for server-authoritative data that changed underneath).
    */
   refreshCache(range?: { fromRow: number; toRow: number }): void {
     const size = this.blockSize();
-    const loadedIndexes: number[] = [];
-    for (const [index, block] of this.blocks) {
-      if (block.state !== 'loaded') continue;
+    const indexes: number[] = [];
+    for (const index of this.blocks.keys()) {
       if (range) {
         const first = index * size;
         const last = first + size - 1;
         if (last < range.fromRow || first > range.toRow) continue;
       }
-      loadedIndexes.push(index);
+      indexes.push(index);
     }
-    for (const index of loadedIndexes) this.requestRows(index);
+    for (const index of indexes) this.requestRows(index);
   }
 
   /** Drop all blocks, reset counts, reload block 0. */
@@ -196,6 +215,7 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
     this.generation++;
     this.blocks.clear();
     this.knownRowCount = null;
+    this.inferredEnd = false;
     this.virtualRowCount = this.blockSize();
     if (this.started) this.loadBlock(0);
     this.ctx.scheduleRender();
@@ -208,6 +228,7 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
     const block: Block<TData> = {
       nodes: new Array<RowNode<TData> | undefined>(this.blockSize()),
       state: 'loading',
+      req: 0,
       lastTouched: ++this.touchCounter,
     };
     this.blocks.set(blockIndex, block);
@@ -221,17 +242,19 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
 
   private requestRows(blockIndex: number, ds?: Datasource<TData>): void {
     const datasource = ds ?? this.ctx.options.get('datasource');
-    if (!datasource) return;
+    const block = this.blocks.get(blockIndex);
+    if (!datasource || !block) return;
     const size = this.blockSize();
     const startRow = blockIndex * size;
     const gen = this.generation;
+    const req = ++block.req;
     const params: GetRowsParams<TData> = {
       startRow,
       endRow: startRow + size,
       sortModel: this.ctx.sort.getSortModel(),
       filterModel: this.ctx.filters.getModel(),
-      success: (result) => this.onLoadSuccess(blockIndex, gen, result),
-      fail: () => this.onLoadFail(blockIndex, gen),
+      success: (result) => this.onLoadSuccess(blockIndex, gen, req, result),
+      fail: () => this.onLoadFail(blockIndex, gen, req),
     };
     datasource.getRows(params);
   }
@@ -239,11 +262,12 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
   private onLoadSuccess(
     blockIndex: number,
     gen: number,
+    req: number,
     result: { rowData: TData[]; lastRow?: number },
   ): void {
     if (gen !== this.generation || this.ctx.destroyed) return; // stale (purged)
     const block = this.blocks.get(blockIndex);
-    if (!block) return;
+    if (!block || block.req !== req) return; // superseded by a later request
     const size = this.blockSize();
     const h = this.rowH();
     const startRow = blockIndex * size;
@@ -280,6 +304,19 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
 
     if (lastRow != null && lastRow >= 0) {
       this.knownRowCount = lastRow;
+      this.inferredEnd = false;
+    } else if (rowData.length < size && (this.knownRowCount == null || this.inferredEnd)) {
+      // A short block is the last one. Blocks beyond the end come back empty,
+      // so an earlier end wins, and this block may move an end inside it.
+      const end = startRow + rowData.length;
+      const known = this.knownRowCount;
+      if (known == null || end < known || known <= startRow + size) this.knownRowCount = end;
+      this.inferredEnd = true;
+    } else if (this.inferredEnd && startRow + size >= this.knownRowCount!) {
+      // A refreshed block filled up: there may be more rows again.
+      this.knownRowCount = null;
+      this.inferredEnd = false;
+      this.virtualRowCount = startRow + size * 2;
     } else if (this.knownRowCount == null) {
       this.virtualRowCount = Math.max(
         this.virtualRowCount,
@@ -298,11 +335,13 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
     this.ctx.scheduleRender();
   }
 
-  private onLoadFail(blockIndex: number, gen: number): void {
+  private onLoadFail(blockIndex: number, gen: number, req: number): void {
     if (gen !== this.generation || this.ctx.destroyed) return;
     const block = this.blocks.get(blockIndex);
-    if (!block) return;
-    block.state = 'failed'; // placeholders remain → blank rows
+    if (!block || block.req !== req) return;
+    // A failed REFRESH keeps the rows it was replacing; a first load has only
+    // placeholders, which remain as blank rows.
+    if (block.state !== 'loaded') block.state = 'failed';
     this.ctx.scheduleRender();
   }
 

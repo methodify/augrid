@@ -60,6 +60,7 @@ export function createMockContext<TData = unknown>(
     isEditing: () => false,
     isEditingCell: () => false,
     getEditingCells: () => [],
+    ownsElement: () => false,
     startEditing: () => false,
     stopEditing: () => false,
     mountEditorInto: () => {},

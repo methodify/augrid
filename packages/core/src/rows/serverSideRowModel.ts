@@ -69,6 +69,11 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
   private generation = 0;
   private started = false;
   private anyLoaded = false;
+  /** The datasource in use, so that it can be released when it is replaced. */
+  private datasource: ServerSideDatasource<TData> | undefined;
+  /** Row group and value columns the cached rows were requested with. */
+  private requestedGroups = '';
+  private requestedValues = '';
 
   constructor(ctx: GridContext<TData>) {
     this.ctx = ctx;
@@ -94,15 +99,45 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
 
   start(): void {
     this.started = true;
+    this.datasource = this.ctx.options.get('serverSideDatasource');
+    this.recordColumns();
     const root = this.ensureStore([], null);
     this.loadBlock(root, 0);
   }
 
   destroy(): void {
     this.generation++;
-    this.ctx.options.get('serverSideDatasource')?.destroy?.();
+    this.datasource?.destroy?.();
+    this.datasource = undefined;
     this.dropStores();
     this.slots = [];
+  }
+
+  onDatasourceChanged(): void {
+    const next = this.ctx.options.get('serverSideDatasource');
+    const old = this.datasource;
+    if (next === old) return;
+    this.datasource = next;
+    old?.destroy?.();
+  }
+
+  private valueCols(): { colId: string; aggFunc?: string }[] {
+    return this.ctx.columnModel
+      .getValueColumns()
+      .map((c) => ({ colId: c.colId, aggFunc: (c.aggFunc as string | null) ?? undefined }));
+  }
+
+  /** Returns whether the columns that shape the request changed since last time. */
+  private recordColumns(): boolean {
+    const groups = JSON.stringify(this.groupCols());
+    const values = JSON.stringify(this.valueCols());
+    const regrouped = groups !== this.requestedGroups;
+    if (!regrouped && values === this.requestedValues) return false;
+    // Expanded paths are keys of the old grouping and mean nothing in the new one.
+    if (regrouped) this.expandedPaths.clear();
+    this.requestedGroups = groups;
+    this.requestedValues = values;
+    return true;
   }
 
   /* ----------------------------------------------------------------- stores */
@@ -294,7 +329,9 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
   }
 
   refreshModel(): void {
-    // Pipeline refresh has no meaning for server-computed data.
+    // The server computes the rows, so there is no pipeline to run. New row
+    // group or value columns do change what to ask it for.
+    if (this.started && this.recordColumns()) this.purgeAll();
   }
 
   /** Their pending answers will be ignored, so tell any refresh waiting on them. */
@@ -315,6 +352,7 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
   /** Drop every store (expansion paths survive and re-open lazily as loads land). */
   private purgeAll(): void {
     this.generation++;
+    this.recordColumns();
     this.dropStores();
     this.invalidateSlots();
     if (this.started) {
@@ -428,9 +466,7 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
     const params: ServerSideRowsParams<TData> = {
       groupKeys: store.path,
       rowGroupCols: this.groupCols(),
-      valueCols: this.ctx.columnModel
-        .getValueColumns()
-        .map((c) => ({ colId: c.colId, aggFunc: (c.aggFunc as string | null) ?? undefined })),
+      valueCols: this.valueCols(),
       startRow,
       endRow: startRow + size,
       sortModel: this.ctx.sort.getSortModel(),
@@ -510,7 +546,6 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
 
     if (result.rowCount != null && result.rowCount >= 0) {
       store.rowCount = result.rowCount;
-      if (store.parentNode) store.parentNode.allChildrenCount = result.rowCount;
     } else if (store.rowCount == null) {
       // Honest speculation: grow only by evidence (full block → assume more).
       store.virtualCount = Math.max(
@@ -518,6 +553,11 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
         startRow + result.rowData.length + (result.rowData.length === size ? size : 0),
       );
       if (result.rowData.length < size) store.rowCount = startRow + result.rowData.length;
+    }
+    const parent = store.parentNode;
+    if (parent && store.rowCount != null && parent.allChildrenCount !== store.rowCount) {
+      parent.allChildrenCount = store.rowCount;
+      parent.__version++; // its cell shows the count
     }
 
     this.invalidateSlots();

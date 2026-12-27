@@ -2,7 +2,7 @@ import type { GridContext } from '../context.js';
 import type { Column } from '../columns/column.js';
 import type { RowNode } from '../rows/rowNode.js';
 import type { PendingCellInfo } from '../types/cellStates.js';
-import { getPath, setPath, toDisplayString } from '../utils/general.js';
+import { getPath, parseDate, setPath, toDisplayString } from '../utils/general.js';
 import { buildPivotCellContext, isAggregateTarget } from './pivotContext.js';
 
 /**
@@ -18,7 +18,8 @@ export class ValueService<TData = unknown> {
     this.ctx = ctx;
   }
 
-  getValue(node: RowNode<TData>, column: Column<TData>): unknown {
+  /** `own`: the value from the row's data, even when the row is a group with a total. */
+  getValue(node: RowNode<TData>, column: Column<TData>, own = false): unknown {
     const colDef = column.getColDef();
 
     // Pivot-generated value column: read from the node's pivot agg bucket.
@@ -32,7 +33,7 @@ export class ValueService<TData = unknown> {
     }
 
     // Group rows read aggregated values when present.
-    if (node.group && node.aggData && column.colId in node.aggData) {
+    if (!own && node.group && node.aggData && column.colId in node.aggData) {
       return node.aggData[column.colId];
     }
 
@@ -47,7 +48,7 @@ export class ValueService<TData = unknown> {
         colDef,
         getValue: (colId: string) => {
           const other = this.ctx.columnModel.getColumn(colId);
-          return other ? this.getValue(node, other) : undefined;
+          return other ? this.getValue(node, other, own) : undefined;
         },
       });
     }
@@ -58,6 +59,14 @@ export class ValueService<TData = unknown> {
       return getPath(node.data, colDef.field);
     }
     return undefined;
+  }
+
+  /**
+   * The value an edit replaces: a tree data parent shows its total, but an edit
+   * writes the row's own value.
+   */
+  getStoredValue(node: RowNode<TData>, column: Column<TData>): unknown {
+    return this.getValue(node, column, node.data !== undefined);
   }
 
   getFormattedValue(node: RowNode<TData>, column: Column<TData>): string {
@@ -89,7 +98,7 @@ export class ValueService<TData = unknown> {
 
   parseValue(node: RowNode<TData>, column: Column<TData>, newValue: unknown): unknown {
     const colDef = column.getColDef();
-    const oldValue = this.getValue(node, column);
+    const oldValue = this.getStoredValue(node, column);
     if (colDef.valueParser) {
       return colDef.valueParser({
         api: this.ctx.api,
@@ -110,10 +119,11 @@ export class ValueService<TData = unknown> {
         return Number.isNaN(n) ? newValue : n;
       }
       if (column.cellDataType === 'boolean') {
-        return newValue === 'true' || newValue === '1';
+        const text = newValue.trim().toLowerCase(); // spreadsheets write TRUE
+        return text === 'true' || text === '1';
       }
       if (column.cellDataType === 'date') {
-        const d = new Date(newValue);
+        const d = parseDate(newValue);
         return Number.isNaN(d.getTime()) ? newValue : d;
       }
     }
@@ -128,7 +138,7 @@ export class ValueService<TData = unknown> {
     const column = this.ctx.columnModel.getColumn(colId);
     if (!column) return false;
     const colDef = column.getColDef();
-    const oldValue = this.getValue(node, column);
+    const oldValue = this.getStoredValue(node, column);
 
     const base = {
       api: this.ctx.api,

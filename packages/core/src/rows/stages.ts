@@ -52,6 +52,17 @@ export function runGroupStage<TData>(
   root.expanded = true;
   const groupsByPath = new Map<string, RowNode<TData>>();
 
+  // Rows with data can be tree parents: undo the last run, or their children
+  // would be added a second time.
+  for (const l of leaves) {
+    if (!l.group) continue;
+    l.group = false;
+    l.key = null;
+    l.childrenAfterGroup = l.childrenAfterFilter = l.childrenAfterSort = undefined;
+    l.allChildrenCount = 0;
+    l.__groupPath = l.__treePath = null;
+  }
+
   const treeData = ctx.options.get('treeData') === true;
   const getDataPath = ctx.options.get('getDataPath');
 
@@ -68,6 +79,12 @@ export function runGroupStage<TData>(
     } else {
       buildGroups(ctx, root, leaves, groupCols, 0, '', groupsByPath);
     }
+  }
+
+  for (const l of leaves) {
+    if (l.group || !l.aggData) continue; // still a parent: runAggStage compares with it
+    l.aggData = undefined;
+    l.__version++;
   }
 
   // Apply expansion state.
@@ -227,6 +244,7 @@ export function runFilterStage<TData>(
       }
     }
     node.childrenAfterFilter = kept;
+    if (node.allChildrenCount !== count) node.__version++; // group cells show the count
     node.allChildrenCount = count;
     return count;
   };
@@ -287,7 +305,8 @@ function resolveAggFn<TData>(
 /**
  * Bottom-up aggregation. Standard mode: aggData[valueColId]. Pivot mode:
  * aggData[pivotColId(keys, valueColId)] per pivot key path, plus generation of
- * the unique pivot paths (returned for secondary column creation).
+ * the unique pivot paths (returned for secondary column creation). Inputs are
+ * the rows' own values, never another group's total.
  */
 export function runAggStage<TData>(ctx: GridContext<TData>, root: RowNode<TData>): string[][] {
   const valueCols = ctx.columnModel.getValueColumns();
@@ -305,7 +324,7 @@ export function runAggStage<TData>(ctx: GridContext<TData>, root: RowNode<TData>
   const getPivotPath = (leaf: RowNode<TData>): string[] => {
     let p = leafPivotKey.get(leaf);
     if (!p) {
-      p = pivotCols.map((c) => toDisplayString(ctx.values.getValue(leaf, c)));
+      p = pivotCols.map((c) => toDisplayString(ctx.values.getValue(leaf, c, true)));
       leafPivotKey.set(leaf, p);
       const joined = p.join(PIVOT_SEP);
       if (!pathSet.has(joined)) pathSet.set(joined, p);
@@ -315,16 +334,15 @@ export function runAggStage<TData>(ctx: GridContext<TData>, root: RowNode<TData>
 
   const collectLeaves = (node: RowNode<TData>, out: RowNode<TData>[]): void => {
     for (const ch of node.childrenAfterFilter ?? []) {
-      if (ch.group) {
-        collectLeaves(ch, out);
-        if (ch.data !== undefined) out.push(ch);
-      } else out.push(ch);
+      if (!ch.group || ch.data !== undefined) out.push(ch);
+      if (ch.group) collectLeaves(ch, out);
     }
   };
 
   const visit = (node: RowNode<TData>): void => {
     for (const ch of node.childrenAfterFilter ?? []) if (ch.group) visit(ch);
-    const leaves: RowNode<TData>[] = [];
+    // Tree data: a parent's own value counts too, once, as every descendant's does.
+    const leaves: RowNode<TData>[] = node.data !== undefined ? [node] : [];
     collectLeaves(node, leaves);
     const agg: Record<string, unknown> = {};
     if (pivotActive) {
@@ -344,7 +362,7 @@ export function runAggStage<TData>(ctx: GridContext<TData>, root: RowNode<TData>
         const fn = resolveAggFn(ctx, vc.aggFunc);
         if (!fn) continue;
         for (const [k, bucket] of buckets) {
-          const values = bucket.map((l) => ctx.values.getValue(l, vc));
+          const values = bucket.map((l) => ctx.values.getValue(l, vc, true));
           agg[pivotColId(k.split(PIVOT_SEP), vc.colId)] = fn({
             values,
             colId: vc.colId,
@@ -354,7 +372,7 @@ export function runAggStage<TData>(ctx: GridContext<TData>, root: RowNode<TData>
           });
         }
         // Row total across all buckets
-        const values = leaves.map((l) => ctx.values.getValue(l, vc));
+        const values = leaves.map((l) => ctx.values.getValue(l, vc, true));
         agg[vc.colId] = fn({
           values,
           colId: vc.colId,
@@ -367,7 +385,7 @@ export function runAggStage<TData>(ctx: GridContext<TData>, root: RowNode<TData>
       for (const vc of valueCols) {
         const fn = resolveAggFn(ctx, vc.aggFunc);
         if (!fn) continue;
-        const values = leaves.map((l) => ctx.values.getValue(l, vc));
+        const values = leaves.map((l) => ctx.values.getValue(l, vc, true));
         agg[vc.colId] = fn({
           values,
           colId: vc.colId,
@@ -377,6 +395,7 @@ export function runAggStage<TData>(ctx: GridContext<TData>, root: RowNode<TData>
         });
       }
     }
+    if (!sameValues(node.aggData, agg)) node.__version++; // repaint the group's cells
     node.aggData = agg;
   };
   visit(root);
@@ -391,7 +410,19 @@ export function runAggStage<TData>(ctx: GridContext<TData>, root: RowNode<TData>
   });
 }
 
+function sameValues(a: Record<string, unknown> | undefined, b: Record<string, unknown>): boolean {
+  if (!a) return false;
+  let n = 0;
+  for (const k in b) {
+    if (!(k in a) || !Object.is(a[k], b[k])) return false;
+    n++;
+  }
+  for (const _ in a) n--;
+  return n === 0;
+}
+
 function clearAgg<TData>(node: RowNode<TData>): void {
+  if (node.aggData) node.__version++;
   node.aggData = undefined;
   for (const ch of node.childrenAfterFilter ?? []) if (ch.group) clearAgg(ch);
 }

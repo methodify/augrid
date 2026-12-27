@@ -87,6 +87,8 @@ export interface IEditingService<TData = unknown> {
   isEditing(): boolean;
   isEditingCell(rowIndex: number, colId: string): boolean;
   getEditingCells(): CellPosition[];
+  /** Is this element part of an open cell editor? */
+  ownsElement(target: Node): boolean;
   startEditing(params: StartEditParams): boolean;
   /** Commit (or cancel) current edit(s). Returns true if an edit was open. */
   stopEditing(cancel?: boolean): boolean;
@@ -155,6 +157,8 @@ export interface IFindService<TData = unknown> {
   next(): void;
   previous(): void;
   clear(): void;
+  /** Search the displayed rows again. */
+  refresh(): void;
   isActive(): boolean;
   getMatchCount(): number;
   /** 0-based index of the active match, -1 when none. */
@@ -211,6 +215,8 @@ export interface IPaginationService<TData = unknown> {
   getPageSize(): number;
   goToPage(page: number): void;
   setPageSize(size: number): void;
+  /** Restore a saved position. Without rows yet, the page applies once they arrive. */
+  restore(page: number, pageSize: number): void;
   /** Base row height changed; re-derives the page size under paginationAutoPageSize. */
   onRowHeightChanged(): void;
   /** Mount the pager panel UI. */
@@ -244,7 +250,7 @@ export interface IColumnResizeService {
 
 export interface ITooltipService {
   /** Delegated mouseover entry from renderer. */
-  onCellMouseOver(cellEl: HTMLElement, rowIndex: number, colId: string): void;
+  onCellMouseOver(cellEl: HTMLElement, rowIndex: number, colId: string, rowPinned?: RowPinnedPosition): void;
   onLeaveGrid(): void;
   destroy(): void;
 }

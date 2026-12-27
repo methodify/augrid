@@ -135,10 +135,10 @@ describe('InfiniteRowModel', () => {
     pending[1]!.success({ rowData: makeRows(10, 10) }); // lastRow omitted
     expect(model.getRowCount()).toBe(30);
 
-    // Short block 2 (4 rows, still no lastRow) → no speculative growth.
+    // Short block 2 (4 rows, still no lastRow) → that is the end.
     model.getRow(25);
     pending[2]!.success({ rowData: makeRows(20, 4), lastRow: -1 });
-    expect(model.getRowCount()).toBe(30);
+    expect(model.getRowCount()).toBe(24);
   });
 
   it('sort/filter changes purge the cache and pass sortModel/filterModel', () => {
