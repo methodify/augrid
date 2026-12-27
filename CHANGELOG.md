@@ -3,6 +3,11 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
+## Unreleased
+
+- `underline` in `cellStates` also takes `{ color, style, width }`, so that states can differ
+  in line style (`'solid'`, `'dotted'`, `'dashed'`) and width.
+
 ## 0.14.0 — 2026-12-26
 
 Entries marked **Behaviour change** can affect code that relied on the old result.

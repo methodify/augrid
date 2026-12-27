@@ -1,6 +1,16 @@
 import type { BaseParams, ColDef } from './colDef.js';
 import type { IColumn } from './column.js';
 
+/** Underline of a cell state, when a color alone is not enough. */
+export interface CellStateUnderline {
+  /** Line color. Default: `--au-cell-underline-color`, then the text color. */
+  color?: string;
+  /** Line style. Default: `'solid'`. */
+  style?: 'solid' | 'dotted' | 'dashed';
+  /** Thickness in pixels. Default: `--au-cell-underline-width`. */
+  width?: number;
+}
+
 /**
  * How one named cell state looks. Colors are any CSS color, including `var(...)`. Set a decoration
  * to `true` to use the theme variable.
@@ -28,10 +38,11 @@ export interface CellStateDef {
    */
   hatch?: boolean | string;
   /**
-   * Rule along the foot of the cell. `true` uses `--au-cell-underline-color`.
-   * `--au-cell-underline-width` sets the width.
+   * Rule along the foot of the cell. `true` uses `--au-cell-underline-color`. Pass an object to set
+   * the line style and width of this state. `--au-cell-underline-width` sets the width of the
+   * others.
    */
-  underline?: boolean | string;
+  underline?: boolean | string | CellStateUnderline;
   /**
    * Triangle in the top-right corner. `true` uses `--au-cell-flag-color`. `--au-cell-flag-size`
    * sets the size.

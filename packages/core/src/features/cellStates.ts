@@ -12,6 +12,7 @@ export interface ResolvedCellStates {
   mark: { image: string; color: string | null; label: string | null } | null;
 }
 
+const UNDERLINE_WIDTH = 'var(--au-i-underline-width, var(--au-cell-underline-width, 2px))';
 const HATCH_WIDTH = 'var(--au-cell-hatch-width, 1px)';
 
 const UP = 'M8 3 L14 13 L2 13 Z';
@@ -98,7 +99,17 @@ export class CellStates<TData = unknown> {
     const underline = pick('underline');
     const flag = pick('flag');
     if (underline || flag) cls += ' au-cell-decor';
-    if (underline) vars.push(['--au-i-underline', orVar(underline, 'var(--au-cell-underline-color, currentColor)')]);
+    if (underline) {
+      const u = typeof underline === 'object' ? underline : { color: orVar(underline, '') };
+      vars.push(['--au-i-underline', u.color || 'var(--au-cell-underline-color, currentColor)']);
+      if (u.width != null) vars.push(['--au-i-underline-width', `${u.width}px`]);
+      // Lengths follow the line's width: a dot is as long as it is thick, a dash three times that.
+      const [on, period] = u.style === 'dotted' ? [1, 3] : u.style === 'dashed' ? [3, 5] : [0, 0];
+      if (on) {
+        vars.push(['--au-i-underline-on', `calc(${on} * ${UNDERLINE_WIDTH})`]);
+        vars.push(['--au-i-underline-period', `calc(${period} * ${UNDERLINE_WIDTH})`]);
+      }
+    }
     if (flag) vars.push(['--au-i-flag', orVar(flag, 'var(--au-cell-flag-color, var(--au-accent-color, #2563eb))')]);
 
     let mark: ResolvedCellStates['mark'] = null;

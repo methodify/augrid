@@ -389,6 +389,30 @@ describe('theming', () => {
     m.grid.destroy();
   });
 
+  it('gives each state its own underline style and width', () => {
+    const m = mount({
+      cellStates: {
+        assumed: { underline: { color: 'gray', style: 'dotted', width: 1 } },
+        edited: { underline: 'blue' },
+        draft: { underline: { style: 'dashed' } },
+      },
+      columnDefs: [
+        { field: 'aug', cellState: () => ['edited', 'assumed'] },
+        { field: 'sep', cellState: () => 'edited' },
+        { field: 'oct', cellState: () => 'draft' },
+      ],
+    });
+    const v = (col: string, name: string) => m.cell('bags', col).style.getPropertyValue(`--au-i-underline${name}`);
+    expect(v('aug', '')).toBe('gray'); // the first listed state wins with its whole underline
+    expect(v('aug', '-width')).toBe('1px');
+    expect(v('aug', '-on')).toContain('calc(1 *');
+    expect(v('sep', '')).toBe('blue');
+    expect(v('sep', '-width') + v('sep', '-on')).toBe('');
+    expect(v('oct', '')).toContain('--au-cell-underline-color');
+    expect(v('oct', '-period')).toContain('calc(5 *');
+    m.grid.destroy();
+  });
+
   it('takes the hatch pitch and width from the theme', () => {
     const m = mount({ cellStates: { x: { hatch: 'red' } }, columnDefs: cols({ cellState: () => 'x' }) });
     const hatch = m.cell('bags', 'aug').style.getPropertyValue('--au-i-hatch');

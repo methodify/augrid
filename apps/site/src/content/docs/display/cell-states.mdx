@@ -61,6 +61,17 @@ The gutter is 0 wide by default, so a `mark` doesn't show until you set `cellMar
 
 `hatch`, `underline`, and `flag` take `true` for the theme's color, or a color of their own. The theme params `cellHatchWidth` and `cellHatchPitch` set how wide the lines are and how far apart.
 
+To tell two underlines apart by more than color, pass an object. Leave out what the theme should decide:
+
+```ts options
+cellStates: {
+  assumed: { underline: { style: 'dotted', width: 1 } },
+  edited: { underline: { color: '#b42318' } },
+},
+```
+
+`style` is `'solid'`, `'dotted'`, or `'dashed'`. If a cell has both states, it takes the whole underline of the one listed first.
+
 A `mark` is SVG path data on a 16 by 16 grid, a complete `<svg>` string, or a CSS image such as `url(...)`. The grid uses its shape only and paints it with `markColor`, so a multicolored icon comes out in one color.
 
 Two states with the same property compete for it. States with different properties add up. So give conditions that occur together different properties, as the example does.

@@ -364,8 +364,8 @@ export const BASE_CSS = `
   background:
     linear-gradient(var(--au-cell-meter-color, var(--au-accent-color, #2563eb)) 0 0)
       left bottom / var(--au-i-meter, 0%) var(--au-cell-meter-height, 2px) no-repeat,
-    linear-gradient(var(--au-i-underline, transparent) 0 0)
-      left bottom / 100% var(--au-cell-underline-width, 2px) no-repeat,
+    linear-gradient(90deg, var(--au-i-underline, transparent) var(--au-i-underline-on, 100%), transparent 0)
+      left bottom / var(--au-i-underline-period, 100%) var(--au-i-underline-width, var(--au-cell-underline-width, 2px)) repeat-x,
     linear-gradient(to top right, transparent 50%, var(--au-i-flag, transparent) 50%)
       right top / var(--au-cell-flag-size, 6px) var(--au-cell-flag-size, 6px) no-repeat;
 }

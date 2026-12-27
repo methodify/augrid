@@ -48,7 +48,7 @@ export const THEME_VARIABLE_DOCS: Record<string, string> = {
   '--au-cell-hatch-width': 'Width of one hatch line.',
   '--au-cell-hatch-pitch': 'Distance from the start of one hatch line to the next.',
   '--au-cell-underline-color': 'Rule along the foot of a cell whose state has `underline: true`.',
-  '--au-cell-underline-width': 'Thickness of the state underline.',
+  '--au-cell-underline-width': 'Thickness of the state underline, for states that set no `width` of their own.',
   '--au-cell-flag-color': 'Corner triangle of a state with `flag: true`.',
   '--au-cell-flag-size': 'Width and height of the corner triangle.',
   '--au-cell-meter-color': 'Bar that `cellMeter` draws along the foot of a cell.',
@@ -119,6 +119,9 @@ export const THEME_VARIABLE_DOCS: Record<string, string> = {
   '--au-i-row-tint': 'Hover or selection tint, set on the row.',
   '--au-i-rule': 'Border that draws a `columnRule`.',
   '--au-i-underline': 'Color of the underline from the cell’s states.',
+  '--au-i-underline-width': 'Thickness of the underline from the cell’s states.',
+  '--au-i-underline-on': 'Length of one dot or dash of the underline.',
+  '--au-i-underline-period': 'Distance from the start of one dot or dash to the next.',
   '--au-i-weight': 'Text weight from the cell’s states.',
 };
 
@@ -194,7 +197,8 @@ export const THEME_VARIABLE_GROUPS: { title: string; note?: string; names: strin
     note: 'The grid writes these on its own elements to carry a cell’s states from the column definition to the stylesheet. You may meet them in the browser’s developer tools. Do not set them.',
     names: [
       'i-cell-tint', 'i-column-ground', 'i-fg', 'i-flag', 'i-ground', 'i-hatch', 'i-mark', 'i-mark-color',
-      'i-meter', 'i-range-tint', 'i-row-tint', 'i-rule', 'i-underline', 'i-weight',
+      'i-meter', 'i-range-tint', 'i-row-tint', 'i-rule', 'i-underline', 'i-underline-width',
+      'i-underline-on', 'i-underline-period', 'i-weight',
     ],
   },
 ];
