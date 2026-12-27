@@ -185,7 +185,11 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
   /* ----------------------------------------------------------------- mouse */
 
   onCellMouseDown(pos: CellPosition, e: MouseEvent): void {
-    if (pos.rowPinned != null || pos.colId === SELECTION_COL) return;
+    if (pos.rowPinned != null) return;
+    if (pos.colId === SELECTION_COL) {
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey) this.clearCellSelection();
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && !this.isSuppressMulti()) {
       this.setRangeToCell(pos, false);
     } else if (e.shiftKey) {
@@ -256,7 +260,7 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
     const el = document.elementFromPoint(x, y);
     if (!el) return null;
     const cellEl = closestWithAttr(el, 'data-au-col', document.documentElement);
-    if (!cellEl || !eRoot.contains(cellEl)) return null;
+    if (!cellEl || cellEl.closest('.au-root') !== eRoot) return null; // outside, or a nested grid
     const colId = cellEl.getAttribute('data-au-col');
     if (!colId || colId === SELECTION_COL) return null;
     const rowEl = closestWithAttr(cellEl, 'data-au-row-index', document.documentElement);

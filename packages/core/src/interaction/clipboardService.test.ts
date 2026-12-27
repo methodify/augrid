@@ -113,7 +113,7 @@ describe('ClipboardService.getCopyText', () => {
     expect(clipboard.getCopyText()).toBe('[Toyota];[Celica]');
   });
 
-  it('formats null as empty string and dates as ISO yyyy-mm-dd, stripping tabs/newlines', () => {
+  it('formats null as empty string and dates as yyyy-mm-dd, quoting tabs/newlines', () => {
     interface Rec {
       when: Date | null;
       note: string;
@@ -121,7 +121,7 @@ describe('ClipboardService.getCopyText', () => {
     const { ctx, start } = createMockContext<Rec>({
       columnDefs: [{ field: 'when' }, { field: 'note' }],
       rowData: [
-        { when: new Date(Date.UTC(2024, 2, 15)), note: 'a\tb\nc' },
+        { when: new Date(2024, 2, 15), note: 'a\tb\nc' },
         { when: null, note: 'plain' },
       ],
     });
@@ -129,7 +129,7 @@ describe('ClipboardService.getCopyText', () => {
     ctx.clipboard = clipboard;
     start();
     ctx.range = rangeStub([{ startRowIndex: 0, endRowIndex: 1, colIds: ['when', 'note'] }]);
-    expect(clipboard.getCopyText()).toBe('2024-03-15\ta b c\n\tplain');
+    expect(clipboard.getCopyText()).toBe('2024-03-15\t"a\tb\nc"\n\tplain');
   });
 });
 

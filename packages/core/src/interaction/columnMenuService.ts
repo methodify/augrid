@@ -2,6 +2,7 @@ import type { GridContext, IColumnMenuService } from '../context.js';
 import type { Column } from '../columns/column.js';
 import { MenuPopup, type ResolvedMenuItem } from './menuPopup.js';
 import { resolveMenuItems } from './contextMenuService.js';
+import { resolveSideBarDef } from '../features/sideBar/sideBarService.js';
 
 /**
  * Item list for a column's header menu, driven by column capabilities
@@ -56,7 +57,7 @@ export function buildColumnMenuItems<TData>(
     });
     items.push({ name: 'Hide column', action: () => api.setColumnsVisible([colId], false) });
   }
-  if (ctx.sideBar) {
+  if (ctx.sideBar && resolveSideBarDef(ctx.options.get('sideBar'))?.panels.includes('columns')) {
     items.push('separator', {
       name: 'Choose columns…',
       action: () => ctx.sideBar?.openPanel('columns'),

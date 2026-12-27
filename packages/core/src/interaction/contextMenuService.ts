@@ -130,6 +130,7 @@ export class ContextMenuService<TData = unknown> implements IContextMenuService<
     const ctx = this.ctx;
     if (ctx.options.is('suppressContextMenu')) return false;
     if ((e.ctrlKey || e.metaKey) && !ctx.options.is('allowContextMenuWithControlKey')) return false;
+    ctx.renderer.selectForMenu(pos);
     const rootRect = ctx.rootEl.getBoundingClientRect();
     return this.show(pos, e.clientX - rootRect.left, e.clientY - rootRect.top, 'ui');
   }
@@ -137,6 +138,8 @@ export class ContextMenuService<TData = unknown> implements IContextMenuService<
   showMenuAtCell(pos: CellPosition, source: 'ui' | 'api' = 'ui'): boolean {
     const ctx = this.ctx;
     if (ctx.options.is('suppressContextMenu')) return false;
+    ctx.renderer.selectForMenu(pos);
+    ctx.renderNow(); // selecting may have scrolled the cell into view
     // Anchor under the cell's bottom-left corner when the cell is rendered.
     const cellEl = ctx.renderer.getCellElement(pos);
     let x = 0;
@@ -157,9 +160,8 @@ export class ContextMenuService<TData = unknown> implements IContextMenuService<
 
   private show(pos: CellPosition, x: number, y: number, source: 'ui' | 'api'): boolean {
     const ctx = this.ctx;
-    if (ctx.editing.isEditing()) ctx.editing.stopEditing();
-
-    const column = ctx.columnModel.getColumn(pos.colId) ?? null;
+    // The checkbox column has no column actions.
+    const column = (pos.colId !== 'au-selection-col' && ctx.columnModel.getColumn(pos.colId)) || null;
     const node: RowNode<TData> | undefined =
       pos.rowPinned != null
         ? (ctx.rowModel as ClientSideRowModel<TData>).getPinnedRow?.(pos.rowPinned, pos.rowIndex)

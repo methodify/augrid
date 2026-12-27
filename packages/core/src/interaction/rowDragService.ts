@@ -1,3 +1,4 @@
+import { carryTheme } from '../style/theme.js';
 import type { GridContext } from '../context.js';
 import type { RowNode } from '../rows/rowNode.js';
 
@@ -49,7 +50,8 @@ export class RowDragService<TData = unknown> {
     if (this.ctx.rowModel.type !== 'clientSide') return false;
     const sorted = this.ctx.columnModel.getPrimaryColumns().some((c) => c.sort != null);
     const grouped = this.ctx.columnModel.getRowGroupColumns().length > 0;
-    return !sorted && !grouped;
+    // Tree data derives the order from the hierarchy, like grouping does.
+    return !sorted && !grouped && !this.ctx.options.is('treeData');
   }
 
   beginDrag(node: RowNode<TData>, startEvent: MouseEvent): void {
@@ -99,6 +101,7 @@ export class RowDragService<TData = unknown> {
         ghost.className = 'au-drag-ghost';
         ghost.style.position = 'fixed';
         ghost.textContent = this.ctx.options.get('rowDragText')?.(node) ?? `1 row`;
+        carryTheme(ctx.renderer.eRoot, ghost);
         document.body.appendChild(ghost);
         indicator = document.createElement('div');
         indicator.className = 'au-row-drop-indicator';

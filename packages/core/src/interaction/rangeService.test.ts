@@ -66,6 +66,7 @@ function setup(extra: Partial<GridOptions<Row>> = {}) {
     isEditing: () => false,
     isEditingCell: () => false,
     getEditingCells: () => [],
+    ownsElement: () => false,
     startEditing: () => false,
     stopEditing: () => false,
     mountEditorInto: () => {},

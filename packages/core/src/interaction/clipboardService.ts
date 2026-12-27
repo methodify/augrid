@@ -2,6 +2,7 @@ import type { GridContext, IClipboardService } from '../context.js';
 import type { CellRange } from '../types/base.js';
 import type { Column } from '../columns/column.js';
 import type { RowNode } from '../rows/rowNode.js';
+import { seriesText, toIsoDay } from '../utils/general.js';
 
 /**
  * Clipboard: TSV serialization of ranges / selected rows / focused cell,
@@ -44,7 +45,9 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
       return rows.join('\n');
     }
 
-    const selected = this.ctx.selection.getSelectedNodes();
+    const cell = this.ctx.focus.getFocusedCell();
+    // A focused pinned row (from its context menu) is not part of the selection.
+    const selected = cell?.rowPinned ? [] : this.ctx.selection.getSelectedNodes();
     if (selected.length > 0) {
       const cols = this.displayedDataColumns();
       if (withHeaders) rows.push(this.headerRow(cols, delimiter));
@@ -54,9 +57,10 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
       return rows.join('\n');
     }
 
-    const cell = this.ctx.focus.getFocusedCell();
     if (cell) {
-      const node = this.ctx.rowModel.getRow(cell.rowIndex);
+      const node = cell.rowPinned
+        ? (this.ctx.api.getPinnedRow(cell.rowPinned, cell.rowIndex) as RowNode<TData> | undefined)
+        : this.ctx.rowModel.getRow(cell.rowIndex);
       const column = this.ctx.columnModel.getColumn(cell.colId);
       if (node && column) {
         if (withHeaders) rows.push(this.headerRow([column], delimiter));
@@ -90,7 +94,8 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
           }
         }
       }
-    } else {
+    } else if (!this.ctx.focus.getFocusedCell()?.rowPinned) {
+      // Pinned rows are not editable: cutting one only copies.
       const selected = this.ctx.selection.getSelectedNodes();
       if (selected.length > 0) {
         const cols = this.displayedDataColumns().filter((c) => c.isEditable());
@@ -122,14 +127,20 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
     const text = await this.readFromClipboard();
     if (text == null || text === '' || this.ctx.destroyed) return;
 
+    // The events bracket the paste even when it ends early or a callback throws.
     this.dispatchPasteEvent('pasteStart');
+    try {
+      this.applyPaste(text);
+    } finally {
+      this.dispatchPasteEvent('pasteEnd');
+    }
+    this.ctx.scheduleRender();
+  }
 
+  private applyPaste(text: string): void {
     const delimiter = this.ctx.options.get('clipboardDelimiter') ?? '\t';
     const matrix = parseMatrix(text, delimiter);
-    if (matrix.length === 0) {
-      this.dispatchPasteEvent('pasteEnd');
-      return;
-    }
+    if (matrix.length === 0) return;
 
     // Anchor: latest range top-left, else focused cell.
     const ranges = this.ctx.range ? this.ctx.range.getCellRanges() : [];
@@ -141,7 +152,7 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
       anchorColId = latest.colIds[0];
     } else {
       const cell = this.ctx.focus.getFocusedCell();
-      if (!cell) return; // no anchor → abort
+      if (!cell || cell.rowPinned) return; // no anchor, or not editable → abort
       anchorRow = cell.rowIndex;
       anchorColId = cell.colId;
     }
@@ -209,8 +220,6 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
       }
     }
 
-    this.dispatchPasteEvent('pasteEnd');
-    this.ctx.scheduleRender();
   }
 
   destroy(): void {
@@ -251,12 +260,12 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
   }
 
   private headerRow(cols: Column<TData>[], delimiter: string): string {
-    return cols.map((c) => sanitize(c.getHeaderName())).join(delimiter);
+    return cols.map((c) => quoteField(c.getHeaderName(), delimiter)).join(delimiter);
   }
 
   private rowText(node: RowNode<TData>, cols: Column<TData>[], delimiter: string): string {
     const parts: string[] = [];
-    for (const col of cols) parts.push(this.cellText(node, col));
+    for (const col of cols) parts.push(quoteField(this.cellText(node, col), delimiter));
     return parts.join(delimiter);
   }
 
@@ -264,7 +273,7 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
     const raw = this.ctx.values.getValue(node, col);
     const processFor = this.ctx.options.get('processCellForClipboard');
     const value = processFor ? processFor({ value: raw, node, colId: col.colId }) : raw;
-    return sanitize(stringify(value));
+    return stringify(value);
   }
 
   private dispatchPasteEvent(type: 'pasteStart' | 'pasteEnd'): void {
@@ -322,33 +331,57 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
 /** Raw value → clipboard text: '' for null, ISO yyyy-mm-dd for dates. */
 function stringify(value: unknown): string {
   if (value == null) return '';
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) return toIsoDay(value);
   // Sparkline series: emit the underlying numbers (space-separated so they
   // survive a comma/tab delimiter) rather than '[object Object]'.
-  if (Array.isArray(value)) {
-    return value
-      .map((v) => {
-        if (v == null) return '';
-        if (typeof v === 'number') return String(v);
-        if (typeof v === 'object' && 'y' in (v as Record<string, unknown>)) {
-          const y = (v as { y: unknown }).y;
-          return y == null ? '' : String(y);
-        }
-        return String(v);
-      })
-      .join(' ');
-  }
+  if (Array.isArray(value)) return seriesText(value);
   return String(value);
 }
 
-/** v1: no quoting — tabs/newlines inside values become spaces. */
-function sanitize(text: string): string {
-  return text.replace(/[\t\n\r]/g, ' ');
+/**
+ * Quote a field the way spreadsheets do when it holds a delimiter or line break
+ * (or would read as a quoted field), so one cell stays one cell.
+ */
+function quoteField(text: string, delimiter: string): string {
+  if (!text.includes(delimiter) && !/[\n\r]/.test(text) && !text.startsWith('"')) return text;
+  return `"${text.replace(/"/g, '""')}"`;
 }
 
-/** Split clipboard text into a matrix; a trailing empty line is trimmed. */
+/**
+ * Split clipboard text into a matrix; a trailing empty line is trimmed. A field
+ * that starts with a quote runs to its closing quote, with "" for a quote in it.
+ * Without a closing quote before a delimiter or line end, it is plain text.
+ */
 function parseMatrix(text: string, delimiter: string): string[][] {
-  const lines = text.split('\n');
-  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
-  return lines.map((line) => line.replace(/\r$/, '').split(delimiter));
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let i = 0;
+  const endsField = (at: number): boolean =>
+    at >= text.length || text.startsWith(delimiter, at) || text[at] === '\n' || text.startsWith('\r\n', at) || (text[at] === '\r' && at === text.length - 1);
+  while (i < text.length) {
+    let field: string | null = null;
+    if (text[i] === '"') {
+      let close = text.indexOf('"', i + 1);
+      while (close >= 0 && text[close + 1] === '"') close = text.indexOf('"', close + 2);
+      if (close >= 0 && endsField(close + 1)) {
+        field = text.slice(i + 1, close).replace(/""/g, '"');
+        i = close + 1;
+      }
+    }
+    if (field === null) {
+      const start = i;
+      while (!endsField(i)) i++;
+      field = text.slice(start, i);
+    }
+    row.push(field);
+    if (i < text.length && text.startsWith(delimiter, i)) {
+      i += delimiter.length;
+      if (i < text.length) continue;
+      row.push(''); // the text ends right after a delimiter
+    }
+    rows.push(row);
+    row = [];
+    i += text.startsWith('\r\n', i) ? 2 : 1;
+  }
+  return rows;
 }
