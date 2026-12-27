@@ -20,10 +20,12 @@
   const open = async () => {
     dialog.showModal();
     input.select();
+    if (engine) return;
     // The index is written after the build, so this path only exists on the built site.
     const path = '/pagefind/pagefind.js';
     engine ??= await import(/* @vite-ignore */ path).catch(() => null);
-    if (!engine) status.textContent = 'Search is available on the published site.';
+    if (!engine) status.textContent = import.meta.env.DEV ? 'Search is available on the published site.' : 'Search didn’t load. Check your connection, then reload the page.';
+    else if (input.value) input.dispatchEvent(new Event('input')); // typed while the index was loading
   };
   document.querySelectorAll('[data-search-open]').forEach((b) => b.addEventListener('click', open));
   document.addEventListener('keydown', (e) => {
@@ -38,6 +40,7 @@
   input.addEventListener('input', async () => {
     const mine = ++run;
     const q = input.value.trim();
+    if (q && !engine) return void (status.textContent = 'Loading the index…');
     if (!q || !engine) return void list.replaceChildren();
     const found = await engine.search(q);
     const hits = await Promise.all(found.results.slice(0, 8).map((r) => r.data()));
