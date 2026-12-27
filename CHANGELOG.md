@@ -3,7 +3,7 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
-## Unreleased
+## 0.14.2 — 2026-12-27
 
 - Callbacks for `columnRule`, `headerOverline`, and `columnGround` receive `columnGroups`: the
   groups around the column, whether each is open, and whether the column is the first or last
