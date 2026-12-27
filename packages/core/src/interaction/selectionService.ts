@@ -75,7 +75,7 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
     let targets: RowNode<TData>[] = [];
     for (const node of nodes) {
       if (node.group && cfg.groupSelects === 'descendants') this.collectFilteredLeaves(node, targets);
-      else targets.push(node);
+      else if (!node.detail && !node.footer) targets.push(node);
     }
     if (value && cfg.isRowSelectable) {
       const selectable = cfg.isRowSelectable;
@@ -218,7 +218,14 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
   refresh(): void {
     let dropped = false;
     for (const node of [...this.selected]) {
-      if (this.ctx.rowModel.getRowNode(node.id) !== node) {
+      const current = this.ctx.rowModel.getRowNode(node.id);
+      if (current !== node) {
+        // Group rows are rebuilt with the data; the same group stays selected.
+        if (current?.group && node.group) {
+          this.swapNode(node, current);
+          node.__selected = false;
+          continue;
+        }
         this.selected.delete(node);
         node.__selected = false;
         dropped = true;

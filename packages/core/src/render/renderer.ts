@@ -107,6 +107,7 @@ export class GridRenderer<TData = unknown> {
   /** Header row depth, refreshed with the header (aria-rowcount and offsets). */
   private overlays!: Overlays<TData>;
   private footerLabelColId = '';
+  private groupLeafColId = '';
   private columnGrounds = new Map<string, string>();
   private columnRules = new Map<string, ColumnRule>();
   private pinnedTopHeight = 0;
@@ -667,6 +668,7 @@ export class GridRenderer<TData = unknown> {
       this.rowSpanCols = displayed.all.filter((c) => c.getColDef().rowSpan !== undefined);
       this.resolveColumnDecor(displayed.all);
       this.resolveFooterLabel(displayed.all);
+      this.resolveGroupLeafColumn(displayed.all);
     } else if (this.headerDirty) this.resolveColumnDecor(displayed.all);
 
     if (this.headerDirty) {
@@ -889,6 +891,20 @@ export class GridRenderer<TData = unknown> {
     if (next === this.footerLabelColId) return;
     this.bodyBand.invalidateAll(new Set([this.footerLabelColId, next]));
     this.footerLabelColId = next;
+  }
+
+  /** Column whose value data rows show in the group column; keeps those cells current. */
+  private resolveGroupLeafColumn(columns: Column<TData>[]): void {
+    const next =
+      (columns.find((c) => !c.isAutoGroupCol && c.colId !== 'au-selection-col') ??
+        this.ctx.columnModel.getPrimaryColumns()[0])?.colId ?? '';
+    if (next === this.groupLeafColId) return;
+    this.bodyBand.invalidateAll(new Set(columns.filter((c) => c.isAutoGroupCol).map((c) => c.colId)));
+    this.groupLeafColId = next;
+  }
+
+  getGroupLeafColId(): string {
+    return this.groupLeafColId;
   }
 
   getFooterLabelColId(): string {

@@ -479,7 +479,8 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
   /* ------------------------------------------------------------ editability */
 
   private isCellEditable(node: RowNode<TData>, column: Column<TData>): boolean {
-    if (node.footer) return false; // total rows are never editable
+    // Total rows aren't editable, and a detail row holds its master's data but shows none of its cells.
+    if (node.footer || node.detail) return false;
     if (!column.isEditable()) return false;
     const colDef = column.getColDef();
     const editable = colDef.editable;

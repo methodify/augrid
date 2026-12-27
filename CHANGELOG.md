@@ -16,6 +16,10 @@ Entries marked **Behaviour change** can affect code that relied on the old resul
 - Tree data children no longer repeat after regrouping.
 - **Behaviour change:** `applyTransaction({ add })` with an id that already
   exists updates that row and lists it under `update`.
+- Keys, fills, pastes and Space on an open detail row no longer change or select its
+  master row. Copy, paste, fill and find skip detail rows.
+- **Behaviour change:** filters test a tree data parent's own value, not its total,
+  which itself depends on the filter.
 - A right-click selects the cell, so menu actions such as Cut and Paste no longer
   act on an earlier selection. `showContextMenu()` does the same.
 - Keys typed in inputs, buttons and links inside the grid, and in a nested grid,
@@ -88,6 +92,8 @@ Entries marked **Behaviour change** can affect code that relied on the old resul
 - **Behaviour change:** detail panels are rebuilt only when their master row's data
   changes, the last 10 scrolled out are kept, and clicks inside don't select a row.
 - `groupDisplayType: 'groupRows'` labels its total rows.
+- The group column shows the current first data column's value after a column move.
+- A selected group row stays selected when the data updates.
 - **Behaviour change:** your own `cellStates` rank before the built-in pending looks.
 - Sparklines with a shared scale repaint when the scale changes. `deltaAsPercent`
   is implemented.

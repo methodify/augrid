@@ -38,7 +38,7 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
         const r1 = Math.max(range.startRowIndex, range.endRowIndex);
         for (let r = r0; r <= r1; r++) {
           const node = this.ctx.rowModel.getRow(r);
-          if (!node) continue;
+          if (!node || node.detail) continue;
           rows.push(this.rowText(node, cols, delimiter));
         }
       }
@@ -190,12 +190,13 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
     } else {
       // Tile the matrix from the anchor.
       let maxCols = 0;
-      for (let r = 0; r < matrix.length; r++) {
-        const targetRow = anchorRow + r;
+      let targetRow = anchorRow - 1;
+      for (const line of matrix) {
+        // An open detail panel takes no line; copying leaves it out as well.
+        while (++targetRow < rowCount && this.ctx.rowModel.getRow(targetRow)?.detail);
         if (targetRow >= rowCount) break;
         const node = this.ctx.rowModel.getRow(targetRow);
         if (!node) continue;
-        const line = matrix[r];
         if (line.length > maxCols) maxCols = line.length;
         for (let c = 0; c < line.length; c++) {
           const col = displayed[anchorColIdx + c];
@@ -205,7 +206,7 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
       }
       // Set range to the pasted extent.
       if (this.ctx.range) {
-        const endRow = Math.min(anchorRow + matrix.length - 1, rowCount - 1);
+        const endRow = Math.min(targetRow, rowCount - 1);
         const colIds = displayed
           .slice(anchorColIdx, anchorColIdx + Math.max(maxCols, 1))
           .map((c) => c.colId);

@@ -20,6 +20,7 @@ export class ValueService<TData = unknown> {
 
   /** `own`: the value from the row's data, even when the row is a group with a total. */
   getValue(node: RowNode<TData>, column: Column<TData>, own = false): unknown {
+    if (node.detail) return undefined; // carries its master's data, but has no cells
     const colDef = column.getColDef();
 
     // Pivot-generated value column: read from the node's pivot agg bucket.

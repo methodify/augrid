@@ -97,6 +97,8 @@ export class FilterManager<TData = unknown> implements IFilterManager<TData> {
     if (colIds.length === 0 && quick === '' && !externalPresent) return null;
 
     const values = this.ctx.values;
+    // A tree data parent is filtered by its own value. Its total depends on the filter.
+    const own = (node: RowNode<TData>, column: Column<TData>): unknown => values.getValue(node, column, true);
     const columnPreds: ((node: RowNode<TData>) => boolean)[] = [];
 
     for (const colId of colIds) {
@@ -106,7 +108,7 @@ export class FilterManager<TData = unknown> implements IFilterManager<TData> {
       if (model.filterType === 'custom') {
         const inst = this.getOrCreateCustomInstance(column);
         if (inst) {
-          columnPreds.push((node) => inst.doesFilterPass(node, values.getValue(node, column)));
+          columnPreds.push((node) => inst.doesFilterPass(node, own(node, column)));
         }
         continue;
       }
@@ -127,7 +129,7 @@ export class FilterManager<TData = unknown> implements IFilterManager<TData> {
       }
       if (valuePred) {
         const p = valuePred;
-        columnPreds.push((node) => p(values.getValue(node, column)));
+        columnPreds.push((node) => p(own(node, column)));
       }
     }
 
@@ -147,8 +149,8 @@ export class FilterManager<TData = unknown> implements IFilterManager<TData> {
           let matched = false;
           for (const col of cols) {
             const text = useFormatted
-              ? values.getFormattedValue(node, col)
-              : String(values.getValue(node, col) ?? '');
+              ? values.formatValue(node, col, own(node, col))
+              : String(own(node, col) ?? '');
             if (text.toLowerCase().includes(token)) {
               matched = true;
               break;
@@ -217,7 +219,7 @@ export class FilterManager<TData = unknown> implements IFilterManager<TData> {
       // getAggFunc signature variance between the two.
       column: column as unknown as import('../../types/column.js').IColumn<TData>,
       colId,
-      getValue: (node: IRowNode<TData>) => this.ctx.values.getValue(node as RowNode<TData>, column),
+      getValue: (node: IRowNode<TData>) => this.ctx.values.getValue(node as RowNode<TData>, column, true),
       onModelChange: (model: unknown | null) => {
         if (this.syncingCustom) return;
         this.setColumnModel_(

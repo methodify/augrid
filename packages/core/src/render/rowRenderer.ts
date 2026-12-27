@@ -644,7 +644,7 @@ export class CellCtrl<TData> {
       keyText = node.key ?? '';
     } else {
       // leaf in tree data shown under group column
-      keyText = node.key ?? toDisplayString(node.data ? this.ctx.values.getFormattedValue(node, this.groupLeafColumn()) : '');
+      keyText = node.key ?? this.leafText(node);
     }
     // innerRenderer (autoGroupColumnDef.cellRendererParams): user-rendered KEY
     // content; chevron, indent, and child count stay grid-owned. Plain
@@ -681,14 +681,10 @@ export class CellCtrl<TData> {
     container.appendChild(wrap);
   }
 
-  private groupLeafColumnCache: Column<TData> | null = null;
-  private groupLeafColumn(): Column<TData> {
-    if (!this.groupLeafColumnCache) {
-      this.groupLeafColumnCache =
-        this.ctx.columnModel.getDisplayedColumns().find((c) => !c.isAutoGroupCol && c.colId !== 'au-selection-col') ??
-        this.ctx.columnModel.getPrimaryColumns()[0];
-    }
-    return this.groupLeafColumnCache;
+  /** A data row's text in the group column: its value in the first data column. */
+  private leafText(node: RowNode<TData>): string {
+    const column = this.ctx.columnModel.getColumn(this.ctx.renderer.getGroupLeafColId());
+    return node.data && column ? this.ctx.values.getFormattedValue(node, column) : '';
   }
 
   teardownRenderer(): void {

@@ -408,12 +408,14 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
       for (const colId of source.colIds) {
         const initialValues = this.columnValues(source, colId, direction === 'up');
         if (initialValues.length === 0) continue;
+        let filled = 0;
         for (let i = 0; i < count; i++) {
           const rowIndex =
             direction === 'down' ? source.maxRow + 1 + i : source.minRow - 1 - i;
           const node = this.ctx.rowModel.getRow(rowIndex);
           if (!node) break;
-          const value = this.fillValue(initialValues, i, direction, colId, node);
+          if (node.detail) continue; // no cells: the series goes on after it
+          const value = this.fillValue(initialValues, filled++, direction, colId, node);
           this.ctx.editing.commitValue(node, colId, value, 'fill');
         }
       }
@@ -486,7 +488,7 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
     const values: unknown[] = [];
     for (let r = source.minRow; r <= source.maxRow; r++) {
       const node = this.ctx.rowModel.getRow(r);
-      if (!node) continue;
+      if (!node || node.detail) continue;
       values.push(this.ctx.values.getValue(node, column));
     }
     if (reverse) values.reverse();

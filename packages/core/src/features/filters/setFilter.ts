@@ -40,7 +40,7 @@ export function collectSetValues<TData>(
   let hasBlank = false;
   forEachLeafNode.call(ctx.rowModel, (node) => {
     if (seen.size >= SET_FILTER_VALUE_CAP) return;
-    const v = ctx.values.getValue(node, column);
+    const v = ctx.values.getValue(node, column, true);
     if (isBlankValue(v)) {
       hasBlank = true;
       return;

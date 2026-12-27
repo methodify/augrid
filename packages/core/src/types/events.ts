@@ -425,8 +425,8 @@ export interface GridEventMap<TData = unknown> {
   redoPerformed: UndoRedoEvent<TData>;
 
   /**
-   * The sort changed from the header, a menu, or `api.setSortModel()`. `api.applyColumnState()`
-   * does not dispatch it.
+   * The sort changed: from the header, a menu, `api.setSortModel()`, or column state that was
+   * applied or reset.
    */
   sortChanged: SortChangedEvent<TData>;
   /**
@@ -472,7 +472,7 @@ export interface GridEventMap<TData = unknown> {
   /** The range of rendered rows changed. */
   viewportChanged: AuEvent<TData>;
 
-  /** `api.applyState()` ran. Other state changes don't dispatch it. */
+  /** Part of the state that `api.getState()` returns changed. Fires once per burst of changes. */
   stateUpdated: StateUpdatedEvent<TData>;
   /** A cell tooltip opened. */
   tooltipShow: TooltipEvent<TData>;

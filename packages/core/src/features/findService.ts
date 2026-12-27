@@ -114,7 +114,7 @@ export class FindService<TData = unknown> implements IFindService<TData> {
     const rowCount = ctx.rowModel.getRowCount();
     for (let i = 0; i < rowCount; i++) {
       const node = peekRow(ctx.rowModel, i);
-      if (!node || node.__loading) continue;
+      if (!node || node.__loading || node.detail) continue;
       let set: Set<string> | null = null;
       for (const col of cols) {
         if (col.colId === 'au-selection-col') continue;
