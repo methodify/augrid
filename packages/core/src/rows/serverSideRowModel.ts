@@ -495,14 +495,6 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
     const groupCols = this.groupCols();
     const levelCol = groupCols[store.level];
 
-    // Carry selection/anchor across refetched node instances by id.
-    const oldById = new Map<string, RowNode<TData>>();
-    if (block.state === 'loaded' && getRowId) {
-      for (const old of block.nodes) {
-        if (old) oldById.set(old.id, old);
-      }
-    }
-
     const parentKeys = store.path.map((k) => (k == null ? '' : String(k)));
     const nodes = new Array<RowNode<TData> | undefined>(size);
     const count = Math.min(result.rowData.length, size);
@@ -536,12 +528,11 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
         const child = this.stores.get(childKey);
         node.allChildrenCount = child?.rowCount ?? 0;
       }
-      const old = id != null ? oldById.get(id) : undefined;
-      if (old) this.ctx.selection.swapNode(old, node);
       nodes[i] = node;
     }
     block.nodes = nodes;
     block.state = 'loaded';
+    if (getRowId) this.ctx.selection.adoptNodes(nodes);
     this.anyLoaded = true;
 
     if (result.rowCount != null && result.rowCount >= 0) {

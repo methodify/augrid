@@ -74,6 +74,8 @@ Entries marked **Behaviour change** can affect code that relied on the old resul
   the same call added.
 - Row drag events have `dropPosition`, which tells a drop below the last row from one
   above it.
+- With `getRowId`, rows of the infinite and server-side row models that are loaded again
+  after a sort, a filter or an eviction show their selection.
 - Find searches loaded rows only, and its marks follow data, page and column changes.
 - **Behaviour change:** changing the row groups or value columns of a server-side
   grid reloads it. Child counts repaint when they change.

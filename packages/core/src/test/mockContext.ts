@@ -45,7 +45,7 @@ export function createMockContext<TData = unknown>(
     deselectAll: () => {},
     getHeaderState: () => false,
     refresh: () => {},
-    swapNode: () => {},
+    adoptNodes: () => {},
     destroy: () => {},
   };
   ctx.focus = {

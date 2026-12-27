@@ -201,18 +201,29 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
   }
 
   /**
-   * Replace a node object with its refetched successor (same id). The
-   * infinite model swaps node instances on block refresh; selection and the
-   * shift-anchor must follow the id, not the object. No events: selection is
-   * semantically unchanged.
+   * Server-backed models create new node instances whenever they load rows: on
+   * a refresh, and after a sort, a filter or an eviction dropped the old ones.
+   * Selection and the shift anchor follow the id, not the object. No events:
+   * the selection is semantically unchanged.
    */
-  swapNode(oldNode: RowNode<TData>, newNode: RowNode<TData>): void {
-    if (this.selected.has(oldNode)) {
-      this.selected.delete(oldNode);
+  adoptNodes(nodes: Iterable<RowNode<TData> | undefined>): void {
+    if (this.selected.size === 0 && !this.anchor) return;
+    const byId = new Map<string, RowNode<TData>>();
+    if (this.anchor) byId.set(this.anchor.id, this.anchor);
+    for (const node of this.selected) byId.set(node.id, node);
+    for (const node of nodes) {
+      const old = node && byId.get(node.id);
+      if (old && old !== node) this.swapNode(old, node);
+    }
+  }
+
+  private swapNode(oldNode: RowNode<TData>, newNode: RowNode<TData>): void {
+    if (this.selected.delete(oldNode)) {
+      oldNode.__selected = false;
       this.selected.add(newNode);
       newNode.__selected = true;
     }
-    if (this.anchor === oldNode) this.anchor = newNode;
+    if (this.anchor?.id === newNode.id) this.anchor = newNode;
   }
 
   refresh(): void {
@@ -223,7 +234,6 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
         // Group rows are rebuilt with the data; the same group stays selected.
         if (current?.group && node.group) {
           this.swapNode(node, current);
-          node.__selected = false;
           continue;
         }
         this.selected.delete(node);

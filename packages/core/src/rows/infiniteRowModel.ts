@@ -274,15 +274,6 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
     const getRowId = this.ctx.options.get('getRowId');
     const { rowData, lastRow } = result;
 
-    // Block refresh replaces node instances; carry row state (selection,
-    // anchor) across by id so a refetch is invisible to the user.
-    const oldById = new Map<string, RowNode<TData>>();
-    if (block.state === 'loaded' && getRowId) {
-      for (const old of block.nodes) {
-        if (old) oldById.set(old.id, old);
-      }
-    }
-
     const nodes = new Array<RowNode<TData> | undefined>(size);
     const count = Math.min(rowData.length, size);
     for (let i = 0; i < count; i++) {
@@ -294,12 +285,11 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
       node.rowHeight = h;
       node.rowTop = (startRow + i) * h;
       node.__sourceIndex = startRow + i;
-      const old = id != null ? oldById.get(id) : undefined;
-      if (old) this.ctx.selection.swapNode(old, node);
       nodes[i] = node;
     }
     block.nodes = nodes;
     block.state = 'loaded';
+    if (getRowId) this.ctx.selection.adoptNodes(nodes);
     block.lastTouched = ++this.touchCounter;
 
     if (lastRow != null && lastRow >= 0) {
