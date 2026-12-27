@@ -1,0 +1,144 @@
+---
+title: Cell editing
+description: Make cells editable, choose an editor for each column, and write your own in plain TypeScript or React.
+---
+
+<Example name="editing/cell-editing" height={360} caption="Double-click a cell, or select it and press Enter. Hours are read-only on confirmed shifts." />
+
+## Make a column editable
+
+```ts column
+field: 'quantity',
+editable: true,
+```
+
+People start editing with a double-click, <kbd>Enter</kbd>, <kbd>F2</kbd>, or by typing, which replaces the value. <kbd>Enter</kbd> saves and moves down, <kbd>Tab</kbd> saves and moves right, and <kbd>Esc</kbd> cancels. Clicking another cell or anywhere outside the grid also saves. For one-click editing, set `singleClickEdit: true` on the grid or a column.
+
+The grid writes the value into your row object and fires `cellValueChanged`. To send changes to a server instead, see [Server write-back](/docs/editing/write-back/).
+
+### Decide cell by cell
+
+```ts column
+field: 'price',
+editable: (p) => p.data?.status === 'Pending',
+```
+
+The callback guards every kind of change: typing, paste, cut, fill, and Delete. The grid doesn't mark read-only cells, so [style them](/docs/display/cell-styling/) if the difference matters. Pinned rows and total rows are never editable.
+
+## Choose an editor
+
+The grid picks an editor from the column's data type, which it infers from the first row. Set `cellEditor` to choose another.
+
+| `cellEditor` | Used by default for | Value it commits |
+|---|---|---|
+| `'text'` | text | The text. |
+| `'number'` | numbers | A number. Empty becomes `null`. Text that isn't a number is kept as text. |
+| `'date'` | `Date` values | A `Date` at midnight UTC, or `null`. In a text column, `yyyy-mm-dd`. |
+| `'checkbox'` | booleans | `true` or `false`. <kbd>Space</kbd> toggles it while editing. |
+| `'select'` | | One of `cellEditorParams.values`, as text. |
+| `'largeText'` | | The text, from a larger box over the cell. |
+
+```ts column
+field: 'status',
+editable: true,
+cellEditor: 'select',
+cellEditorParams: { values: ['Pending', 'Packed', 'Shipped', 'Delivered'] },
+```
+
+Four details to plan for:
+
+- The number editor doesn't block letters. Reject them with [`validateEdit`](/docs/editing/validation-and-undo/).
+- If a cell's value isn't in the `select` list, the editor opens on the first item, and <kbd>Enter</kbd> saves that item. Include every value your data can hold.
+- In `largeText`, <kbd>Enter</kbd> saves, with or without Shift. People can paste line breaks but not type them.
+- The date editor reads and writes dates in UTC. If you store local midnight, people east of Greenwich see the previous day. Store midnight UTC, and format with `timeZone: 'UTC'`.
+
+If the data starts out empty, or the first row has no value in a column, set `cellDataType` so the grid knows the type.
+
+## Convert what people type
+
+`valueParser` turns the editor's value into the value to store. `valueSetter` writes it when the column has no simple `field`, and returns `true` if something changed. Both are covered in [Getting, formatting, and parsing values](/docs/columns/values/).
+
+## Write your own editor
+
+<Example name="editing/custom-editor" height={300} caption="Double-click an hours cell. Use the buttons, or the up and down arrow keys, then press Enter." />
+
+An editor is a class. The grid creates one for each edit and calls its methods in this order:
+
+1. `init(params)` receives the `value`, the row, and `colParams`, which is your `cellEditorParams`. If typing opened the editor, `eventKey` holds that character.
+2. `isCancelBeforeStart()`, optional: return `true` to refuse to open.
+3. `getGui()` returns your element.
+4. `afterGuiAttached()`, optional: the element is on the page, so focus your input here.
+5. `getValue()` returns the value to save. It goes through `valueParser` and `validateEdit`.
+6. `isCancelAfterEnd()`, optional: return `true` to keep the old value.
+7. `destroy()`, optional: clean up.
+
+The grid handles <kbd>Enter</kbd>, <kbd>Tab</kbd>, and <kbd>Esc</kbd> after your editor sees them. To keep a key for yourself, call `stopPropagation()` in a `keydown` listener on your element. To finish from code, for example when someone picks an item, call `params.stopEditing()`, or `params.stopEditing(true)` to cancel.
+
+### Use a popup
+
+An editor lives inside the cell unless `isPopup()` returns `true` or the column sets `cellEditorPopup: true`. A popup sits over the cell, is at least as wide, and follows it when the grid scrolls. It stays inside the grid's own element, so a tall popup near the bottom edge is cut off.
+
+## Use a React component
+
+<Example name="editing/react-editor" height={300} caption="Double-click a role, then pick another one." />
+
+Wrap the component in `reactComponent`. It receives the editor params as props, plus `onValueChange`. Call that whenever the value changes: the grid saves the last value you reported, or the original one if you never call it.
+
+```tsx
+import { useEffect, useState } from 'react';
+import type { CellEditorParams, ColDef } from '@augrid/core';
+import { reactComponent } from '@augrid/react';
+
+type EditorProps = CellEditorParams<Order> & { onValueChange: (value: unknown) => void };
+
+function NotesEditor({ value, eventKey, onValueChange }: EditorProps) {
+  const [text, setText] = useState(eventKey ?? String(value ?? ''));
+  useEffect(() => {
+    if (eventKey) onValueChange(eventKey); // typing opened the editor
+  }, []);
+  return (
+    <input
+      autoFocus
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        onValueChange(e.target.value);
+      }}
+    />
+  );
+}
+
+const notes: ColDef<Order> = { field: 'notes', editable: true, cellEditor: reactComponent(NotesEditor) };
+```
+
+- Focus your own input. `autoFocus` is enough.
+- If you use `eventKey` as the starting text, also report it, as the effect above does. Otherwise, a single typed character is lost when the person presses <kbd>Enter</kbd>.
+- The class methods don't exist here. Use `cellEditorPopup: true` for a popup, and `stopEditing(true)` to cancel.
+- `reactComponent` works only inside `AuGrid` from `@augrid/react`. In a plain grid, the text editor opens instead.
+
+## Edit a whole row
+
+```ts options
+editType: 'fullRow',
+onRowValueChanged: (e) => console.log('save', e.data),
+```
+
+Every editable cell in the row opens at once, and they save or cancel together. `rowValueChanged` fires once after the cells, if any of them changed, and one undo reverts the row. Validation still runs cell by cell, so a rejected cell keeps its old value while the others save.
+
+<kbd>Tab</kbd> saves the row and leaves it. It doesn't move between the open editors, so people need the mouse to reach another field.
+
+## Start and stop from code
+
+```ts
+api.startEditingCell({ rowIndex: 0, colId: 'quantity' });
+api.stopEditing(); // save
+api.stopEditing(true); // cancel
+```
+
+An open edit follows its row through a sort or an update. If a filter or an update takes the row off the screen, the grid saves the edit. To keep the editor open when people click outside the grid, set `stopEditingWhenCellsLoseFocus: false`.
+
+## Next
+
+- [Validation and undo](/docs/editing/validation-and-undo/)
+- [Keyboard](/docs/editing/keyboard/)
+- [Cell renderers](/docs/display/cell-renderers/), for how a cell looks when nobody is editing it

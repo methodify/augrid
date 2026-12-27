@@ -1,0 +1,35 @@
+/* Power desk. Yellow marks what moves: the last trade and a gate about to close. */
+.power { --power-meter: color-mix(in srgb, var(--text) 48%, transparent); --power-range: color-mix(in srgb, var(--ink) 9%, transparent); display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0 var(--edge); font: 400 16px/1.4 var(--table); }
+.power button, .power select, .power-bar input { min-height: 36px; padding: 5px 13px 6px; border: 1.5px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); font: 600 16px/1.2 var(--table); }
+.power button { cursor: pointer; }
+.power button:hover { background: var(--tint); }
+.power-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 11px 0; }
+.power-clock { display: flex; align-items: baseline; gap: 14px; margin-right: auto; color: var(--muted); }
+.power-clock strong { min-width: 4em; color: var(--ink); font: 800 30px/1 var(--display); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.power-run { display: flex; align-items: center; gap: 14px; }
+.power-run button { min-width: 88px; }
+.power-run select { font-weight: 450; }
+.power-areas { display: flex; }
+.power-areas button + button { margin-left: -1.5px; }
+.power-areas button[aria-pressed='true'], .power-areas button[aria-pressed='true']:hover { background: var(--ink); color: var(--paper); }
+.power-bar input { width: 158px; border-color: var(--muted); font-weight: 450; }
+.power-bar input::placeholder { color: var(--muted); opacity: 1; }
+.power-grid { flex: 1; min-height: 240px; }
+.power-delivery, .power-last { font-weight: 700; }
+.power-over { --au-cell-meter-color: var(--red); }
+.power-foot { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 4px 24px; min-height: 50px; padding: 6px 0; }
+.power-bad { color: var(--red); font-weight: 650; }
+.power-sort { color: var(--muted); text-align: right; }
+.power-sort button { margin-left: 10px; }
+
+@media (max-width: 760px) {
+  .power-bar { gap: 8px; }
+  .power-clock span { display: none; }
+  .power-areas { order: 5; width: 100%; }
+  .power-areas button { flex: 1; padding-inline: 2px; font-size: 14.5px; }
+  .power-bar input { flex: 1; order: 6; }
+  .power-run { gap: 8px; }
+  .power-run button { min-width: 78px; }
+  .power-foot { flex-direction: column; align-items: flex-start; justify-content: center; }
+  .power-sort { text-align: left; }
+}

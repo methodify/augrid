@@ -1,0 +1,12 @@
+---
+import App from '../../layouts/App.astro';
+import { Sky } from '../../apps/sky/Sky';
+---
+
+<App
+  title="Star catalog"
+  description="A sky of 100,000 generated stars. Drag across a plot to select them in the grid, or filter the grid and watch the plots follow."
+  docs={[['tools/side-bar', 'Side bar'], ['rows/filtering', 'Filtering'], ['tools/saving-layout', 'Saving the layout']]}
+>
+  <Sky client:only="react" />
+</App>

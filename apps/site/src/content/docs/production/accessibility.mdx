@@ -1,0 +1,123 @@
+---
+title: Accessibility
+description: Know what the grid does for keyboard and screen reader users, and add the parts it leaves to you.
+---
+
+<Example name="production/accessibility" height={420} caption="Press Tab to enter the grid and move with the arrow keys. Press Enter on Report, or sort a column, and read the announcement above." />
+
+This page describes what the code does, including the gaps. If your project must meet a standard such as WCAG 2.2, test your finished page with the assistive technology your users have. The project makes no conformance claim.
+
+## Name the grid
+
+The grid has no option for its accessible name. Set the name on its root element after you create it:
+
+```ts
+host.querySelector('.au-root')!.setAttribute('aria-label', 'Water samples');
+```
+
+It stays when you sort, load data, or change the theme.
+
+## What works with the keyboard
+
+- Tab enters at the first cell, moves cell by cell, and leaves after the last one. Shift+Tab from the first cell goes to the headers.
+- On a header, Enter or Space sorts, and Shift+Enter adds a second sort. Left and Right move between headers.
+- In the rows, the arrow keys, Home, End, Page Up, and Page Down move the focus. Enter or F2 edits, and Escape cancels.
+- Shift+F10 opens the [context menu](/docs/tools/menus/), and Escape returns to the cell.
+
+[Keyboard](/docs/editing/keyboard/) lists every key.
+
+Because Tab stops at each cell, put a way past a large grid on your page, such as a "Skip table" link.
+
+## What needs a mouse
+
+Offer these through your own controls, with the API call shown:
+
+| Task | Do it from your own button |
+|---|---|
+| Resize or move a column | `api.applyColumnState()` |
+| Open the column menu | `api.setSortModel()`, `api.applyColumnState()`, `api.autoSizeColumns()` |
+| Drag a row | `api.applyTransaction()`, or change your data's order |
+| Drag columns in the side bar | `api.applyColumnState()` with `rowGroup` or `pivot` |
+| Press a button or link inside a cell | Handle the key as the next section shows |
+
+## Give cell actions a key
+
+The grid keeps Enter and Space for itself, so a button inside a cell can't be pressed from the keyboard. Let the focused cell do the job. The listener below runs before the grid's own:
+
+```ts
+host.addEventListener(
+  'keydown',
+  (event) => {
+    const cell = api.getFocusedCell();
+    if (event.key !== 'Enter' || cell?.colId !== 'report') return;
+    if (!(event.target as Element).closest('[data-au-col="report"]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openReport(api.getDisplayedRowAtIndex(cell.rowIndex)!.id);
+  },
+  true,
+);
+
+function openReport(id: string) {
+  console.log(id);
+}
+```
+
+Handle `onCellClicked` for the same column, so that a click does the same.
+
+## What a screen reader gets
+
+The root has the role `grid`, or `treegrid` with groups or tree data. It reports the full number of rows and columns, and each row and cell reports its position, although only some are in the page. Headers report their sort. Rows report whether they are selected or open.
+
+These parts are missing:
+
+- **Announcements.** Nothing is read out after a sort or a filter. Add a live region, as the example does.
+- **Group level.** Rows in a `treegrid` don't report their depth.
+- **Read-only and invalid cells.** Neither is reported. Say in the column header or in help text which columns can be edited, and announce [refused values](/docs/editing/validation-and-undo/) yourself.
+- **Labels.** Filter boxes under the headers and the page buttons have no name. Every row's checkbox has the same one, "Select row".
+- **Pinned columns.** Their cells are in a separate part of the page from the rest of the row, so a screen reader may not connect them. Test with yours, or don't pin.
+
+A live region takes a few lines. Create it when the page loads, and change its text later:
+
+```ts
+const status = document.createElement('div');
+status.setAttribute('role', 'status');
+host.after(status);
+
+api.addEventListener('filterChanged', () => {
+  status.textContent = `${api.getDisplayedRowCount()} rows match.`;
+});
+```
+
+## Color, contrast, and motion
+
+In the default theme, cell text has a contrast above 7:1 in light and dark, also on selected rows. The focus ring is above 3:1. These are lower:
+
+- The borders of filter boxes and the lines between rows are below 3:1. Raise them with the border color in your [theme](/docs/display/theming/).
+- Faded text, such as the count beside a group, falls below 4.5:1.
+- Filter boxes show no focus outline.
+- In Windows high-contrast mode, the focus ring and the tint of selected rows disappear. Checkboxes and the frame around a cell range remain.
+
+Restore the two outlines with your own style sheet:
+
+```css
+.au-floating input:focus-visible {
+  outline: 2px solid Highlight;
+}
+
+@media (forced-colors: active) {
+  .au-root .au-cell-focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+```
+
+Don't let color alone carry meaning. A [cell state](/docs/display/cell-states/) can add a mark, and its `label` names it.
+
+The grid has little motion. When someone asks their system for reduced motion, the shimmer on loading rows stops. The flash after a change does not, so leave out `enableCellChangeFlash` for those users.
+
+## Next
+
+- [Keyboard](/docs/editing/keyboard/)
+- [Limits and what is not built](/docs/production/limits/), which also lists known keyboard problems

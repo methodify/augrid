@@ -1,0 +1,137 @@
+---
+import { Code } from 'astro:components';
+import Base from '../layouts/Base.astro';
+import AppList from '../components/AppList.astro';
+import Tabs from '../components/Tabs.astro';
+import { codeThemes } from '../lib/code-theme.mjs';
+import { href } from '../nav';
+import { FEATURES } from '../landing/features';
+import '../styles/landing.css';
+// The samples are real files, so the type check covers what the page shows.
+import writeBack from '../landing/samples/write-back.ts?raw';
+import start from '../landing/samples/start.ts?raw';
+import startReact from '../landing/samples/start-react.tsx?raw';
+import startElement from '../landing/samples/start-element.ts?raw';
+const shown = (file: string) => /\/\/ #show\n([\s\S]*?)\n\/\/ #end/.exec(file)![1]!;
+const description = 'A free, MIT-licensed data grid for the browser. Grouping, pivoting, range selection, Excel export, and server-side rows, with zero runtime dependencies.';
+---
+
+<Base title="AuGrid: a free data grid for the browser" description={description} page="home">
+  <script is:inline>
+    // Links into the previous site, such as /#/kitchen.
+    (() => {
+      const to = { kitchen: 'kitchen-sink', writeback: 'write-back', sparklines: 'sparklines', pivotplan: 'editable-pivot', serverside: 'server-side', infinite: 'infinite', treepivot: 'tree-and-pivot', masterdetail: 'master-detail', planning: 'planning', benchmark: 'benchmark' };
+      const go = () => {
+        const name = /^#\/([a-z]+)/.exec(location.hash)?.[1];
+        if (name && Object.hasOwn(to, name)) location.replace(`/demos/${to[name]}/`);
+      };
+      go();
+      addEventListener('hashchange', go);
+    })();
+  </script>
+  <main id="main">
+    <section class="hero sheet-ground">
+      <div class="pitch">
+        <h1>A data grid for the tables people work in all day</h1>
+        <div class="pitch-text">
+          <p>AuGrid is a free, MIT-licensed grid for the browser. Grouping, pivoting, range selection, fill, Excel export, and server&#8209;side rows are all in one package of about 79&nbsp;kB, with zero runtime dependencies.</p>
+          <p class="acts"><a class="button" href="#start">Build your first grid</a><a class="button plain" href="/docs/start/introduction/">Read the docs</a></p>
+        </div>
+      </div>
+      <div class="desk">
+        <p id="say" class="say" aria-live="polite">Train 105 leaves Dunmore Junction at 08:02, not 07:50. 10 more times move with it, on 2 trains. Nothing is saved yet.</p>
+        <div class="desk-acts"><button id="apply" class="button" type="button">Apply</button><button id="discard" class="button plain" type="button">Discard</button></div>
+      </div>
+      <div class="sheet">
+        <div id="timetable" role="region" aria-label="Morning timetable, a running AuGrid"><noscript>The timetable is a running grid, so it needs JavaScript.</noscript></div>
+        <svg id="graph" role="img" aria-label="Train graph of the same timetable. Time runs left to right, stations run top to bottom, and each train is a line."></svg>
+      </div>
+      <ul class="signs" aria-label="Explanation of signs">
+        <li><b class="sign-express">07:48</b> Express train</li>
+        <li><b class="sign-express">|</b> Passes without stopping</li>
+        <li><b class="sign-moved">08:02</b> Moved, not saved</li>
+        <li class="signs-note">The table is a running AuGrid. Type in it, or drag a stop on the graph.</li>
+      </ul>
+    </section>
+
+    <section class="part apps" id="apps">
+      <div class="part-head">
+        <h2>Four applications to open and work in</h2>
+        <p>Finance, energy, shipping, and science. Each one is a full page built on the same package, with invented data and interactions that work.</p>
+      </div>
+      <AppList />
+      <p class="part-more">Ten smaller demos show one area of the grid each. <a href="/demos/">See all the demos</a></p>
+    </section>
+
+    <section class="part features" id="features">
+      <div class="lead">
+        <h2>Every feature is in the free package</h2>
+        <p>There is no paid tier and no license key. The list is an AuGrid too: sort it, collapse it, search it, or open a feature’s documentation.</p>
+        <label class="find">Find a feature<input id="feature-find" type="search" placeholder="Try “paste” or “server”" autocomplete="off" /></label>
+        <p id="feature-count" class="quiet" role="status"></p>
+      </div>
+      <div id="feature-grid" class="grid-box">
+        <ul>{FEATURES.map((f) => <li><a href={href(f.doc)}>{f.name}</a>. {f.what}.</li>)}</ul>
+      </div>
+    </section>
+
+    <section class="part board">
+      <div class="board-head">
+        <h2>Group, pivot, total, and export to Excel</h2>
+        <div class="board-acts">
+          <div class="views" role="group" aria-label="View"><button type="button" data-view="week" aria-pressed="true">Days of the week</button><button type="button" data-view="pivot" aria-pressed="false">Pivot on time of day</button></div>
+          <button class="button plain" id="board-excel" type="button">Download as Excel</button>
+        </div>
+      </div>
+      <div id="board-grid" class="grid-box"></div>
+      <p class="under">Drag across the figures and the bar at the foot adds them up. The 12-week lines are part of the cell, and they arrive in the workbook as native Excel sparklines.</p>
+    </section>
+
+    <section class="part authority">
+      <div class="lead">
+        <h2>Your server decides what is true</h2>
+        <p>Many tables have rules the browser can’t check alone. AuGrid can hand every change to you and wait, which is how the timetable at the top of this page works.</p>
+        <dl>
+          <dt>An edit becomes a request</dt><dd>With <code>readOnlyEdit</code>, typing, pasting, and filling all raise the same event. The grid doesn’t touch your data.</dd>
+          <dt>The preview shows in place</dt><dd>Pending values appear in the cells they would change. Sorting, totals, copy, and export keep using stored values.</dd>
+          <dt>You save, then the grid catches up</dt><dd>Send back the rows your server accepted. If the save fails, the old rows are still there.</dd>
+        </dl>
+        <p><a href={href('editing/write-back')}>Read about server write-back</a></p>
+      </div>
+      <div class="wire">
+        <Code code={shown(writeBack)} lang="ts" themes={codeThemes} defaultColor={false} />
+        <h3>What the timetable has sent</h3>
+        <ol id="requests" class="requests" aria-label="Latest edit requests from the timetable"><li class="empty">Nothing yet. Change a time and its request appears here.</li></ol>
+      </div>
+    </section>
+
+    <section class="part start sheet-ground" id="start">
+      <div class="lead">
+        <h2>Build your first grid</h2>
+        <p>The core is plain TypeScript and works in any page. React has its own adapter, and a web component covers everything else.</p>
+        <p class="install"><code>npm add @augrid/core</code></p>
+        <p>Then give it an element with a height, some columns, and some rows. The <a href="/docs/start/quick-start/">quick start</a> takes it from there.</p>
+      </div>
+      <Tabs labels={['TypeScript', 'React', 'Web component']}>
+        <div><Code code={shown(start)} lang="ts" themes={codeThemes} defaultColor={false} /></div>
+        <div><Code code={shown(startReact)} lang="tsx" themes={codeThemes} defaultColor={false} /></div>
+        <div><Code code={shown(startElement)} lang="ts" themes={codeThemes} defaultColor={false} /></div>
+      </Tabs>
+    </section>
+  </main>
+  <footer class="foot sheet-ground">
+    <p>AuGrid is free software under the MIT license. The railway on this page is invented; the grids are not.</p>
+    <nav aria-label="Footer"><a href="/docs/start/introduction/">Docs</a><a href="/demos/">Demos</a><a href="https://github.com/methodify/augrid">GitHub</a><a href="https://www.npmjs.com/package/@augrid/core">npm</a></nav>
+  </footer>
+</Base>
+
+<script>
+  import { addCopyButtons } from '../components/copy-code';
+  import '../landing/hero';
+  import '../landing/tables';
+  addCopyButtons(document.querySelectorAll<HTMLPreElement>('.home pre'));
+  const header = document.querySelector('.site-header')!;
+  const stick = () => header.classList.toggle('stuck', scrollY > 4);
+  addEventListener('scroll', stick, { passive: true });
+  stick();
+</script>

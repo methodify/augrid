@@ -1,0 +1,123 @@
+---
+title: Sparklines and in-cell marks
+description: Draw trends, bars, targets, and changes inside cells, on a scale that answers the question your reader is asking.
+---
+
+<Example name="display/sparklines" height={360} caption="Eight small power stations: the last 30 days, days over and under forecast, output against plan, and change on last year." />
+
+Set `sparkline` on a column, and its cells become drawings. The cell's value is what gets drawn: an array for a trend, or a single number for a bar.
+
+```ts column
+field: 'history', // number[]
+sparkline: { type: 'line', markers: { last: true } },
+```
+
+If the numbers are spread over several fields, collect them with a [`valueGetter`](/docs/columns/values/).
+
+## Choose the scale first
+
+The scale decides what the column says. Both columns here draw the same numbers.
+
+<Example name="display/sparkline-scale" height={360} caption="On the left, every row fills its cell. On the right, all rows share one scale." />
+
+- **`domain: 'auto'`** is the default. Each cell scales to its own values, so it shows **shape**: is this row rising or falling? You can't compare rows. Lantern Falls looks as tall as Hollow Ridge and generates a twelfth as much.
+- **`domain: 'shared'`** uses one scale for the column, so it shows **size**: which row is larger? The price is that small rows go flat and lose their shape.
+
+Stacked in a column, cells look comparable even when they aren't. If readers might compare rows, share the scale, or put the number next to the line.
+
+A shared scale runs from the smallest value in the column to the largest, not from zero. When the height of an area or column should be proportional to its value, fix the scale yourself, with zero as the lower end: `domain: [0, 600]`.
+
+### Share a scale within a group
+
+When groups differ in size by a lot, `domain: 'group'` gives each group its own scale. Rows are comparable with their neighbors, and small groups keep their shape.
+
+<Example name="display/sparkline-group-scale" height={405} caption="Solar sites are readable next to each other on the left. On the right, wind flattens them." />
+
+<Note kind="warning" title="Updating a few rows on a shared scale">
+The grid works out a shared scale again when data changes, but redraws only the rows that changed. If a transaction moves the largest or smallest value, the other rows keep their old drawing until they redraw. Follow the update with `api.refreshCells({ colIds: ['history'] })`. This also applies to group scales, and to `bar`, `bullet`, and `delta`.
+</Note>
+
+## Draw a series
+
+Five marks read an array.
+
+<Example name="display/sparkline-series-marks" height={260} caption="The column headers are the values of type." />
+
+| `type` | Shows |
+| --- | --- |
+| `line` | A trend |
+| `area` | A trend, with weight under it |
+| `column` | Separate amounts, with negatives below zero |
+| `winLoss` | Only the sign: above or below zero, whatever the amount |
+| `band` | A line inside a range, such as a forecast |
+
+- **Gaps:** `null` is a missing point. The line breaks there, because no reading is not a reading of zero.
+- **Uneven dates:** give points as `{ x, y }`, with a number or a `Date` for `x`. `line`, `area`, and `band` then space the points by `x`.
+- **Range:** `band` reads `{ y, low, high }` for each point.
+- **Emphasis:** `markers` puts dots on the `first`, `last`, `min`, or `max` point of a `line` or `area`. `referenceValue` adds a dashed line at a target or at zero.
+
+## Draw a single number
+
+Three marks read one number, and measure it against the rest of the column.
+
+<Example name="display/sparkline-scalar-marks" height={240} caption="The same totals as a size, against the plan, and against last year." />
+
+| `type` | Question | Also needs |
+| --- | --- | --- |
+| `bar` | How large is it? | |
+| `bullet` | Did it reach the target? | `target`, and `bands` for shaded ranges |
+| `delta` | How far has it moved? | `baseline` |
+
+`target` and `baseline` take a number, or a function of the row:
+
+```ts column
+field: 'total',
+sparkline: {
+  type: 'bullet',
+  target: (p) => ((p.data as Order).quantity > 20 ? 1500 : 500),
+  domain: [0, 2000],
+  showValue: 'value',
+},
+```
+
+These marks share the column's scale unless you set a fixed `domain`. For `bullet`, that scale covers the values and not the targets: a target beyond the largest value is drawn at the edge of the cell. Set a `domain` that leaves room for your targets.
+
+## Put the number beside the mark
+
+`showValue` prints a number through the column's `valueFormatter`. A series needs to know which number, so name a summary: `first`, `last`, `min`, `max`, `mean`, `sum`, or `slope`. For a single-number mark, use `'value'`.
+
+```ts column
+field: 'history',
+valueFormatter: (p) => `${p.value} pcs`,
+sparkline: { showValue: 'last', valueWidth: 64, valuePosition: 'right' },
+```
+
+`valueWidth` reserves the same space in every row, so the drawings line up. It defaults to 56 pixels. Longer text is cut off.
+
+## Hover and click a point
+
+Series marks show the point under the pointer with no setup. Clicking a point fires `sparklinePointClicked`.
+
+<Example name="display/sparkline-click" height={400} caption="Move along a row, then click a day." />
+
+```ts options
+onSparklinePointClicked: (e) => {
+  console.log(e.data?.customer, 'point', e.index, 'value', e.value);
+},
+```
+
+Set the text of the readout with `pointLabel`. The readout takes the place of the column's [tooltip](/docs/display/tooltips/). To use the tooltip, set `suppressInteraction: true`, which also turns off point clicks.
+
+## Sort, copy, and export
+
+- **Sort:** a series sorts by its last value. Choose another summary with `sortBy`. `'slope'` puts the fastest-rising rows at one end.
+- **Copy:** a series becomes its numbers, separated by spaces.
+- **CSV:** pass `useFormattedValues: false` to get the same. By default, the export uses the column's formatter, which receives the whole array. See [CSV export](/docs/tools/csv-export/).
+- **Excel:** pass `nativeSparklines: true` to get live Excel sparklines. See [Excel export](/docs/tools/excel-export/).
+- **Screen readers:** each drawing has a label, such as "30 points, up from 373 to 477, min 339, max 503". Write your own with `ariaLabel`.
+
+## Next
+
+- [Sparkline theme variables](/docs/reference/theme-variables/#sparklines)
+- [Every sparkline option](/docs/reference/types/#SparklineOptions)
+- [Cell states](/docs/display/cell-states/), for `cellMeter`, a thinner bar under the value

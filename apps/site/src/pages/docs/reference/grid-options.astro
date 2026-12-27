@@ -1,0 +1,11 @@
+---
+import Docs from '../../../layouts/Docs.astro';
+import Members from '../../../components/Members.astro';
+import { groups } from '../../../lib/reference';
+import { headingsOf } from '../../../lib/reference-html';
+const g = groups('gridOptions.ts', 'GridOptions');
+---
+<Docs slug="reference/grid-options" title="Grid options" description="Every option you can pass to createGrid, the AuGrid React component, or api.updateGridOptions." headings={headingsOf(g)}>
+  <p>Pass options when you create the grid, or change them later with <a href="/docs/reference/grid-api/#setGridOption"><code>api.setGridOption</code></a>. Every <a href="/docs/reference/events/">event</a> also has a matching option: for <code>cellClicked</code>, pass <code>onCellClicked</code>.</p>
+  <Members groups={g} />
+</Docs>

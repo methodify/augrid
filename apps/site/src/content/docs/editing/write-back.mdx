@@ -1,0 +1,112 @@
+---
+title: Server write-back
+description: Turn every edit into a request, let your server decide, and show its answer in the grid.
+---
+
+<Example name="editing/write-back" height={420} caption="Edit a cell, paste a block, or drag the fill handle. The server is slow, refuses more than 60 hours, and has closed week 1." />
+
+In this mode the grid never changes your data. It tells you what a person wants, you ask the server, and the server's row goes back into the grid.
+
+## The pattern
+
+```ts options
+readOnlyEdit: true,
+getRowId: (p) => p.data.id,
+onCellEditRequest: async (e) => {
+  try {
+    const row: Order = await server.save(e.node.id, e.colId, e.newValue);
+    e.api.applyTransaction({ update: [row] });
+  } catch (err) {
+    console.error(err); // nothing to roll back: the grid still holds the old value
+  }
+},
+```
+
+1. A person edits an `editable` cell.
+2. [`validateEdit`](/docs/editing/validation-and-undo/) runs, if you set it. Use it for checks that don't need the server.
+3. `cellEditRequest` fires with `oldValue`, `newValue`, and `source`. The cell still shows the old value.
+4. You apply the row the server returned with [`applyTransaction`](/docs/rows/updating-data/). It matches rows by `getRowId`.
+
+Apply the server's row, not the typed value. The server may have rounded it, changed other columns, or received someone else's edit first.
+
+## Every way to change a cell raises a request
+
+| `e.source` | What the person did |
+|---|---|
+| `'edit'` | Typed a value, or pressed Delete or Backspace |
+| `'paste'` | Pasted |
+| `'cut'` | Cut |
+| `'fill'` | Dragged the fill handle |
+| `'api'` | Nothing: your code called `node.setDataValue()` |
+
+Each cell raises its own event, so pasting ten cells raises ten. Cells that aren't editable raise none.
+
+<Note title="Equal values raise requests too">
+Opening an editor and pressing Enter, or clicking away, raises a request even if the value is the same. The grid can't know whether that means something in your application. If it doesn't, return early when `e.newValue === e.oldValue`.
+</Note>
+
+## Send a paste as one call
+
+Events from one paste, cut, or fill arrive together, before any other task runs. Collect them and send them once:
+
+```ts
+import type { CellEditRequestEvent } from '@augrid/core';
+
+let batch: { id: string; field: string; value: unknown }[] = [];
+
+function onCellEditRequest(e: CellEditRequestEvent<Order>) {
+  if (batch.length === 0) queueMicrotask(send);
+  batch.push({ id: e.node.id, field: e.colId, value: e.newValue });
+}
+
+async function send() {
+  const edits = batch;
+  batch = [];
+  const changed: Order[] = await server.saveAll(edits);
+  api.applyTransaction({ update: changed });
+}
+```
+
+This is also the place to accept or reject a whole block at once.
+
+## Show that a save is in progress
+
+Without feedback, the old value seems to come back when the person presses Enter. The example shows the requested value in the accent color until the server answers. It keeps a map of the cells being saved and passes them to `setPendingValues`:
+
+```ts
+import type { PendingValue } from '@augrid/core';
+
+const saving = new Map<string, PendingValue>();
+
+function showSaving() {
+  api.setPendingValues([...saving.values()]);
+}
+```
+
+Add an entry before the call, delete it after, and call `showSaving()` both times. `setPendingValues` replaces the whole set each time, which is why the map holds every cell in flight. If a person edits the same cell twice, delete the entry only if it's still the one you added. [Previewing an edit](/docs/editing/previewing-edits/) explains pending values in full.
+
+## Undo
+
+The grid's own undo list stays empty with `readOnlyEdit`, so Ctrl+Z does nothing. The history belongs with the data: keep a list of the edits the server accepted, and send the old value as a new edit.
+
+```ts
+const accepted: { id: string; field: string; oldValue: unknown }[] = [];
+
+async function undoLast() {
+  const last = accepted.pop();
+  if (!last) return;
+  const row: Order = await server.save(last.id, last.field, last.oldValue);
+  api.applyTransaction({ update: [row] });
+}
+```
+
+## Totals and pivot cells
+
+An edit to a group row's total, a pivot cell, or any group row in the server-side row model has no single value behind it. Those always raise `cellEditRequest`, even without `readOnlyEdit`, with the group and pivot keys in `e.pivot`. See [Editable pivot](/docs/server/editable-pivot/).
+
+`applyTransaction` works with the client-side row model. With the [server-side](/docs/server/server-side-rows/) row model, call `refreshServerSideStore()` after the save instead.
+
+## Next
+
+- [Previewing an edit](/docs/editing/previewing-edits/): show what a change will do before saving it
+- [Updating data](/docs/rows/updating-data/)

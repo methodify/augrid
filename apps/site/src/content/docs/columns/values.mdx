@@ -1,0 +1,110 @@
+---
+title: Getting, formatting, and parsing values
+description: Calculate a column's value, control the text it shows, and turn what people type back into data.
+---
+
+<Example name="columns/values" height={380} caption="Click a cell in the Full column and type 50%. The line above the grid shows what the parser and the setter did." />
+
+## Follow a value from the row to the cell and back
+
+Four callbacks connect a row object to what people see and type. Each is optional.
+
+| Step | Callback | Input | Output |
+|---|---|---|---|
+| Read | `valueGetter` | The row | The column's value |
+| Show | `valueFormatter` | The value | Text for the cell |
+| Type | `valueParser` | Text from the editor | A value |
+| Write | `valueSetter` | The parsed value | Changes the row, returns `true` |
+
+When someone commits an edit, the order is `valueParser`, then [`validateEdit`](/docs/editing/validation-and-undo/), then `valueSetter`, then the `cellValueChanged` event.
+
+Sorting, filtering, grouping, and aggregation use the value, not the text. Give the column a real number or date, and leave units and rounding to the formatter.
+
+## Calculate a value
+
+Without a `valueGetter`, the grid reads `field`. With one, it calls your function each time it needs the value:
+
+```ts column
+colId: 'margin',
+valueGetter: (p) => (p.data ? p.data.total - p.data.quantity * p.data.price : null),
+```
+
+`p.data` is `undefined` on group rows, so check it before you use it.
+To build on another calculated column, call `p.getValue('margin')`. The grid doesn't store results, so keep getters fast and free of side effects.
+
+A getter can also be a path in a string, such as `valueGetter: 'customer.name'`. It is a path only: the grid doesn't evaluate expressions.
+
+## Format the text
+
+```ts column
+field: 'price',
+valueFormatter: (p) => (p.value == null ? '' : `€${Number(p.value).toFixed(2)}`),
+```
+
+Without a formatter, blank values show as empty text, dates use the browser's short date format, and everything else becomes a string.
+The [quick filter](/docs/rows/filtering/), [CSV export](/docs/tools/csv-export/), and column autosizing use the formatted text too.
+
+The editor opens with the value, not the formatted text. In the example, a cell that shows 76% opens as 0.758….
+
+## Parse what people type
+
+```ts column
+field: 'price',
+editable: true,
+valueParser: (p) => Number(String(p.newValue).replace(/[€,\s]/g, '')),
+```
+
+Without a parser, the column's data type decides how text converts:
+
+| `cellDataType` | Typed text becomes |
+|---|---|
+| `number` | A number. Empty text becomes `null`. Text that isn't a number stays a string. |
+| `boolean` | `true` for `true` or `1`, otherwise `false` |
+| `date` | A `Date`, if the browser can parse the text |
+| `text`, `object` | The same text |
+
+Because `twelve` in a number column stays a string, use `validateEdit` to reject it.
+
+The parser runs for typed edits and pasted text. It doesn't run for the fill handle, for <kbd>Delete</kbd> (which writes `null`), or for `node.setDataValue()`. Those pass a value straight to the write step.
+
+## Write the value
+
+Without a `valueSetter`, the grid writes to `field`, and creates missing objects along a dot path. A column with a getter and no `field` has nowhere to write, so it needs a setter to be editable:
+
+```ts column
+colId: 'total',
+editable: true,
+valueGetter: (p) => (p.data ? p.data.quantity * p.data.price : null),
+valueSetter: (p) => {
+  const total = Number(p.newValue);
+  if (!p.data || !(total >= 0)) return false;
+  p.data.price = total / p.data.quantity;
+  return true;
+},
+```
+
+Return `true` if the row changed. If you return `false`, the grid keeps the old value and fires no event.
+After a change the whole row repaints, so other cells calculated from the same data stay correct.
+
+With [`readOnlyEdit`](/docs/editing/write-back/), the grid never calls the setter. It fires `cellEditRequest` instead.
+
+## Set the data type
+
+`cellDataType` chooses the default editor, parser, and filter, and aligns numbers to the right. If you leave it out, the grid infers it, with narrow rules:
+
+- Only the client-side row model infers types. With [infinite scrolling](/docs/server/infinite-scrolling/) or [server-side rows](/docs/server/server-side-rows/), an undeclared column is `text`.
+- The grid looks at the first row only. If that value is `null`, the column becomes `text`, whatever the other rows hold.
+- It looks when `rowData` first fills an empty grid. Rows that arrive only through `applyTransaction()` don't count, and neither do columns you add later.
+
+<Note title="Declare the types that matter">
+Set `cellDataType` on every number, date, and boolean column. It costs one property, and the column no longer depends on what the first row contains.
+Do it from the start: changing the type of an existing column has no effect until the column is removed and added again.
+</Note>
+
+A date stored as a string, such as `'2026-03-14'`, is inferred as `text`. In that format, text order is also date order, so sorting works.
+
+## Next
+
+- [Cell renderers](/docs/display/cell-renderers/) when text isn't enough.
+- [Cell editing](/docs/editing/cell-editing/) for editors and keyboard behavior.
+- [Sorting](/docs/rows/sorting/) and [filtering](/docs/rows/filtering/), which both work on values.

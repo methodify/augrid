@@ -1,0 +1,125 @@
+---
+title: Keyboard
+description: Look up what every key does in the grid, and change where Tab and the arrow keys go.
+---
+
+<Example name="editing/keyboard" height={360} caption="Click a cell and press keys. The line above the grid shows the last key and where it took you." />
+
+One cell at a time has focus, and most keys act on it. Where this page says Ctrl, Cmd works too.
+
+## Move around
+
+| Key | Action |
+|---|---|
+| Arrow keys | Move one cell. |
+| Ctrl+arrow | Move to the first or last row or column. |
+| Home, End | Move to the first or last column of the row. |
+| Ctrl+Home, Ctrl+End | Move to the first or last cell of the grid. |
+| Page Up, Page Down | Move by the number of rows that fit on screen. |
+| Tab, Shift+Tab | Move to the next or previous cell, and on to the next or previous row at the end of one. From the last cell, Tab leaves the grid. From the first, Shift+Tab does. |
+| Enter, Shift+Enter | On a read-only cell, move down or up. |
+
+If no cell has focus, the first of these keys focuses the first cell and does nothing else.
+
+## Select
+
+| Key | Action | Needs |
+|---|---|---|
+| Shift+any key above, except Tab and Enter | Extend the range. | `cellSelection` |
+| Ctrl+A | Select every cell. | `cellSelection` |
+| Ctrl+A | Select every row. | `rowSelection` in `multiRow` mode, without `cellSelection` |
+| Space | Select or deselect the row. | `rowSelection` |
+| Shift+Space | Select the row. | `rowSelection` |
+
+## Edit
+
+| Key | Action |
+|---|---|
+| Enter, F2 | Start editing the cell with its current value. |
+| Any character | Start editing. In text and number editors, the character replaces the value. |
+| Delete, Backspace | Clear the editable cells in all selected ranges, or the focused cell. |
+| Ctrl+C, Ctrl+X, Ctrl+V | [Copy, cut, and paste](/docs/editing/clipboard/). |
+| Ctrl+Z | Undo. Needs [`undoRedoCellEditing`](/docs/editing/validation-and-undo/). |
+| Ctrl+Y, Ctrl+Shift+Z | Redo. |
+
+While an editor is open, the grid handles only these keys. Everything else goes to the editor, including the arrow keys and Ctrl+Z.
+
+| Key | Action |
+|---|---|
+| Enter, Shift+Enter | Save, and move down or up. |
+| Tab, Shift+Tab | Save, and move to the next or previous cell. The next cell doesn't open for editing. |
+| Esc | Cancel. |
+
+To stay on the same cell after Enter, set `enterNavigatesVerticallyAfterEdit: false`. To stop Enter from moving on read-only cells, set `enterNavigatesVertically: false`.
+
+## Group rows
+
+These apply when the focused cell is the group cell, or the first column of a [master row](/docs/rows/master-detail/). In other cells of a group row, the keys work as usual.
+
+| Key | Action |
+|---|---|
+| Right arrow | Expand a collapsed row. On an expanded one, move right. |
+| Left arrow | Collapse an expanded row. On a collapsed group or a leaf row, move to the parent group. With no parent to go to, move left. |
+| Enter | Expand or collapse, if the cell isn't editable. |
+
+## Column headers
+
+Sortable headers are part of the page's Tab order.
+
+| Key | Action |
+|---|---|
+| Enter, Space | Change the sort. |
+| Shift+Enter, Shift+Space | Add this column to the sort. |
+| Left arrow, Right arrow | Move between headers. |
+
+## Menus
+
+| Key | Action |
+|---|---|
+| Shift+F10, Menu key | Open the [context menu](/docs/tools/menus/) for the focused cell. |
+| Up arrow, Down arrow, Home, End | Move between items. |
+| Enter, Space | Choose an item, or open its submenu. |
+| Right arrow, Left arrow | Open or close a submenu. |
+| Esc, Tab | Close the menu and return to the cell. |
+
+No key opens the column menu.
+
+## Change where Tab goes
+
+`tabToNextCell` receives the cell the grid would move to, and returns where to go instead. Return `null` to let Tab leave the grid. `nextCellPosition` is already `null` at the end of the grid.
+
+This version keeps Tab within a row:
+
+```ts options
+tabToNextCell: ({ previousCellPosition, nextCellPosition }) =>
+  nextCellPosition?.rowIndex === previousCellPosition.rowIndex ? nextCellPosition : null,
+```
+
+The example at the top skips read-only columns, which suits data entry. Open its code to see how. `editing` is `true` when the key also saved an edit. In that case returning `null` keeps focus in the grid.
+
+## Change where the other keys go
+
+`navigateToNextCell` runs for the arrow keys, Home, End, Page Up, Page Down, and Enter. `key` says which. Return `null` to stay put.
+
+```ts options
+navigateToNextCell: ({ key, previousCellPosition, nextCellPosition }) => {
+  // In the last row, Down goes back to the top.
+  const last = api.getDisplayedRowCount() - 1;
+  if (key === 'ArrowDown' && previousCellPosition.rowIndex === last) {
+    return { ...previousCellPosition, rowIndex: 0 };
+  }
+  return nextCellPosition;
+},
+```
+
+`suppressCellFocus: true` turns off cell focus, and with it every key that needs a focused cell.
+
+{/* Remove this note when FocusService.onKeyDown ignores events from inputs and nested grids inside the root. */}
+<Note kind="warning" title="Inputs and grids inside the grid share its keys">
+Key presses in a floating filter, or in a grid inside a detail panel, also reach the outer grid. If a cell there still has focus, typing in the filter opens that cell's editor, and Delete clears the cell. In detail panels, stop `keydown` events at the panel's element with `stopPropagation()`. For floating filters, there's no setting that prevents this.
+</Note>
+
+## Next
+
+- [Accessibility](/docs/production/accessibility/): roles, labels, and screen readers
+- [Cell editing](/docs/editing/cell-editing/): keep a key for your own editor

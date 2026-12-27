@@ -1,0 +1,60 @@
+/* Month-end close. Yellow means one thing here: previewed, not applied. */
+.close { --close-more: color-mix(in srgb, var(--text) 62%, transparent); --close-less: var(--red); --close-range: color-mix(in srgb, var(--ink) 9%, transparent); display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0 var(--edge); font: 400 16px/1.4 var(--table); }
+.close button, .close select, .close input { min-height: 34px; padding: 5px 12px 6px; border: 1.5px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); font: 600 15.5px/1.2 var(--table); }
+.close button { cursor: pointer; }
+.close button:hover { background: var(--tint); }
+.close-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 0; }
+.close-period { flex: 1 1 300px; color: var(--muted); }
+.close-period strong { margin-right: 10px; color: var(--ink); font-weight: 700; }
+.close-views { display: flex; }
+.close-views button + button { margin-left: -1.5px; }
+.close-views button[aria-pressed='true'], .close-views button[aria-pressed='true']:hover { background: var(--ink); color: var(--paper); }
+.close .close-depth select { font-weight: 450; }
+.close-grid { flex: 1; min-height: 180px; }
+
+/* Rows of the statement. */
+.close .close-grid .close-line { font-weight: 650; }
+.close .close-grid .close-total { background: var(--tint); font-weight: 750; }
+.close .close-grid .close-ratio { color: var(--muted); font-style: italic; }
+.close .close-grid .close-quiet { color: var(--muted); font-weight: 400; }
+/* A closing parenthesis hangs in the margin, so the digits line up. */
+.close-grid .close-negative { padding-right: 1px; }
+
+.close-foot { position: relative; display: grid; flex: none; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 0 28px; min-height: 136px; padding: 11px 0 13px; }
+.close-foot h2 { font: 700 16px/1.4 var(--table); }
+.close-foot h2 span { margin-left: 10px; color: var(--muted); font-weight: 400; }
+.close-foot p { max-width: 74ch; }
+.close-about > button, .close-about form { margin-top: 7px; }
+.close-about form { display: flex; gap: 8px; }
+.close-about input { flex: 1; min-width: 0; border-color: var(--muted); font-weight: 450; }
+.close-about input::placeholder { color: var(--muted); opacity: 1; }
+.close-note { color: var(--muted); }
+.close-mark { width: 13px; height: 13px; fill: currentColor; vertical-align: -1.5px; }
+.close-entry { display: flex; justify-content: space-between; gap: 16px 32px; padding-left: 28px; border-left: 1px solid var(--rule); }
+.close-entry table { width: 100%; border-collapse: collapse; line-height: 1.5; }
+.close-entry > div:first-child { flex: 1; min-width: 0; max-height: 168px; overflow-y: auto; }
+.close-entry th { color: var(--muted); font-weight: 400; text-align: right; }
+.close-entry td:not(:first-child) { width: 72px; text-align: right; }
+.close-entry th:first-child { text-align: left; }
+.close-entry tr:last-child td:first-child { padding-left: 18px; }
+.close-effect { flex: 0 1 290px; }
+.close-effect p + p { margin-top: 9px; }
+.close .close-apply { background: var(--yellow); color: #000; }
+.close .close-apply:hover { background: var(--yellow); text-decoration: underline; }
+.close-said { position: absolute; right: 0; bottom: 6px; color: var(--muted); }
+
+@media (max-width: 1100px) { .close-foot { grid-template-columns: minmax(0, 1fr); gap: 10px; } .close-entry { padding: 9px 0 0; border: 0; border-top: 1px solid var(--rule); } }
+@media (max-width: 760px) {
+  .close-bar { gap: 8px; }
+  .close-period { flex-basis: 100%; }
+  .close-views { width: 100%; }
+  .close-views button { flex: 1; padding-inline: 4px; font-size: 14.5px; }
+  .close-depth { flex: 1; }
+  .close-entry { flex-direction: column; gap: 8px; }
+  .close-effect { flex-basis: auto; }
+  .close-said { position: static; }
+  /* The grid needs the height: while an entry waits, only its effect shows. */
+  .close-foot { min-height: 0; }
+  .close-foot:has(.on) .close-about, .on table { display: none; }
+  .close-foot:has(.on) .close-entry { padding-top: 0; border: 0; }
+}

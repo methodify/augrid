@@ -1,0 +1,63 @@
+.harbor { --harbor-done: var(--ink); display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.harbor button { font: 600 16px/1.2 var(--table); color: var(--ink); cursor: pointer; }
+.harbor-bar { display: flex; align-items: center; gap: 12px 24px; padding: 10px var(--edge) 8px; }
+.harbor-now { display: flex; align-items: center; gap: 14px; margin: 0; white-space: nowrap; }
+.harbor-now strong { font: 800 46px/0.85 var(--display); color: var(--ink); }
+.harbor-now span { font: 400 15px/1.3 var(--table); color: var(--muted); }
+.harbor-issues { display: flex; flex: 1; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.harbor-issues p { margin: 0; font: 400 16px/1.3 var(--table); }
+.harbor-issue { flex: none; padding: 8px 11px; border: 0; border-left: 4px solid var(--red); background: var(--tint); text-align: left; }
+.harbor .harbor-issue { font-weight: 400; }
+.harbor-issue.harbor-soft { border-left-color: var(--ink); }
+.harbor-issue:hover { text-decoration: underline; }
+.harbor-acts { display: flex; gap: 8px; }
+.harbor-acts button { padding: 9px 16px; border: 2px solid var(--button); background: transparent; white-space: nowrap; }
+.harbor-acts .harbor-main { background: var(--button); color: var(--on-button); }
+.harbor-acts button:disabled { border-color: var(--rule); color: var(--muted); cursor: default; }
+.harbor-message { margin: 0; padding: 0 var(--edge) 10px; overflow: hidden; font: 400 16px/1.35 var(--table); color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.harbor-grid { flex: 1; min-height: 0; }
+
+/* A rule opens each berth, as on a printed berth sheet. */
+.harbor-first::before { position: absolute; z-index: 2; top: 0; right: 0; left: 0; height: 1px; background: var(--ink); content: ''; }
+.harbor-sailed { color: var(--muted); }
+.harbor-quiet { color: var(--muted); }
+.harbor-time { box-sizing: border-box; text-align: right; }
+
+/* ---------- a call on the clock ---------- */
+.harbor-lane { position: relative; display: block; flex: 1; align-self: stretch; background: repeating-linear-gradient(to right, var(--rule) 0 1px, transparent 1px var(--harbor-step)); }
+.harbor-lane span { position: absolute; }
+.harbor-tide { bottom: 1px; height: 4px; background: var(--harbor-tide, var(--rule)); }
+.harbor-booked { background: var(--blue); }
+.harbor-wait { top: calc(50% - 2px); border-top: 2px dotted var(--muted); }
+.harbor-eta { top: calc(50% - 6px); width: 2px; height: 10px; background: var(--ink); }
+.harbor-work, .harbor-hold, .harbor-done { top: calc(50% - 8px); box-sizing: border-box; height: 14px; }
+.harbor-work { border: 1.5px solid var(--ink); background: var(--paper); }
+.harbor-done { background: var(--harbor-done); }
+.harbor-hold { border: 1.5px solid var(--ink); border-left: 0; background: repeating-linear-gradient(135deg, var(--ink) 0 1px, transparent 1px 5px), var(--paper); }
+.harbor-lane .harbor-now { top: 0; bottom: 0; width: 1px; background: var(--red); }
+.harbor-late .harbor-hold { border-color: var(--red); background: repeating-linear-gradient(135deg, var(--red) 0 1.5px, transparent 1.5px 5px), var(--paper); }
+.harbor-moving { --ink: #000; --paper: #fff; --muted: #3d3300; --rule: #a98c00; --blue: #0b4f8a; --red: #8a0018; }
+.harbor-scale { position: relative; flex: 1; align-self: stretch; min-width: 0; font-weight: 400; }
+.harbor-scale span { position: absolute; bottom: 9px; padding-left: 4px; color: var(--muted); font-size: 14px; }
+.harbor-scale i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--red); }
+
+/* ---------- hatches ---------- */
+.harbor-hatches { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 6px 0 12px 30px; }
+.harbor-hatches p { flex: none; height: 28px; margin: 0; padding-left: 9px; overflow: hidden; font: 400 15.5px/28px var(--table); text-overflow: ellipsis; white-space: nowrap; }
+.harbor-hatches > div { flex: 1; min-height: 0; }
+
+.harbor-legend { display: flex; gap: 18px; color: var(--muted); }
+.harbor-legend svg { width: 11px; height: 11px; margin-right: 6px; fill: var(--ink); }
+.harbor-legend u { margin-right: 6px; color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+@media (max-width: 1100px) {
+  .harbor-bar { flex-wrap: wrap; }
+  .harbor-issues { flex-basis: 100%; order: 3; flex-wrap: nowrap; overflow-x: auto; }
+  .harbor-issue { flex: none; }
+  .harbor-acts { margin-left: auto; }
+  .harbor-legend { display: none; }
+}
+@media (max-width: 700px) {
+  .harbor-now span { display: none; }
+  .harbor-message { white-space: normal; }
+}

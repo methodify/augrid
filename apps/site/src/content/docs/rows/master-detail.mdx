@@ -1,0 +1,101 @@
+---
+title: Master and detail
+description: Let people open a row to see more about it, in a panel that can hold anything, including another grid.
+---
+
+<Example name="rows/master-detail" height={440} caption="Each voyage opens to show its stations. V-122 has none, so it has no arrow." />
+
+## Add a panel to each row
+
+```ts options
+masterDetail: true,
+getRowId: (p) => p.data.id,
+detailRowHeight: 120,
+detailCellRenderer: (p) => {
+  const panel = document.createElement('div');
+  panel.style.padding = '12px 36px';
+  panel.textContent = p.data?.notes ?? 'No notes for this order.';
+  return panel;
+},
+```
+
+An arrow appears in the first data column. Clicking it opens the panel below the row, across the width of the grid.
+
+`detailCellRenderer` receives the row as `p.data` and returns an element, or a string to show as text. Anything you set in `detailCellRendererParams` arrives as `p.detailParams`.
+
+If a panel holds something that needs cleaning up, use a class with `init` and `destroy`, as the example does for its inner grid. In React, pass a component:
+
+```tsx
+import { AuGrid, reactComponent } from '@augrid/react';
+
+const OrderDetail = reactComponent(({ data }: { data: Order }) => (
+  <p style={{ padding: '12px 36px' }}>{data.notes ?? 'No notes for this order.'}</p>
+));
+
+<AuGrid<Order>
+  rowData={rows}
+  columnDefs={columnDefs}
+  getRowId={(p) => p.data.id}
+  masterDetail
+  detailCellRenderer={OrderDetail}
+/>;
+```
+
+## Set the height
+
+`detailRowHeight` is 300 pixels unless you set it. The panel doesn't grow to fit its content: it scrolls. To match the content, calculate the height from the row:
+
+```ts options
+detailRowHeight: (p) => 60 + (p.data?.history.length ?? 0) * 24,
+```
+
+If you also use `getRowHeight`, it is asked about panels too, and its answer wins. Return `null` for them:
+
+```ts options
+getRowHeight: (p) => (p.node.detail ? null : 40),
+```
+
+## Choose which rows open
+
+```ts options
+isRowMaster: (order) => !!order?.notes,
+```
+
+Rows for which this returns `false` have no arrow.
+
+## Open and close panels
+
+```ts
+api.getRowNode('SO-2401')?.setExpanded(true);
+
+api.forEachLeafNode((row) => row.setExpanded(false));
+```
+
+From the keyboard, with the focus on the first column, <kbd>→</kbd> opens the panel, <kbd>←</kbd> closes it, and <kbd>Enter</kbd> does either.
+`rowGroupOpened` fires each time, which is the place to load details that aren't in the row yet. `expandAll()` and `collapseAll()` are for groups and leave panels alone.
+
+An open panel stays with its row when you sort or filter. It isn't part of `getState()`, so save the open row IDs yourself if you need them.
+
+## Keep these in mind
+
+**Panels come and go.** The grid removes a panel that scrolls out of view and builds it again later. Text typed into it is lost unless you store it elsewhere.
+
+{/* Library behavior (0.13.1): the synthetic detail node's __version never changes, so FullWidthBand keeps its content when the master row's data does. Remove when fixed. */}
+**Panels don't follow data changes.** If a transaction updates the row while its panel is open, the panel still shows the old data. `api.refreshCells()` builds all open panels again.
+
+**A panel counts as a row.** With `rowSelection` on, a click inside a panel selects it, and the master row's data then appears in `getSelectedRows()`. To prevent that, stop the click in your panel:
+
+```ts
+const panel = document.createElement('div');
+panel.addEventListener('click', (e) => e.stopPropagation());
+```
+
+Panels are also included in `getDisplayedRowCount()` and `getDisplayedRowAtIndex()`, and `node.data` on a panel is the master row's data. Skip nodes where `node.detail` is `true`, or you count those rows twice.
+
+Exports leave panels out. Master and detail works on the client-side row model, and combines with [grouping](/docs/rows/grouping/): the leaf rows open.
+
+## Next
+
+- [Cell renderers](/docs/display/cell-renderers/) for more about renderer functions and classes.
+- [React](/docs/start/react/) for how components mount in the grid.
+- [Tree data](/docs/rows/tree-data/) when the details are rows of the same kind.

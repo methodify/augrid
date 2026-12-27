@@ -1,0 +1,24 @@
+---
+import Base from '../../layouts/Base.astro';
+import AppList from '../../components/AppList.astro';
+import { DEMOS } from '../../demos';
+import '../../styles/demos.css';
+const features = DEMOS.filter((d) => d.kind === 'feature');
+---
+
+<Base title="Demos | AuGrid" description="Four mock applications and ten feature demos, all running AuGrid in your browser." page="demos-page">
+  <main id="main" class="demos-main" data-pagefind-body>
+    <h1>Demos</h1>
+    <p class="demos-intro">Four applications to open and work in, then ten smaller pages that each show one area of the grid. The data is invented. Everything runs in your browser.</p>
+    <AppList eager level={2} />
+    <h2 class="demos-more">One area at a time</h2>
+    <ul class="demo-list">
+      {features.map((d) => (
+        <li>
+          <h3><a href={`/demos/${d.slug}/`}>{d.title}</a></h3>
+          <p>{d.blurb}</p>
+        </li>
+      ))}
+    </ul>
+  </main>
+</Base>

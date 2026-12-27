@@ -1,0 +1,130 @@
+---
+title: Editable pivot
+description: Let people type into a pivot total, find out exactly which rows it stands for, and save the change.
+---
+
+<Example name="server/editable-pivot" height={440} caption="Planned hours by ward and week. Change a nurse total, or the total for a whole ward. The server divides it among the people." />
+
+## Make a value column editable
+
+Set `editable` on the value column. Every pivot cell made from it can then be edited, and other value columns stay read-only:
+
+```ts options
+pivotMode: true,
+getRowId: (p) => p.data.id,
+columnDefs: [
+  { field: 'country', rowGroup: true },
+  { field: 'category', rowGroup: true },
+  { field: 'status', pivot: true },
+  { field: 'quantity', aggFunc: 'sum', editable: true },
+  { field: 'total', aggFunc: 'sum' },
+],
+```
+
+A total has no single row to write to. The grid therefore never changes one: it fires `cellEditRequest` and leaves the cell as it was. You save the change and give the grid the new rows.
+This is true even without `readOnlyEdit`, and also for totals on group rows outside pivot mode.
+
+## Save the change
+
+```ts options
+onCellEditRequest: async (e) => {
+  const cell = e.pivot;
+  if (!cell) return;
+
+  const changed: Order[] = await server.setQuantity({
+    rows: cell.rowKeys,       // [{ colId: 'country', key: 'Chile' }, { colId: 'category', key: 'Light' }]
+    columns: cell.pivotKeys,  // [{ colId: 'status', key: 'Packed' }]
+    field: cell.valueColId,   // 'quantity'
+    ids: cell.getLeafRows().map((order) => order.id),
+    value: e.newValue,
+  });
+
+  e.api.applyTransaction({ update: changed });
+},
+```
+
+`applyTransaction()` calculates the totals again, for this cell and for every group above it. It needs `getRowId` to find the rows.
+
+## Read the cell's context
+
+`e.pivot` is a `PivotCellContext`. It says what the cell stands for:
+
+| Property | What it holds |
+|---|---|
+| `rowKeys` | The groups from the top down to this row, each with `colId` and `key` |
+| `pivotKeys` | The pivot values above this column, in the same form. Empty outside pivot mode. |
+| `valueColId` | The value column. `e.colId` is the ID of the generated column. |
+| `level` | Depth of the group: `0` is the outermost |
+| `getLeafRows()` | The data rows added up in this cell |
+
+`getLeafRows()` leaves out rows that a filter hides. That matters for your rule: a new total typed into a filtered grid concerns only the rows people can see.
+
+If no row has this combination, the cell is empty but still editable, and `getLeafRows()` returns an empty array. Decide whether to create a row or ignore the edit. The example ignores it.
+
+The same context is available anywhere from `api.getPivotCellContext(node, colId)`, and as `p.pivot` in [context menu](/docs/tools/menus/) callbacks.
+
+## Divide a total
+
+The grid leaves the rule to you. This one keeps each row's share, and gives the last row what rounding left over:
+
+```ts
+function divide(orders: Order[], total: number): Order[] {
+  const before = orders.reduce((sum, o) => sum + o.quantity, 0);
+  let left = total;
+  return orders.map((order, i) => {
+    const share = before > 0 ? order.quantity / before : 1 / orders.length;
+    const quantity = i === orders.length - 1 ? left : Math.round(total * share);
+    left -= quantity;
+    return { ...order, quantity };
+  });
+}
+```
+
+Run it on the server if other people edit the same rows. Your browser's copy of the old values may be out of date.
+
+## Limit who can edit what
+
+`editable` can be a function. It receives the same context, so you can allow only some levels or some columns:
+
+```ts column
+field: 'quantity',
+aggFunc: 'sum',
+editable: (p) => p.pivot?.level === 1 && p.pivot.pivotKeys[0]?.key !== 'Delivered',
+```
+
+Total rows are never editable.
+
+## Expect more than typing
+
+Paste, the fill handle, <kbd>Delete</kbd>, and cut all fire `cellEditRequest`, once for each cell. <kbd>Delete</kbd> sends `null`, so check that `newValue` is a number before you divide it.
+
+The event also fires if the value didn't change, because typing the number that is already there can be a decision. Compare `e.oldValue` and `e.newValue` if you want to skip those.
+
+To reject bad input before the event, use [`validateEdit`](/docs/editing/validation-and-undo/).
+
+## Show the value while it saves
+
+Between the event and the transaction, the cell shows the old total. To show the typed number at once, add it as a [pending value](/docs/editing/previewing-edits/) and clear it when the answer arrives:
+
+```ts options
+onCellEditRequest: async (e) => {
+  e.api.setPendingValues([{ rowId: e.node.id, colId: e.colId, value: e.newValue, from: e.oldValue }]);
+  try {
+    e.api.applyTransaction({ update: await server.save(e.pivot, e.newValue) });
+  } finally {
+    e.api.clearPendingValues();
+  }
+},
+```
+
+`setPendingValues()` replaces the whole set. If several saves can run at the same time, keep a list as the example does.
+
+## Where this works
+
+Editable pivots need the client-side row model, with all the rows in the browser. The [server-side row model](/docs/server/server-side-rows/) has no pivoting, but edits to its group rows arrive in the same event with the same context.
+
+## Next
+
+- [Server write-back](/docs/editing/write-back/) for the same pattern on ordinary rows.
+- [Pivoting](/docs/rows/pivoting/) for layout and totals.
+- [Previewing an edit](/docs/editing/previewing-edits/) to show the effect of a change before it is saved.

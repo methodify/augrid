@@ -1,0 +1,83 @@
+---
+title: Choosing a row model
+description: Decide whether the browser or your server holds the rows, before you build on one of the three models.
+---
+
+<Example name="start/choosing-a-row-model" height={400} caption="The same 2,000 port calls on each model. Switch between them, scroll, sort, and open groups, and watch how many rows reach the browser and how many requests it took." />
+
+## Start with client-side
+
+A row model decides where the rows are, and who sorts, filters, and groups them. You choose it when you create the grid, with `rowModelType`.
+
+| Your data | Row model |
+|---|---|
+| The browser can load all of it | `clientSide` (the default) |
+| A long flat list that must stay on the server | `infinite` |
+| A large hierarchy with totals from the server | `serverSide` |
+
+Use the client-side model for as long as you can. It has every feature, sorts and filters without a request, and needs no work on the server.
+
+The number of rows matters less than you might expect, because the grid draws only the rows in view. What counts is how long the download takes, and how much memory the rows need. Try your real data before you move to a server model: the [benchmark](/demos/benchmark/) shows how the grid behaves on your own machine.
+
+## What each model asks of you
+
+**Client-side.** Pass an array:
+
+```ts options
+rowData: rows,
+```
+
+**Infinite.** Answer requests for a range of rows. Your server sorts and filters. [Infinite scrolling](/docs/server/infinite-scrolling/) covers the details.
+
+```ts options
+rowModelType: 'infinite',
+datasource: {
+  getRows: async (p) => {
+    const page = await server.orders(p.startRow, p.endRow, p.sortModel, p.filterModel);
+    p.success({ rowData: page.rows, lastRow: page.total });
+  },
+},
+```
+
+**Server-side.** Answer requests for the children of one group. Your server also groups and adds up. See [Server-side groups](/docs/server/server-side-rows/).
+
+```ts options
+rowModelType: 'serverSide',
+serverSideDatasource: {
+  getRows: async (p) => {
+    const page = await server.children(p.groupKeys, p.startRow, p.endRow, p.sortModel, p.filterModel);
+    p.success({ rowData: page.rows, rowCount: page.total });
+  },
+},
+```
+
+## What you give up
+
+On a server model, the grid knows only the rows it has loaded. Features that need all of them don't work, or cover the loaded part:
+
+| Feature | Client-side | Infinite | Server-side |
+|---|---|---|---|
+| Sort and filter | In the grid | On your server | On your server |
+| Group rows and totals | In the grid | No | On your server |
+| Pivot, tree data, master and detail | Yes | No | No |
+| Set filter with a list of values | Yes | No | No |
+| Transactions, pinned rows, pagination | Yes | No | No |
+| Rows of different heights | Yes | No | No |
+| Select all rows | Yes | No | No |
+| CSV export | All rows | Header only | Header only |
+| Excel export | All rows | Loaded rows | Loaded rows |
+| Column types found from the data | Yes | No | No |
+
+Cell editing, cell ranges, clipboard, cell states, row selection one by one, and the side bar work on all three. On a server model, set `cellDataType` on number, date, and boolean columns yourself. To export everything, let your server create the file.
+
+Most of these options don't report an error on a server model. They do nothing.
+
+## Between the models
+
+- **Too much to load at once, but people look at one part at a time.** Load that part, such as a month or a region, into a client-side grid. Put the choice in your own page above the grid.
+- **Totals over more rows than you can send.** Let your server add them up, and show the summary rows in a client-side grid. Load the rows behind a summary into a [detail grid](/docs/rows/master-detail/) when someone opens it.
+- **A pivot over data on the server.** Neither server model has pivot columns. Let your server return the pivoted table, and define one ordinary column for each of its columns.
+
+## Change the model later
+
+`rowModelType` can't change on a running grid. Destroy it and create another. Column definitions, renderers, and themes carry over as they are. Callbacks need a check, because on a server model a row can be displayed before its `data` has arrived.

@@ -1,0 +1,116 @@
+---
+title: Theming and density
+description: Match the grid to your product, choose how tight the rows are, and follow light and dark mode.
+---
+
+<Example name="display/theming" height={500} caption="The same data and columns. Only the theme option differs." />
+
+A theme has three parts, all optional: `params` for individual colors and sizes, `colorScheme` for light or dark starting values, and `density` for spacing.
+
+```ts options
+theme: {
+  colorScheme: 'dark',
+  density: 'compact',
+  params: {
+    accentColor: '#2dd4bf',
+    fontFamily: 'Inter, sans-serif',
+    wrapperBorderRadius: '0',
+  },
+},
+```
+
+Each grid carries its own theme, so grids with different themes can share a page. To change a theme later, call `api.setGridOption('theme', …)` with the complete theme: it replaces the old one.
+
+## Change colors and sizes
+
+Every param is a CSS variable by another name: `accentColor` sets `--au-accent-color`. The [theme variables reference](/docs/reference/theme-variables/) lists all of them. These six change the most:
+
+| Param | Paints |
+| --- | --- |
+| `backgroundColor`, `foregroundColor` | The grid and its text |
+| `headerBackgroundColor` | The header |
+| `borderColor`, `rowBorderColor` | The frame, and the lines between rows |
+| `accentColor` | Checkboxes and drop indicators |
+
+Write sizes as strings with a unit, such as `fontSize: '14px'`. A bare number works for `rowHeight` and `headerHeight` only.
+
+Focus and range selection don't follow `accentColor`. For a consistent accent, also set `focusBorderColor`, `rangeSelectionBorderColor`, and `rangeSelectionBackgroundColor`.
+
+## Match your design system
+
+Params accept any CSS value, including your own variables. Point the theme at them once. When the variables change, the grid changes with them, and you don't call the grid.
+
+<Example name="display/theme-tokens" height={255} caption="Switching brand changes the page's variables. The grid was created once." />
+
+```ts options
+theme: {
+  params: {
+    fontFamily: 'var(--font)',
+    backgroundColor: 'var(--surface)',
+    oddRowBackgroundColor: 'var(--surface)',
+    foregroundColor: 'var(--ink)',
+    accentColor: 'var(--brand)',
+  },
+},
+```
+
+The grid has a font of its own and doesn't take the page's. Pass the font family by name or through a variable. `'inherit'` doesn't work as a param, because CSS applies the keyword to the variable and not to the font.
+
+## Choose a density
+
+<Example name="display/density" height={370} caption="Compact fits more rows in the same space without making the text smaller." />
+
+| | `compact` | `normal` | `comfortable` |
+| --- | --- | --- | --- |
+| Row height | 26 | 32 | 40 |
+| Header height | 29 | 36 | 45 |
+| Space beside the text | 10 | 12 | 15 |
+| Text size | 13 | 13 | 14 |
+
+All values are in pixels. Density changes the real height of rows and headers, so it also changes how many rows fit.
+
+To set one height yourself, use the `rowHeight` and `headerHeight` options, or the params with the same names. The option wins over the param, and the param wins over the density. Use a number or `px`. The grid calculates where each row goes from these heights, so it can't use `rem` or `var()` there, and falls back to the density.
+
+## Follow light and dark mode
+
+Set `colorScheme` to `'light'` or `'dark'`. If your page has its own switch, update the theme when the switch changes. To follow the operating system, listen for its setting:
+
+```ts
+const system = matchMedia('(prefers-color-scheme: dark)');
+const apply = () => {
+  api.setGridOption('theme', { colorScheme: system.matches ? 'dark' : 'light' });
+};
+system.addEventListener('change', apply);
+apply();
+```
+
+<Note kind="warning" title="colorScheme: 'auto' keeps the light colors">
+`'auto'` is meant to follow the operating system. In this version, the built-in light colors stay in place when the system is dark, and only native parts such as scrollbars change. Use the listener above. If your theme sets its colors from variables that already change with the page, as in the previous section, you need neither.
+</Note>
+
+With `'dark'`, the grid also sets `color-scheme: dark` on its element. Native controls turn dark, and `light-dark()` in [your own cell styles](/docs/display/cell-styling/) picks its second color.
+
+## Use plain CSS
+
+You can set a variable in a stylesheet, on the grid's element or anything around it:
+
+```css
+.reports {
+  --au-header-font-weight: 700;
+  --au-cell-mark-gutter: 14px;
+  --au-pinned-column-border-color: #c4ccd8;
+}
+```
+
+This works for the variables a color scheme doesn't set. The grid writes the scheme's own colors, such as the background, text, borders, and accent, onto its root element, where they win over your stylesheet. Change those with `params`. In the reference, they are the ones with separate light and dark values.
+
+Setting `--au-row-height` in CSS has no effect, because the grid needs the number before it draws.
+
+For a rule that isn't covered by a variable, grid elements have stable class names, such as `au-header-cell` and `au-row`. The grid's stylesheet comes after yours, so add a class of your own to the selector to win: `.reports .au-header-cell { text-transform: uppercase; }`.
+
+Tooltips sit outside the grid element. [Style them on the page](/docs/display/tooltips/#style-tooltips).
+
+## Next
+
+- [Theme variables](/docs/reference/theme-variables/)
+- [Styling cells and rows](/docs/display/cell-styling/), for looks that depend on data

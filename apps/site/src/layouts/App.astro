@@ -1,0 +1,24 @@
+---
+/** A mock application: the site header, one line about the page, and a stage that fills the rest of the window. */
+import Base from './Base.astro';
+import { href } from '../nav';
+import '../styles/demos.css';
+interface Props {
+  title: string;
+  description: string;
+  /** Related documentation pages: [slug, link text], as in Demo.docs. */
+  docs: [string, string][];
+}
+const { title, description, docs } = Astro.props;
+---
+
+<Base title={`${title} demo | AuGrid`} description={description} page="app-page">
+  <main id="main" class="app-shell" data-pagefind-body>
+    <div class="app-line">
+      <h1>{title}</h1>
+      <p>{description}</p>
+      <p class="demo-docs">Read: {docs.map(([slug, label], i) => <>{i > 0 && ', '}<a href={href(slug)}>{label}</a></>)}</p>
+    </div>
+    <div class="app-stage" data-shot data-pagefind-ignore><slot /></div>
+  </main>
+</Base>

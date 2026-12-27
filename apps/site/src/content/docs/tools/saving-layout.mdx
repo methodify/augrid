@@ -1,0 +1,135 @@
+---
+title: Saving the layout
+description: Keep each person's column order, sorting, filters, and groups between visits.
+---
+
+<Example name="tools/saving-layout" height={440} caption="Move, resize, sort, or group something, then reload the page. The layout is stored in this browser." />
+
+`api.getState()` returns the layout as a plain object that survives `JSON.stringify`. `api.applyState()` puts it back.
+
+```ts
+localStorage.setItem('orders-layout', JSON.stringify(api.getState()));
+
+const saved = localStorage.getItem('orders-layout');
+if (saved) api.applyState(JSON.parse(saved));
+```
+
+## Save when something changes
+
+Listen to the events that change the layout and save on each one:
+
+```ts
+import type { GridEventName } from '@augrid/core';
+
+const layoutEvents: GridEventName[] = [
+  'columnMoved', 'columnResized', 'columnPinned', 'columnVisible',
+  'columnRowGroupChanged', 'columnPivotChanged', 'columnValueChanged',
+  'pivotModeChanged', 'sortChanged', 'filterChanged',
+  'rowGroupOpened', 'expandOrCollapseAll',
+];
+const save = () => {
+  localStorage.setItem('orders-layout', JSON.stringify(api.getState()));
+};
+for (const name of layoutEvents) api.addEventListener(name, save);
+```
+
+Add `paginationChanged` if you use pages. If you save to a server, wait for a pause first: `columnResized` fires many times during a drag.
+
+<Note kind="warning" title="Do not wait for stateUpdated">
+`stateUpdated` fires only when your code calls `api.applyState()`. Sorting, moving a column, or filtering does not fire it, so it cannot
+tell you when to save.
+</Note>
+
+Two changes fire none of these events: setting `quickFilterText`, and calling `api.applyColumnState()`. Your own code makes both, so save
+right after them.
+
+## Offer a reset
+
+Read the state before you restore anything. That is your default layout:
+
+```ts
+const defaults = api.getState();
+defaults.quickFilter ??= '';
+const saved = localStorage.getItem('orders-layout');
+if (saved) api.applyState(JSON.parse(saved));
+
+const reset = () => {
+  api.applyState(defaults);
+  localStorage.removeItem('orders-layout');
+};
+```
+
+`api.resetColumnState()` does less than its name says. It restores the column order. Widths, sorting, hidden columns, and groups stay as
+people left them.
+
+## What is in the state
+
+| Key | Holds |
+|---|---|
+| `columns` | For each column: order, width, flex, hidden, pinned, sort, row group, pivot, and aggregation |
+| `filter` | The [filter model](/docs/rows/filtering/) of every column |
+| `quickFilter` | The quick filter text |
+| `pivotMode` | Whether pivot mode is on |
+| `expandedGroups` | The groups that are open. Client-side row model only |
+| `pagination` | Page and page size, when pagination is on |
+
+These are not in it: your data, the row and cell selection, the focused cell, the scroll position, the find text, the open side bar
+panel, the order of dragged rows, the widths of pivot result columns, and the theme.
+
+A key that is missing leaves that part of the grid alone. To restore only the columns, apply `{ columns: saved.columns }`.
+
+<Note kind="warning" title="Aggregation functions get lost">
+A state can only hold the name of an aggregation. When a column definition has a function in `aggFunc`, the state records `null`, and
+applying it switches the aggregation off. Register the function under a name, and use the name in the column definition.
+</Note>
+
+```ts options
+aggFuncs: {
+  spread: ({ values }) => {
+    const numbers = values.map(Number);
+    return Math.max(...numbers) - Math.min(...numbers);
+  },
+},
+columnDefs: [
+  { field: 'country', rowGroup: true },
+  { field: 'price', aggFunc: 'spread' },
+],
+```
+
+## Restore at creation
+
+`initialState` applies a saved state before the first rows appear, so nobody sees the columns move:
+
+```ts options
+initialState: JSON.parse(localStorage.getItem('orders-layout') ?? '{}'),
+```
+
+It restores the columns, the filters, and the open groups. It ignores `quickFilter`, `pivotMode`, and `pagination`: set those through their
+own options, or call `api.applyState()` after creation.
+
+## When the rows arrive later
+
+Open groups and the page number refer to rows, so they can only be restored once the rows are there. If you load data after you create the
+grid, apply those two parts again:
+
+```ts
+const saved = JSON.parse(localStorage.getItem('orders-layout') ?? '{}');
+const loaded: Order[] = await fetch('/api/orders').then((r) => r.json());
+api.setGridOption('rowData', loaded);
+api.applyState({
+  expandedGroups: saved.expandedGroups,
+  pagination: saved.pagination,
+});
+```
+
+Read the saved state before you attach the listeners, or an early save can replace the open groups with an empty list.
+
+## When your columns change
+
+The state refers to columns by `colId`. After an update to your app, columns that no longer exist are skipped, and new ones appear after the
+saved ones with the settings from their column definition. If you rename a `colId`, the old settings for it are lost.
+
+## Next
+
+- [Width, order, and pinning](/docs/columns/layout/) covers `applyColumnState` for single columns.
+- [Events](/docs/reference/events/) lists what each event carries.

@@ -1,0 +1,82 @@
+---
+title: Cell spanning
+description: Let one cell cover several columns or rows, for schedules, section headings, and repeated labels.
+---
+
+<Example name="columns/spanning" height={350} caption="Each job covers its weeks with colSpan. Each dam covers its crews with rowSpan." />
+
+## Span columns
+
+`colSpan` returns how many columns a cell covers, starting with its own. The grid calls it for each row:
+
+```ts column
+field: 'customer',
+colSpan: (p) => (p.data?.status === 'Pending' ? 3 : 1),
+```
+
+The covered cells aren't created, so their values, renderers, and styles don't appear.
+A span counts visible columns in display order. If someone moves or hides a column, the span covers whichever columns are now to the right. Set `suppressMovable: true` where that would make no sense.
+
+A span stops at the edge of its area. A cell in a left-pinned column can cover other left-pinned columns, but not scrolling ones.
+
+## Span rows
+
+`rowSpan` returns how many rows a cell covers, starting with its own. It needs a second setting, because each row clips its cells. Let the rows that start a span draw outside their own height:
+
+```ts options
+columnDefs: [
+  { field: 'country', rowSpan: (p) => (p.data?.notes === 'first' ? 3 : 1) },
+  { field: 'customer' },
+],
+getRowStyle: (p) => (p.data?.notes === 'first' ? { zIndex: '1', contain: 'layout' } : undefined),
+```
+
+Without that row style, the tall cell is cut off at the bottom of its first row and the cells below stay visible.
+
+The covered cells still exist underneath. They keep their values for copying and exporting, and arrow keys can move the focus to them.
+
+## Compute spans from the displayed order
+
+`rowSpan` covers whatever rows come next on the screen. After a sort or a filter, those can be rows that belong to something else. You have two choices:
+
+- **Fix the order.** Turn off sorting with `sortable: false` and don't offer filters. The example does this.
+- **Count at display time.** Look at the rows that follow, and start a span only where the value changes:
+
+```ts
+import type { GridApi } from '@augrid/core';
+
+/** Rows from here down with the same country, or 1 if the row above has it too. */
+function runLength(grid: GridApi<Order>, rowIndex: number): number {
+  const at = (i: number) => grid.getDisplayedRowAtIndex(i)?.data?.country;
+  const country = at(rowIndex);
+  if (country === undefined || at(rowIndex - 1) === country) return 1;
+  let count = 1;
+  while (at(rowIndex + count) === country) count++;
+  return count;
+}
+
+api.updateGridOptions({
+  columnDefs: [
+    { field: 'country', sort: 'asc', rowSpan: (p) => runLength(p.api, p.rowIndex) },
+    { field: 'customer' },
+  ],
+  getRowStyle: (p) => (runLength(api, p.rowIndex) > 1 ? { zIndex: '1', contain: 'layout' } : undefined),
+});
+api.addEventListener('modelUpdated', () => api.redrawRows());
+```
+
+The last line matters because the grid remembers a row's style until that row changes or moves, and here the answer also depends on the neighbors.
+
+## Know the limits
+
+- **Scrolling:** the grid draws only the rows and columns near the visible area. When the first row or column of a span scrolls well out of view, the whole span goes with it, and the covered cells appear. Keep spans short.
+- **Keyboard:** the arrow keys step through covered columns one at a time. The focus is not visible while it is under a span.
+- **Pinned rows:** `rowSpan` has no effect in rows pinned to the top or bottom. `colSpan` works there.
+- **Exports:** cells aren't merged in Excel or CSV files. Every cell exports its own value.
+
+For labels that repeat down a sorted column, [grouping](/docs/rows/grouping/) is usually a better fit: it handles sorting, filtering, scrolling, and the keyboard for you.
+
+## Next
+
+- [Styling cells and rows](/docs/display/cell-styling/) to color a span.
+- [Headers and column groups](/docs/columns/headers/) to span header cells.

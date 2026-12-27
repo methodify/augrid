@@ -1,0 +1,69 @@
+---
+title: Validation and undo
+description: Reject bad values with a message people can read, and let them step back through their changes.
+---
+
+<Example name="editing/validation" height={360} caption="Type 75 in any week, or some letters. Then make a few valid changes and press Ctrl+Z." />
+
+## Reject a value
+
+Return a message to reject an edit. Return `null` to accept it.
+
+```ts options
+validateEdit: ({ colId, newValue }) => {
+  if (colId !== 'quantity') return null;
+  if (typeof newValue !== 'number') return 'Enter a number.';
+  return newValue >= 1 && newValue <= 500 ? null : 'Enter a quantity from 1 to 500.';
+},
+onCellEditRejected: (e) => console.log(`${e.colId}: ${e.error}`),
+```
+
+`newValue` is what the grid is about to store, after `valueParser`. The grid keeps the old value, closes the editor, and fires `cellEditRejected` with your message. It doesn't display the message, so show `e.error` yourself. Any string rejects the edit, including an empty one.
+
+Two values catch people out:
+
+- Clearing a cell sends `null`. If the column can be empty, accept `null` first.
+- Letters typed in a number column arrive as text, so check the type before the range.
+
+### What runs through it
+
+Typing, paste, cut, fill, and <kbd>Delete</kbd> all call `validateEdit`, once for each cell. `e.source` in the event says which one it was: `'edit'` for typing and Delete, or `'paste'`, `'cut'`, or `'fill'`. Because each cell is checked alone, part of a paste can land while the rest is rejected. If the block must be all or nothing, use [Server write-back](/docs/editing/write-back/) and decide on the whole batch.
+
+`node.setDataValue()`, undo, redo, and transactions skip validation. The callback can't wait for a server: it must return its answer at once.
+
+## Undo and redo
+
+```ts options
+undoRedoCellEditing: true,
+undoRedoCellEditingLimit: 50, // steps to keep; 100 if you leave it out
+```
+
+Set `undoRedoCellEditing` when you create the grid. Turning it on later has no effect.
+
+Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. On macOS, use Cmd. While an editor is open, those keys belong to the editor's own text.
+
+One step is one action, not one cell. A paste, a fill, a cut, a Delete over a range, or a full-row edit comes back with a single undo. A new edit clears the redo list.
+
+```ts
+api.undoCellEditing();
+api.redoCellEditing();
+console.log(api.getCurrentUndoSize(), api.getCurrentRedoSize());
+```
+
+The new step joins the list right after `cellValueChanged`. If you update a button from that event, wait for the next task, as the example does with `setTimeout`.
+
+### What undo restores
+
+Undo puts back the old value in each cell by row id, so it finds the right row after a sort. It fires `cellValueChanged` with `source: 'undo'`, then `undoPerformed` once. Handle that source if you save changes from `cellValueChanged`, or the server keeps the value that was undone.
+
+Undo covers changes people make in cells. It doesn't cover these:
+
+- Values you write with `setDataValue`, unless you pass one of the edit sources, such as `'edit'`, as the third argument.
+- Rows you add, update, or remove with `applyTransaction` or `rowData`. If a row is gone, undo skips it.
+- Sorting, filtering, and column changes.
+- Edits made with `readOnlyEdit`, because the grid never changed anything. See [Server write-back](/docs/editing/write-back/) for that case.
+
+## Next
+
+- [Cell editing](/docs/editing/cell-editing/)
+- [Cell states](/docs/display/cell-states/), to mark a cell that holds a questionable value without rejecting it

@@ -1,0 +1,23 @@
+---
+import Base from '../../layouts/Base.astro';
+import { DemoHost } from '../../components/DemoHost';
+import { DEMOS } from '../../demos';
+import { href } from '../../nav';
+import '../../styles/demos.css';
+export function getStaticPaths() {
+  return DEMOS.filter((d) => d.kind === 'feature').map((demo) => ({ params: { slug: demo.slug }, props: { demo } }));
+}
+const { demo } = Astro.props;
+---
+<Base title={`${demo.title} demo | AuGrid`} description={demo.blurb} page="demo-body">
+  <main id="main" class="demo-shell" data-pagefind-body>
+    <div class="demo-head">
+      <div>
+        <h1>{demo.title}</h1>
+        <p>{demo.blurb}</p>
+      </div>
+      <p class="demo-docs">Read: {demo.docs.map(([slug, label], i) => <>{i > 0 && ', '}<a href={href(slug)}>{label}</a></>)}</p>
+    </div>
+    <div class="demo-stage" data-shot data-pagefind-ignore><DemoHost client:only="react" slug={demo.slug} /></div>
+  </main>
+</Base>

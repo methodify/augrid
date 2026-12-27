@@ -1,0 +1,102 @@
+---
+title: Cell ranges and the fill handle
+description: Let people select blocks of cells, read their totals, and drag to fill a series or a copy.
+---
+
+<Example name="editing/cell-ranges" height={400} caption="Drag across cells to select them. Hold Ctrl or Cmd to add another range. The status bar totals all of them." />
+
+## Turn on ranges
+
+```ts options
+cellSelection: true,
+statusBar: true, // optional: sum, average, and count of the selection
+```
+
+To add the small square that people drag to fill cells, pass an object instead:
+
+```ts options
+cellSelection: { handle: true },
+```
+
+## Select cells
+
+| To | Mouse | Keyboard |
+|---|---|---|
+| Select one cell | Click | Arrow keys |
+| Select a block | Drag, or Shift+click the far corner | Shift+arrow keys |
+| Extend to the edge of the grid | | Ctrl+Shift+arrow, or Cmd+Shift+arrow |
+| Add another range | Ctrl+click or Cmd+click, then drag | |
+| Select every cell | | Ctrl+A or Cmd+A |
+
+Ctrl+click always adds a range. It doesn't remove a cell that is already selected. To allow one range at a time, set `suppressMultiRanges: true`.
+
+Ranges can cross pinned columns. They can't include pinned rows or the checkbox column. Dragging to the edge doesn't scroll the grid, so for a block larger than the visible area, click one corner, scroll, and Shift+click the other.
+
+## Fill cells by dragging
+
+<Example name="editing/fill-handle" height={360} caption="Drag the square at the corner of the selection to the right, to week 7." />
+
+The values you start from decide what a drag writes:
+
+- **One number, or any text, date, or boolean:** the grid repeats the values.
+- **Two or more numbers:** the grid continues a series. The step is the difference between the last two numbers, so 20, 24 becomes 28, 32, 36.
+
+You can drag in all four directions. Dragging up or left continues the series backward. Each column of a downward fill, and each row of a sideways fill, works out its own series. Holding a modifier key makes no difference.
+
+Fill writes only to cells that are [`editable`](/docs/editing/cell-editing/). A read-only cell in the path is skipped, and the series still counts it. Each value goes through [`validateEdit`](/docs/editing/validation-and-undo/), but not through `valueParser`. With `undoRedoCellEditing` on, one undo reverts the whole fill. Dragging the handle back into the selection doesn't clear cells.
+
+### Change what fill writes
+
+`fillOperation` runs once for each target cell. Return the value to write, or `undefined` to use the default for that cell.
+
+```ts options
+fillOperation: ({ initialValues, fillIndex }) => {
+  // Always repeat, never continue a series.
+  return initialValues[fillIndex % initialValues.length];
+},
+```
+
+`initialValues` holds the starting values in the direction of the drag, so it's reversed for `up` and `left`. The callback also receives `direction`, `colId`, `node`, and `currentValue`. To leave a cell as it is, return `currentValue`; to empty it, return `null`.
+
+## Read the selection
+
+`getRangeSummary` returns the figures the [status bar](/docs/tools/status-bar/) shows, so you can put them in your own interface.
+
+```ts options
+cellSelection: true,
+onCellSelectionChanged: (e) => {
+  if (!e.finished) return; // still dragging
+  const { cellCount, sum, partial } = e.api.getRangeSummary();
+  console.log(cellCount, sum, partial ? '(some rows not loaded)' : '');
+},
+```
+
+- A cell in two overlapping ranges counts once.
+- `sum`, `avg`, `min`, and `max` cover the finite numbers in the selection. They are `null` when there are none.
+- The figures use stored values, not formatted text or [pending values](/docs/editing/previewing-edits/).
+- The call never loads rows. If some aren't loaded, `partial` is `true` and `unloadedRows` counts them.
+
+`fillEnd` fires after a fill, with `initialRange` and `finalRange`. Every changed cell also fires `cellValueChanged` with `source: 'fill'`.
+
+## Select from code
+
+```ts
+api.clearCellSelection();
+api.addCellRange({ startRowIndex: 1, endRowIndex: 4, colIds: ['quantity', 'price'] });
+
+for (const range of api.getCellRanges()) {
+  console.log(range.startRowIndex, range.endRowIndex, range.colIds);
+}
+```
+
+List `colIds` in the order the columns are displayed. When a person drags or extends upward, `startRowIndex` is larger than `endRowIndex`, so use `Math.min` and `Math.max` if you loop over the rows.
+
+<Note title="Ranges are positions, not rows">
+A range remembers row indexes. After a sort, a filter, or new data, it stays in the same place on screen and covers different rows. If that would mislead people, call `clearCellSelection()` from `onSortChanged` and `onFilterChanged`.
+</Note>
+
+## Next
+
+- [Clipboard](/docs/editing/clipboard/): copy, cut, and paste ranges.
+- [Keyboard](/docs/editing/keyboard/): every key the grid handles.
+- [Server write-back](/docs/editing/write-back/): send filled values to your API instead of writing them locally.

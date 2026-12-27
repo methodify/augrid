@@ -1,0 +1,139 @@
+---
+title: Cell renderers
+description: Put your own element in a cell, from a status badge to a live progress bar or a React component.
+---
+
+<Example name="display/cell-renderers" height={370} caption="Three function renderers: an avatar, a badge, and a button that only failed jobs get. Click Retry." />
+
+A cell renderer returns what goes inside the cell. The grid still owns the cell itself: its size, focus ring, selection, and recycling as you scroll.
+
+## Decide whether you need one
+
+A renderer is the most flexible way to change a cell and the most work for the browser. Often something smaller does the job:
+
+| You want to | Use |
+| --- | --- |
+| Change the text: units, currency, dates | [`valueFormatter`](/docs/columns/values/) |
+| Change color, weight, or background | [`cellClassRules` or `cellStyle`](/docs/display/cell-styling/) |
+| Add an icon, underline, hatch, or corner flag with a meaning | [`cellState`](/docs/display/cell-states/) |
+| Draw a trend, a bar, or a target | [`sparkline`](/docs/display/sparklines/) |
+| Put anything else in the cell | `cellRenderer` |
+
+## Return an element or text
+
+Give the column a function. It receives the cell's `value`, the text from the formatter as `valueFormatted`, the row as `data`, and the grid's `api`.
+
+```ts
+import type { CellRendererParams } from '@augrid/core';
+
+function customerLink(p: CellRendererParams<Order>) {
+  const a = document.createElement('a');
+  a.href = `/customers/${encodeURIComponent(p.valueFormatted)}`;
+  a.textContent = p.valueFormatted;
+  return a;
+}
+
+api.setGridOption('columnDefs', [{ field: 'customer', cellRenderer: customerLink }]);
+```
+
+- A string is shown as text, never parsed as HTML, so data can't inject markup.
+- `null` leaves the cell empty.
+- Return an `HTMLElement`. To show an SVG, put it inside a `<span>`: a bare `<svg>` element is not an `HTMLElement`, and the cell shows it as the text `[object SVGSVGElement]`.
+
+The grid calls the function again each time it redraws the cell, and replaces the old element. A redraw happens when the row's data changes, when the cell gains or loses focus, when its range selection changes, and when another row scrolls into its place.
+
+## Keep the element between updates
+
+When a cell updates often, animates, or holds something the user is interacting with, use a class. The grid calls `init()` once and then `refresh()` for each redraw of the same row. Return `true` from `refresh()` to keep the element.
+
+<Example name="display/renderer-refresh" height={225} caption="Each bar moves smoothly to its new length because the element survives the update. A function renderer would replace it, and the bar would jump." />
+
+```ts
+import type { CellRendererComp, CellRendererParams } from '@augrid/core';
+
+class Stock implements CellRendererComp<Order> {
+  private el = document.createElement('span');
+
+  init(p: CellRendererParams<Order>) {
+    this.refresh(p);
+    return this.el;
+  }
+  refresh(p: CellRendererParams<Order>) {
+    this.el.textContent = p.valueFormatted;
+    return true;
+  }
+  destroy() {
+    // Stop timers and remove listeners you added outside this.el.
+  }
+}
+```
+
+If `refresh()` is missing or returns `false`, the grid calls `destroy()` and builds a new instance. It also builds a new instance when the cell is reused for a different row, and after `api.refreshCells()`. Don't keep anything in the instance that you can't afford to lose.
+
+## Respond to clicks
+
+Listeners on your element work as usual. The cell also receives the click, so `cellClicked` fires and the cell takes focus. To keep a button from triggering your own cell-click logic, check the event's target:
+
+```ts options
+onCellClicked: (e) => {
+  if ((e.event?.target as Element | undefined)?.closest('button')) return;
+  console.log('open', e.data?.id);
+},
+```
+
+For the keyboard, <kbd>Tab</kbd> and the arrow keys move between cells, not into them. If a renderer holds the only way to do something, offer the same action elsewhere, such as in the [context menu](/docs/tools/menus/).
+
+## Render a React component
+
+Wrap the component with `reactComponent`. It receives the same params as props.
+
+<Tabs labels={['TypeScript', 'React']}>
+<div>
+
+```ts column
+field: 'status',
+cellRenderer: (p) => {
+  const el = document.createElement('strong');
+  el.textContent = p.valueFormatted;
+  return el;
+},
+```
+
+</div>
+<div>
+
+```tsx
+import { useMemo } from 'react';
+import { AuGrid, reactComponent } from '@augrid/react';
+import type { CellRendererParams, ColDef } from '@augrid/core';
+
+function Status({ valueFormatted }: CellRendererParams<Order>) {
+  return <strong>{valueFormatted}</strong>;
+}
+
+function Orders({ orders }: { orders: Order[] }) {
+  const columns = useMemo<ColDef<Order>[]>(() => [
+    { field: 'customer' },
+    { field: 'status', cellRenderer: reactComponent(Status) },
+  ], []);
+  return <AuGrid<Order> rowData={orders} columnDefs={columns} />;
+}
+```
+
+</div>
+</Tabs>
+
+Components keep your app's context, because the grid renders them through portals. They do not keep their own state: each redraw of the cell mounts a new instance, so `useState` starts over and effects run again. Hold state that must survive in the row data or above the grid. For a cell that updates many times a second, use a class renderer.
+
+## Group rows, pending values, and redraws
+
+- **Group rows** call the renderer only in columns that have an aggregated value, with `data` undefined. To change the group cell itself, see [grouping](/docs/rows/grouping/).
+- **Pending values** arrive as `value`, with the details in `pending`. See [previewing an edit](/docs/editing/previewing-edits/).
+- **State outside the row data** is invisible to the grid. After it changes, redraw with `api.refreshCells({ colIds: ['status'] })`. Calling `params.refreshCell()` schedules a render pass but does not redraw a cell whose row is unchanged.
+- **Copy, export, sort, and filter** use the value, not what the renderer draws.
+
+## Next
+
+- [Styling cells and rows](/docs/display/cell-styling/)
+- [Performance](/docs/production/performance/)
+- [`cellRenderer` in the reference](/docs/reference/column-definitions/#cellRenderer)

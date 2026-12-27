@@ -1,0 +1,115 @@
+---
+title: Tree data
+description: Show rows that already form a hierarchy, such as folders and files, at any depth.
+---
+
+<Example name="rows/tree-data" height={400} caption="Ten files. The folders come from their paths, and folder sizes are the total of what is inside." />
+
+## Give each row a path
+
+Turn on `treeData`, and return each row's place in the tree from `getDataPath`:
+
+```ts
+import { createGrid } from '@augrid/core';
+
+interface ArchiveFile { path: string; size: number }
+
+createGrid<ArchiveFile>(host, {
+  treeData: true,
+  getDataPath: (file) => file.path.split('/'),
+  getRowId: (p) => p.data.path,
+  rowData: [
+    { path: 'photos/ridge/dawn.raw', size: 24810 },
+    { path: 'photos/ridge/dusk.raw', size: 25344 },
+    { path: 'readme.txt', size: 2 },
+  ],
+  columnDefs: [{ field: 'size', aggFunc: 'sum' }],
+  autoGroupColumnDef: { headerName: 'Name' },
+  groupDefaultExpanded: 1,
+});
+```
+
+The path is an array of strings, from the top level down to the row itself. The last part is the name that the row shows in the tree column.
+The grid creates any level that has no row of its own, as it does here for `photos` and `ridge`.
+
+Use this when depth varies or the hierarchy is part of the data. If every row has the same few levels, each in its own field, [grouping](/docs/rows/grouping/) is simpler.
+
+If your rows point to a parent ID, build the paths first:
+
+```ts
+interface Part { id: string; parentId: string | null; name: string }
+const parts: Part[] = await server.loadParts();
+
+const byId = new Map(parts.map((part) => [part.id, part]));
+const pathOf = (part: Part): string[] => {
+  const parent = part.parentId ? byId.get(part.parentId) : undefined;
+  return parent ? [...pathOf(parent), part.name] : [part.name];
+};
+```
+
+Siblings need different names: two rows with the same path both appear, but children go under only one of them. Rows with an empty path are left out.
+
+## What it shares with grouping
+
+These work as they do for [groups](/docs/rows/grouping/): `groupDefaultExpanded`, `autoGroupColumnDef` and its `innerRenderer`, `expandAll()`, `collapseAll()`, the keyboard, and total rows.
+
+Leave `rowGroup` off your columns: with `treeData` on, it groups nothing and hides the column. Tree data needs the client-side row model.
+
+## Filter a tree
+
+A folder stays while anything inside it matches. A match on the folder's own row doesn't keep its children, so you see that row alone.
+
+Filters look at column values, not at the tree column. To find rows by name with the quick filter, give the name a visible column.
+
+## Rows that have both data and children
+
+A path can end at a level that has children: a manager who is a person too. The row then shows its own values, and its children go under it.
+
+```ts
+import { createGrid } from '@augrid/core';
+
+createGrid<{ path: string[]; title: string }>(host, {
+  treeData: true,
+  getDataPath: (person) => person.path,
+  rowData: [
+    { path: ['Imani Okoro'], title: 'Director' },
+    { path: ['Imani Okoro', 'Luca Ferri'], title: 'Head of research' },
+    { path: ['Imani Okoro', 'Luca Ferri', 'Sana Mirza'], title: 'Analyst' },
+  ],
+  columnDefs: [{ field: 'title' }],
+  groupDefaultExpanded: -1,
+});
+```
+
+{/* Library bugs (0.13.1), stages.ts: buildTree pushes into a data-backed parent's old childrenAfterGroup (never reset), so each regroup repeats its children; runAggStage reads a data-backed child's own aggData as if it were a leaf value. Remove this note when fixed. */}
+<Note kind="warning" title="Two problems with these rows">
+**Updates repeat the children.** After `applyTransaction()`, new `columnDefs`, or anything else that builds the tree again, a parent with its own data lists its children twice, then three times. Until this is fixed, leave out `getRowId` and replace `rowData` to update such a tree. Open levels stay open.
+
+**Totals are wrong above the first level of parents.** An `aggFunc` on such a row leaves out the row's own value, and the levels above count the row's children again. Calculate these totals yourself, and leave out `aggFunc`.
+
+Neither affects a tree like the first example, where only the deepest rows have data.
+</Note>
+
+## Change the tree
+
+When only the deepest rows have data, transactions work as they do elsewhere. To move a row, change its path and keep its ID:
+
+```ts
+import type { GridApi } from '@augrid/core';
+
+interface ArchiveFile { id: string; path: string; size: number }
+
+function move(tree: GridApi<ArchiveFile>, id: string, path: string) {
+  const file = tree.getRowNode(id)?.data;
+  if (file) tree.applyTransaction({ update: [{ ...file, path }] });
+}
+```
+
+This needs a `getRowId` that doesn't use the path. Generated levels appear when their first row arrives and go when the last one leaves.
+
+Managed [row dragging](/docs/rows/row-dragging/) can't move rows from one parent to another.
+
+## Next
+
+- [Grouping and aggregation](/docs/rows/grouping/) for totals and the group column.
+- [Server-side groups](/docs/server/server-side-rows/) when the tree is too large to load at once.

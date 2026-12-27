@@ -1,0 +1,108 @@
+---
+title: How the grid thinks
+description: Predict what the grid does after an edit, a sort, or new data, from a small set of ideas.
+---
+
+<Example name="start/concepts" height={400} caption="Each button makes one change. The text beside the buttons lists the events that followed, and the step where the grid started to recalculate." />
+
+## Options, API, and events
+
+You talk to a grid in three ways:
+
+- **Options** say how the grid is set up. You pass them to `createGrid()`, and change them later with `api.setGridOption()` or, in React, with a prop.
+- **The API** makes things happen, and answers questions: sort by this column, export, which rows are selected?
+- **Events** tell you what happened. The event `sortChanged` calls the option `onSortChanged`, and also anything you add with `api.addEventListener('sortChanged', …)`.
+
+Some options are read only when the grid is created: `rowModelType`, `initialState`, and `undoRedoCellEditing`. To change one, destroy the grid and create it again.
+
+`gridReady` fires while `createGrid()` is still running. Take the API from the event there, because your own variable has no value yet.
+
+## Columns keep their own state
+
+A column definition says how a column starts. When someone drags, resizes, sorts, or hides that column, the grid remembers the new state under the column's ID. That ID is the `colId`, or the `field` if you gave none.
+
+If you pass new definitions, columns with the same ID keep their width, sort, and pinning. Their order goes back to the order of your definitions, unless you set [`maintainColumnOrder`](/docs/reference/grid-options/#maintainColumnOrder).
+
+## Rows have nodes and IDs
+
+For each object in `rowData`, the grid makes a *row node*. The node holds what your object doesn't: whether the row is selected, open, or displayed, and at what position. Your object is `node.data`, and it is the same object, not a copy.
+
+`getRowId` links the two over time. When you load data again, an object with a known ID goes to its existing node, and so the row stays selected. Without it, the grid numbers the rows and can't tell which is which.
+
+Group rows are nodes too. They have no `data`, only a `key` and totals. That is why callbacks receive `data` as possibly `undefined`.
+
+## A change runs part of a pipeline
+
+On the client-side row model, six steps turn your rows into the displayed list:
+
+<svg viewBox="-40 0 382 450" role="img" aria-label="Your row objects pass through six steps: group, filter, pivot, aggregate, sort, and flatten. The result is the displayed rows, and then the cells on screen. New rows and transactions start at group, a filter or an edited value at filter, a new sort at sort, and an opened group at flatten." style="display: block; width: 100%; max-width: 440px; height: auto" fill="none" stroke="currentColor" stroke-width="1.5" font-size="14">
+  <defs><marker id="pipe-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8Z" fill="currentColor" stroke="none" /></marker></defs>
+  <rect x="170" y="1" width="170" height="38" rx="4" />
+  <text fill="currentColor" stroke="none" x="255" y="26" text-anchor="middle">Your row objects</text>
+  <path d="M255 40V66" marker-end="url(#pipe-arrow)" />
+  <rect x="170" y="70" width="170" height="32" rx="4" />
+  <text fill="currentColor" stroke="none" x="255" y="91" text-anchor="middle">1. Group</text>
+  <path d="M255 102v8" />
+  <text fill="currentColor" stroke="none" x="144" y="91" text-anchor="end">New rows, transactions</text>
+  <path d="M149 86H166" marker-end="url(#pipe-arrow)" />
+  <rect x="170" y="112" width="170" height="32" rx="4" />
+  <text fill="currentColor" stroke="none" x="255" y="133" text-anchor="middle">2. Filter</text>
+  <path d="M255 144v8" />
+  <text fill="currentColor" stroke="none" x="144" y="133" text-anchor="end">A filter, an edited value</text>
+  <path d="M149 128H166" marker-end="url(#pipe-arrow)" />
+  <rect x="170" y="154" width="170" height="32" rx="4" />
+  <text fill="currentColor" stroke="none" x="255" y="175" text-anchor="middle">3. Pivot</text>
+  <path d="M255 186v8" />
+  <rect x="170" y="196" width="170" height="32" rx="4" />
+  <text fill="currentColor" stroke="none" x="255" y="217" text-anchor="middle">4. Aggregate</text>
+  <path d="M255 228v8" />
+  <rect x="170" y="238" width="170" height="32" rx="4" />
+  <text fill="currentColor" stroke="none" x="255" y="259" text-anchor="middle">5. Sort</text>
+  <path d="M255 270v8" />
+  <text fill="currentColor" stroke="none" x="144" y="259" text-anchor="end">A new sort</text>
+  <path d="M149 254H166" marker-end="url(#pipe-arrow)" />
+  <rect x="170" y="280" width="170" height="32" rx="4" />
+  <text fill="currentColor" stroke="none" x="255" y="301" text-anchor="middle">6. Flatten</text>
+  <text fill="currentColor" stroke="none" x="144" y="301" text-anchor="end">An opened group</text>
+  <path d="M149 296H166" marker-end="url(#pipe-arrow)" />
+  <path d="M255 312V338" marker-end="url(#pipe-arrow)" />
+  <rect x="170" y="342" width="170" height="38" rx="4" />
+  <text fill="currentColor" stroke="none" x="255" y="367" text-anchor="middle">Displayed rows</text>
+  <path d="M255 380V406" marker-end="url(#pipe-arrow)" />
+  <rect x="170" y="410" width="170" height="38" rx="4" />
+  <text fill="currentColor" stroke="none" x="255" y="435" text-anchor="middle">Cells on screen</text>
+</svg>
+
+A change starts at its own step, and the steps after it follow. This explains behavior that can otherwise surprise:
+
+- **An edited row can move or vanish.** If you change a value in the sorted or filtered column, the row goes to its new place at once.
+- **An edited row doesn't change group.** Editing starts at the filter step, after grouping. To move the row, apply a transaction with it, or call `api.refreshClientSideRowModel('group')`.
+- **Totals follow the filter.** Aggregation comes after filtering, so a group's sum covers the rows that pass. The new total can stay unpainted: see [Repaint totals](/docs/rows/grouping/#repaint-totals-after-a-filter-or-an-edit).
+
+Steps without work do nothing: no pivot columns, no pivot. On the other row models, your server does these steps. See [Choosing a row model](/docs/start/choosing-a-row-model/).
+
+## A cell gets its value, then its text
+
+For each cell, the grid asks in this order:
+
+1. **Value.** `valueGetter` if the column has one, or else the property named by `field`. On a group row, the total.
+2. **Text.** `valueFormatter` turns the value into what people read.
+3. **Element.** `cellRenderer` can replace the text with your own element.
+
+Sorting, filtering, and totals use the value, so a price sorts as a number whatever its format. The quick filter searches the text.
+
+An edit goes the other way. `valueParser` turns the typed text into a value, `validateEdit` can refuse it, and `valueSetter` or the grid writes it to your object. Then `cellValueChanged` fires. [Getting, formatting, and parsing values](/docs/columns/values/) has the details.
+
+## What repaints, and when
+
+The grid draws only the rows and columns in view, plus a few rows on each side. Changes made in the same task are painted together, in the next frame.
+
+A cell on screen repaints when its row gets new data or a new value, when its focus or selection changes, or when its column definition changes. `cellClass`, `cellStyle`, and `cellRenderer` run only then.
+
+The grid can't see a change that you make inside your own object, or in a variable that a callback reads. After one of those, call [`api.refreshCells()`](/docs/reference/grid-api/#refreshCells). If the change also affects sorting, filters, or totals, call `api.refreshClientSideRowModel()` first.
+
+## Next steps
+
+- [Updating data](/docs/rows/updating-data/)
+- [Performance](/docs/production/performance/) uses the same ideas to keep a large grid fast
+- [Events](/docs/reference/events/) lists every event and its contents

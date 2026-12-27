@@ -1,0 +1,7 @@
+---
+import App from '../../layouts/App.astro';
+import { DEMOS } from '../../demos';
+import { Close } from '../../apps/close/Close';
+const demo = DEMOS.find((d) => d.slug === 'close')!;
+---
+<App title={demo.title} description={demo.blurb} docs={demo.docs}><Close client:only="react" /></App>

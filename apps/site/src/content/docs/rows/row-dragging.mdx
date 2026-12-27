@@ -1,0 +1,97 @@
+---
+title: Row dragging
+description: Let people reorder rows by hand, or drop a row on another group and decide what that means.
+---
+
+<Example name="rows/row-dragging" height={330} caption="Drag a song by its handle. The start times follow the new order." />
+
+## Let the grid reorder rows
+
+Put a handle in one column with `rowDrag`, and let the grid do the move with `rowDragManaged`:
+
+```ts options
+rowDragManaged: true,
+getRowId: (p) => p.data.id,
+rowDragText: (node) => node.data?.customer ?? '',
+columnDefs: [
+  { field: 'customer', rowDrag: true },
+  { field: 'product' },
+],
+```
+
+A line shows where the row will land. <kbd>Esc</kbd> cancels the drag. `rowDragText` is the label that follows the pointer, *1 row* if you don't set it.
+
+<Shot name="row-drag" alt="A song title follows the pointer while a line between two rows shows where the song will land." caption="A drag in progress." />
+
+Managed dragging needs:
+
+- the client-side row model
+- no sorted column
+- no row groups
+
+When one of these isn't met, a drop changes nothing. Handles that are already on the screen stay there after a sort, so set `sortable: false` if a hand-made order is the point of the grid.
+
+{/* Library bugs (0.13.1): moveRowToIndex maps the drop slot over displayed rows. It ignores the page offset, and treats filtered positions as source positions. canManageReorder checks neither, nor treeData. Remove or shorten this note when fixed. */}
+<Note kind="warning" title="Don't combine it with filters, pages, or tree data">
+The grid doesn't check for these three, and the result is wrong. With a filter on, the row lands in the wrong place. On any page after the first, it moves to the first page. In tree data, the handles appear but the row doesn't move.
+</Note>
+
+## Save the new order
+
+The grid changes its own order, not your array. Read the order from the grid when a drag ends:
+
+```ts options
+onRowDragEnd: async (e) => {
+  const ids: string[] = [];
+  e.api.forEachNode((node) => ids.push(node.id));
+  await server.saveOrder(ids);
+},
+```
+
+The order lasts through transactions. New `rowData` replaces it with the order of the new array.
+
+If a column shows something that depends on position, such as a row number, refresh it in the same handler: `api.refreshCells({ colIds: ['position'] })`.
+
+## Decide yourself what a drop means
+
+Without `rowDragManaged`, the grid shows the handle and the line, reports the drag, and moves nothing. The handles also work in a sorted or grouped grid.
+
+<Example name="rows/row-dragging-groups" height={370} caption="Drag a volunteer to another team." />
+
+```ts options
+columnDefs: [
+  { field: 'status', rowGroup: true },
+  { field: 'customer', rowDrag: true },
+],
+onRowDragEnd: (e) => {
+  const over = e.overNode;
+  const status = over?.group ? over.key : over?.data?.status;
+  if (e.data && status) {
+    e.api.applyTransaction({ update: [{ ...e.data, status }] });
+  }
+},
+```
+
+| Event | When |
+|---|---|
+| `rowDragEnter` | The drag starts |
+| `rowDragMove` | The pointer moves |
+| `rowDragEnd` | The row is dropped, also when the pointer is outside the grid |
+| `rowDragLeave` | The drag is canceled with <kbd>Esc</kbd> |
+
+Each event carries `node` and `data` for the row being dragged, and `overNode` and `overIndex` for the row *below* the line.
+For a drop after the last row, `overNode` is that last row, so compare `e.event?.clientY` if the difference matters to you.
+With `rowDragManaged`, read `overNode` before the drop: at `rowDragEnd` the rows have already moved.
+
+## Limits
+
+- **No automatic scrolling.** The grid doesn't scroll when you drag to its edge. While dragging, people can scroll with the wheel. For long lists, offer another way to move a row far, such as a *Move to top* item in the [context menu](/docs/tools/menus/).
+- One row moves at a time, even if several are selected.
+- Dragging works with a mouse. There is no touch or keyboard equivalent, so provide one if people depend on it.
+- Group rows, detail panels, and pinned rows can't be dragged, and rows can't leave the grid.
+
+## Next
+
+- [Updating data](/docs/rows/updating-data/) for transactions.
+- [Events](/docs/reference/events/) for the full payload.
+- [Column and context menus](/docs/tools/menus/) to add a menu item that moves a row.

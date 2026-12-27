@@ -1,0 +1,68 @@
+---
+import Docs from '../../../layouts/Docs.astro';
+import { themeVariables, type ThemeVar } from '../../../lib/reference';
+import { prose, slugOf } from '../../../lib/reference-html';
+import { THEME_VARIABLE_DOCS as docs, THEME_VARIABLE_GROUPS } from '../../../lib/theme-variables';
+
+const vars = new Map(themeVariables().map((v) => [v.name, v]));
+const listed = THEME_VARIABLE_GROUPS.flatMap((g) => g.names.map((n) => `--au-${n}`));
+const problems = [
+  ...[...vars.keys()].filter((n) => !docs[n]).map((n) => `${n} has no description`),
+  ...[...vars.keys()].filter((n) => !listed.includes(n)).map((n) => `${n} is in no group`),
+  ...[...new Set([...listed, ...Object.keys(docs)])].filter((n) => !vars.has(n)).map((n) => `${n} is described but the grid does not read it`),
+];
+if (problems.length) throw new Error(`Fix src/lib/theme-variables.ts:\n${problems.join('\n')}`);
+
+const groups = THEME_VARIABLE_GROUPS.map((g) => ({ ...g, internal: g.title === 'Set by the grid', vars: g.names.map((n) => vars.get(`--au-${n}`)!) }));
+
+/** `var(--au-accent-color, …)` means the variable follows another one until you set it. */
+const follows = (value: string | null) => vars.get(/^var\((--au-[a-z0-9-]+)/.exec(value ?? '')?.[1] ?? '');
+/** The color a value ends up as, for the swatch. Null when it isn't one. */
+function colorOf(v: ThemeVar, scheme: 'light' | 'dark'): string | null {
+  const next = follows(v[scheme]);
+  if (next) return colorOf(next, scheme);
+  return /^(#|rgba?\()/.test(v[scheme] ?? '') ? v[scheme] : null;
+}
+---
+<Docs slug="reference/theme-variables" title="Theme variables" description="Every CSS variable the grid reads, what it paints, and its built-in value in light and dark." headings={groups.map((g) => ({ depth: 2, slug: slugOf(g.title), text: g.title }))}>
+  <p>Set a variable through <code>theme.params</code>, by its name in camel case: <code>accentColor</code> sets <code>--au-accent-color</code>. Values are strings with a unit, such as <code>'14px'</code>. The <a href="/docs/display/theming/">theming guide</a> shows how the parts fit together and when plain CSS is enough.</p>
+  <p>Two more params set sizes the grid uses to position rows, so they are not listed as variables: <code>rowHeight</code> and <code>headerHeight</code>. Give them as a number or in <code>px</code>.</p>
+  {groups.map((g) => (
+    <section class="ref-group">
+      <h2 id={slugOf(g.title)}>{g.title}</h2>
+      {g.note && <p>{g.note}</p>}
+      <dl class="ref">
+        {g.vars.map((v) => (
+          <div class="ref-item">
+            <dt id={g.internal ? v.name.slice(2) : v.param}>
+              <a href={`#${g.internal ? v.name.slice(2) : v.param}`}><code>{g.internal ? v.name : v.param}</code></a>
+              {!g.internal && <code class="ref-type">{v.name}</code>}
+            </dt>
+            <dd>
+              <div class="ref-doc" set:html={prose(docs[v.name]!)} />
+              {!g.internal && (
+                <p class="ref-default">
+                  {(v.light === v.dark ? (['light'] as const) : (['light', 'dark'] as const)).map((scheme, i) => {
+                    const target = follows(v[scheme]);
+                    const color = colorOf(v, scheme);
+                    return (
+                      <>
+                        {i > 0 && ' '}
+                        {v.light === v.dark ? 'Default: ' : scheme === 'light' ? 'Light: ' : 'Dark: '}
+                        {target ? (
+                          <>same as <a href={`#${target.param}`}><code>{target.param}</code></a></>
+                        ) : (
+                          <>{color && <span class="swatch" style={`background:${color}`} aria-hidden="true" />} <code>{v[scheme]}</code></>
+                        )}
+                      </>
+                    );
+                  })}
+                </p>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  ))}
+</Docs>

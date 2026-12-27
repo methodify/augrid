@@ -1,0 +1,7 @@
+---
+import App from '../../layouts/App.astro';
+import { DEMOS } from '../../demos';
+import { Power } from '../../apps/power/Power';
+const demo = DEMOS.find((d) => d.slug === 'power')!;
+---
+<App title={demo.title} description={demo.blurb} docs={demo.docs}><Power client:only="react" /></App>

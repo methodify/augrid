@@ -1,7 +1,7 @@
-name: Demo site
+name: Site
 
-# Builds and publishes apps/demo to GitHub Pages. Also the repo's build gate:
-# tests and typecheck run first, so a red main never reaches the demo site.
+# Builds and publishes apps/site to https://augrid.dev (GitHub Pages). Also the repo's build gate:
+# tests and typecheck run first, so a red main never reaches the site.
 on:
   push:
     branches: [main]
@@ -36,18 +36,18 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Gate: the demo is only worth publishing if the grid actually works.
+      # Gate: the site is only worth publishing if the grid actually works.
       - run: pnpm typecheck
       - run: pnpm test
 
-      # Build the packages first — the production demo build resolves
+      # Build the packages first — the production site build resolves
       # @augrid/* to dist, so this also proves the published artifacts work.
       - run: pnpm build
-      - run: pnpm --filter demo build
+      - run: pnpm --filter site build
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: apps/demo/dist
+          path: apps/site/dist
 
   deploy:
     # Pull requests get the gate but never publish.

@@ -1,0 +1,158 @@
+---
+title: Updating data
+description: Replace all rows, change a few of them, or stream updates, without losing the reader's selection and place.
+---
+
+<Example name="rows/live-updates" height={400} caption="New readings arrive every 1.5 seconds and the rows re-sort by power. Select a turbine: the selection follows it." />
+
+## Choose how to update
+
+| You have | Use |
+|---|---|
+| A complete new list | `setGridOption('rowData', rows)` |
+| A few rows that changed | `applyTransaction()` |
+| Many small updates in quick succession | `applyTransactionAsync()` |
+| One new cell value | `node.setDataValue()` |
+
+These apply to the client-side row model, where the grid holds every row. For rows that stay on a server, see [Infinite scrolling](/docs/server/infinite-scrolling/) and [Server-side groups](/docs/server/server-side-rows/).
+
+## Give each row an ID
+
+Set `getRowId` before anything else on this page:
+
+```ts options
+getRowId: (p) => p.data.id,
+```
+
+The grid then knows that a new object is a new version of an existing row. Selection, expanded groups, and open editors stay with the row.
+The ID must be a string, unique, and the same every time for the same row.
+
+Without `getRowId`, replacing `rowData` clears the selection, and transactions can find a row only if you pass the same object the grid already holds.
+
+## Replace all rows
+
+<Tabs labels={['TypeScript', 'React']}>
+<div>
+
+```ts
+api.setGridOption('rowData', await server.loadOrders());
+```
+
+</div>
+<div>
+
+```tsx
+import { useState } from 'react';
+import { AuGrid } from '@augrid/react';
+
+function Orders({ initial }: { initial: Order[] }) {
+  const [orders, setOrders] = useState(initial);
+  return (
+    <AuGrid<Order>
+      rowData={orders}
+      getRowId={(p) => p.data.id}
+      columnDefs={columnDefs}
+      onCellClicked={() => setOrders((now) => now.map((o) => ({ ...o, status: 'Packed' })))}
+    />
+  );
+}
+```
+
+</div>
+</Tabs>
+
+With `getRowId`, the grid matches old and new rows: it adds, updates, and removes as needed, and takes its unsorted order from the new array.
+
+Create new objects for rows that changed. The grid repaints a row only if its object is a different one, so a changed property inside the same object doesn't show.
+Passing the same array again does nothing. If you do change objects in place, call `api.refreshClientSideRowModel()` to sort, filter, and group again, then `api.refreshCells()` to repaint.
+
+To clear the grid, pass an empty array. `null` leaves the rows as they are.
+
+## Change some of the rows
+
+<Example name="rows/transactions" height={360} caption="Two turbines start selected. The selection survives every button except Remove." />
+
+A transaction lists what to add, update, and remove:
+
+```ts
+const { created, changed, cancelled } = await server.loadChanges();
+
+const result = api.applyTransaction({
+  add: created,
+  addIndex: 0,
+  update: changed,
+  remove: cancelled,
+});
+console.log(result?.update.length); // rows that were found and updated
+```
+
+- `update` replaces the whole row object. Send the complete row, not only the fields that changed.
+- `remove` needs only enough of the row for `getRowId` to work.
+- `addIndex` is a position in the unsorted data. If the grid is sorted, the new row appears where the sort puts it.
+- Rows to update or remove that the grid can't find are skipped without an error. Compare the counts in the result if that matters.
+- Adding a row whose ID already exists creates a duplicate. Use `update` for those.
+
+The grid sorts, filters, groups, and totals again after each transaction, then fires `rowDataUpdated` with the affected rows.
+
+To change one cell from your code, use the row's node. This fires `cellValueChanged`:
+
+```ts
+api.getRowNode('A-1024')?.setDataValue('status', 'Shipped');
+```
+
+## Stream updates
+
+When updates arrive many times a second, use `applyTransactionAsync()`. The grid collects transactions for 16 milliseconds, then applies them in order with one sort, one filter pass, and one repaint:
+
+```ts
+const socket = new WebSocket('wss://example.com/orders');
+socket.onmessage = (message) => {
+  const changed: Order[] = JSON.parse(message.data);
+  api.applyTransactionAsync({ update: changed });
+};
+```
+
+To apply everything that is waiting right away, for example before an export, call `api.flushAsyncTransactions()`.
+
+## Flash the cells that changed
+
+Transactions don't flash cells on their own. Call `flashCells()` after the grid has painted the new values:
+
+```ts
+const changed: Order[] = await server.changedOrders();
+
+api.applyTransactionAsync({ update: changed }, (result) => {
+  requestAnimationFrame(() => {
+    api.flashCells({ rowNodes: result.update, colIds: ['price', 'total'] });
+  });
+});
+```
+
+The `requestAnimationFrame()` matters: a flash that starts before the repaint is removed by it.
+For the same reason, don't rely on `enableCellChangeFlash`. It responds to edits and `setDataValue()`, not to transactions, and the repaint that follows the edit ends the flash before it is visible.
+
+Only cells on the screen flash. Set the color with `--au-value-change-flash-color` and the length with `--au-cell-flash-duration`. See [Theme variables](/docs/reference/theme-variables/).
+
+Offer a way to pause a live grid, as the example does. Rows that move while someone reads them are hard to follow.
+
+## What stays the same after an update
+
+| | With `getRowId` | Without `getRowId` |
+|---|---|---|
+| Row selection | Stays with each row. Removed rows leave it, and `selectionChanged` fires. | Cleared when you replace `rowData` |
+| Open editor | Stays open, moves with its row, and keeps what was typed | Closes when you replace `rowData`, and what was typed is lost |
+| Scroll position | Same distance from the top | Same |
+| Focused cell | Same position on the screen, not the same row | Same |
+
+The last two have a visible effect: if a row is added above the visible area, everything below shifts down by one row. To bring a particular row back into view, use its node:
+
+```ts
+const order = api.getRowNode('A-1024');
+if (order) api.ensureNodeVisible(order, 'middle');
+```
+
+## Next
+
+- [Server write-back](/docs/editing/write-back/) to send edits to a server and return the result with a transaction.
+- [Cell states](/docs/display/cell-states/) to mark changed values for longer than a flash.
+- [Performance](/docs/production/performance/) for large and fast-changing data.

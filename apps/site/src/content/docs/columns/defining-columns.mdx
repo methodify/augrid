@@ -1,0 +1,107 @@
+---
+title: Defining columns
+description: Describe each column once, share settings between columns, and change them while the grid is running.
+---
+
+<Example name="columns/defining-columns" height={360} caption="Two columns share the volume type. The Full column has no field: it is calculated from two others." />
+
+## Write a column definition
+
+A column definition says where a column's values come from and how the column behaves.
+Most columns need only a `field`:
+
+```ts
+import { createGrid } from '@augrid/core';
+
+interface Reservoir {
+  name: string;
+  dam: { type: string; height: number };
+  capacity: number;
+}
+const reservoirs: Reservoir[] = await (await fetch('/api/reservoirs')).json();
+
+createGrid<Reservoir>(host, {
+  rowData: reservoirs,
+  columnDefs: [
+    { field: 'name', headerName: 'Reservoir', width: 150 },
+    { field: 'dam.type' },
+    { field: 'capacity', editable: true },
+  ],
+});
+```
+
+A dot in `field` reads a nested object, so `dam.type` reads `row.dam.type`.
+Without a `headerName`, the grid builds a label from the last part of the field: `zipCode` becomes "Zip Code".
+Columns appear in the order you list them.
+
+## Give a column an ID
+
+The rest of the API refers to columns by ID. The ID is `colId` if you set it, otherwise `field`.
+
+Set `colId` in two cases:
+
+- **The column has no `field`.** The grid generates an ID, but it can differ on the next page load, so a saved layout may not find the column again.
+- **Two columns use the same `field`.** Without distinct IDs, only one of them shows.
+
+```ts options
+columnDefs: [
+  { field: 'total' },
+  { field: 'total', colId: 'totalShare', headerName: 'Share' },
+],
+```
+
+## Share settings between columns
+
+`defaultColDef` applies to every column. `columnTypes` holds named sets of settings that a column opts in to with `type`:
+
+```ts options
+defaultColDef: { width: 130, filter: true },
+columnTypes: {
+  money: {
+    cellDataType: 'number',
+    valueFormatter: (p) => (p.value == null ? '' : `$${Number(p.value).toFixed(2)}`),
+  },
+  readOnly: { editable: false, cellClass: 'read-only' },
+},
+columnDefs: [
+  { field: 'customer' },
+  { field: 'price', type: 'money' },
+  { field: 'total', type: ['money', 'readOnly'], width: 160 },
+],
+```
+
+Later settings replace earlier ones: first `defaultColDef`, then each type in the order listed, then the column's own properties.
+A replacement is whole. If a type and a column both set `cellClassRules`, the column's rules win and the type's rules are gone.
+A type name that isn't in `columnTypes` is ignored without a warning.
+
+## Change columns while the grid is running
+
+Pass a new array. The grid compares it with the old one by column ID:
+
+```ts
+api.setGridOption('columnDefs', [
+  { field: 'id', headerName: 'Order' },
+  { field: 'customer' },
+  { field: 'quantity', headerName: 'Units' },
+]);
+```
+
+A column that is still there keeps what the reader did to it: width, visibility, pinning, sort, grouping, and aggregation.
+The matching properties in the new definition, such as `width`, `hide`, `pinned`, and `sort`, count only when a column first appears.
+Everything else, including the label, formatter, and renderer, updates at once.
+
+To change those kept properties later, use the grid API: see [Width, order, and pinning](/docs/columns/layout/).
+
+<Note title="Column order resets">
+Passing new `columnDefs` puts the columns back in the order of the array, even if someone dragged them.
+To keep the dragged order, set `maintainColumnOrder: true`. New columns then go to the end.
+</Note>
+
+In React, keep the `columnDefs` array in `useMemo` or outside the component.
+A new array on every render makes the grid process its columns every time, and resets their order.
+
+## Next
+
+- [Getting, formatting, and parsing values](/docs/columns/values/) for calculated and editable columns.
+- [Headers and column groups](/docs/columns/headers/) to put columns under a shared heading.
+- [Column definitions](/docs/reference/column-definitions/) for every property.

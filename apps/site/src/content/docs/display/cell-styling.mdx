@@ -1,0 +1,101 @@
+---
+title: Styling cells and rows
+description: Color, weight, and background from your data, in a way that still shows hover, selection, and dark mode.
+---
+
+<Example name="display/cell-styling" height={330} caption="Class rules mark high readings. A row rule grays out the station that is offline, and a double rule separates two columns." />
+
+## Style cells by rule
+
+`cellClassRules` maps a class name to a test. The grid adds the class to each cell that passes, and removes it when the value changes.
+
+```ts column
+field: 'quantity',
+cellClassRules: {
+  low: (p) => Number(p.value) < 5,
+  high: (p) => Number(p.value) > 50,
+},
+```
+
+```css
+.low { color: light-dark(#8a5300, #f5c06b); }
+.high { font-weight: 700; }
+```
+
+Grids created with the `dark` color scheme set `color-scheme: dark` on their element, so the CSS function `light-dark()` picks the right color inside the grid with no extra selector.
+
+For a class that doesn't depend on the value, use `cellClass` with a string, an array, or a function that returns either. If you find yourself naming classes such as `is-over-limit` or `has-note`, [cell states](/docs/display/cell-states/) give those names a priority, an icon, and an accessible label.
+
+## Compute a style from the value
+
+When the style is a scale and not a set of cases, use `cellStyle`.
+
+<Example name="display/heat-map" height={290} caption="Bikes in use at each hour, from 6:00 to 17:00. Drag across the cells: the selection tints the heat map instead of hiding it." />
+
+```ts column
+field: 'quantity',
+cellClass: 'au-cell-ground',
+cellStyle: (p) => ({
+  backgroundColor: `rgba(219, 112, 32, ${Number(p.value) / 100})`,
+}),
+```
+
+<Note kind="warning" title="Return the same properties every time">
+The grid adds what `cellStyle` returns and does not remove what an earlier call set. Cells are reused as you scroll, so a function that returns `null` for some rows leaves the color of a previous row behind. To clear a property, return it empty: `{ color: late ? 'red' : '' }`.
+</Note>
+
+## Give a cell a background
+
+A cell with a background covers the row's hover and selection colors. Add the class `au-cell-ground` next to your own, as the heat map does, and the grid paints hover, row selection, and range selection as a tint over your color.
+
+For a whole column, including its header, set `columnGround`. It joins the same layers without the class. `columnRule` draws a vertical line from the header to the last row:
+
+```ts column
+field: 'total',
+columnGround: 'light-dark(#f4f6fa, #1d222b)',
+columnRule: { style: 'double' },
+```
+
+Both accept a function. The grid runs it again after `api.refreshHeader()`.
+
+## Style rows
+
+`rowClassRules` works like `cellClassRules`, with the whole row to test:
+
+```ts options
+rowClassRules: {
+  empty: (p) => p.data?.quantity === 0,
+},
+```
+
+Text properties apply as you expect. For the background, set the grid's variables on the row and not `background`:
+
+```css
+.empty {
+  --au-background-color: #f1f2f4;
+  --au-odd-row-background-color: #f1f2f4;
+  font-style: italic;
+}
+```
+
+A plain `background` loses to the grid's own rule for striped rows. Setting the variables changes the color the grid paints, so hover and selection still replace it.
+
+There are three more options for rows: `rowClass` for a fixed class, `getRowClass` for a computed one, and `getRowStyle` for inline styles. An inline background always wins, so a row colored with `getRowStyle` does not show hover or selection.
+
+## When styles are worked out again
+
+The grid runs these functions when it redraws a cell: after the row's data changes, and when the row scrolls into view. If the result depends on something outside the row, such as a threshold in a form, redraw when it changes:
+
+```ts
+api.refreshCells({ colIds: ['quantity'] });
+```
+
+That call also runs the row functions again. Keep all of them cheap, because they run during scrolling.
+
+Group rows run the same callbacks with `data` undefined. Read it as `p.data?.status`.
+
+## Next
+
+- [Cell states](/docs/display/cell-states/) for conditions that have a name
+- [Theming and density](/docs/display/theming/) for the look of the whole grid
+- [Theme variables](/docs/reference/theme-variables/)

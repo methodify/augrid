@@ -1,0 +1,139 @@
+---
+title: Column and context menus
+description: Use the menus that come with the grid, and add your own actions to the one on cells.
+---
+
+<Example name="tools/menus" height={520} caption="Right-click a cell. The first two items are custom. For the column menu, point at a header and click the three dots." />
+
+The grid has two menus. The **context menu** opens on a cell, and you decide what is in it. The **column menu** opens from
+a header, and its items are fixed. Both are on by default.
+
+<Shot name="tools-context-menu" alt="The context menu open on a cell in the District column. Its first items are Report a problem at Ropewalk and Set status, whose submenu lists Open, Repair, and Closed. The built-in items follow: Copy, Copy with headers, Cut, Paste, Pin column, and Export to CSV." caption="The context menu, with a submenu open." />
+
+## Add your own actions
+
+Pass `getContextMenuItems`. The grid calls it each time the menu opens and shows the list you return. `defaultItems` holds
+the names of the items it would have shown.
+
+```ts options
+getContextMenuItems: ({ node, value, defaultItems }) => [
+  {
+    name: 'Copy order number',
+    disabled: !node?.data,
+    action: () => navigator.clipboard.writeText(node!.data!.id),
+  },
+  {
+    name: `Look up ${value}`,
+    icon: '?',
+    action: () => window.open(`/lookup?q=${value}`),
+  },
+  'separator',
+  ...defaultItems,
+],
+```
+
+A custom item takes these fields:
+
+| Field | Effect |
+|---|---|
+| `name` | The label, as plain text. |
+| `action` | Runs after the menu closes. |
+| `subMenu` | A nested list, which can also hold built-in names except `pinSubMenu`. An item with a submenu never runs its `action`. |
+| `disabled` | Dims the item and blocks it. |
+| `checked` | Shows a check mark in place of `icon`. |
+| `icon` | A short text or symbol before the label. |
+| `shortcut` | A hint at the right edge. It is only text: the menu does not listen for the key. |
+| `cssClass` | Extra classes on the item. |
+
+The callback also receives `api`, `context`, `column`, `colId`, `rowIndex`, and, on group and pivot cells, `pivot`. That last
+one describes the group and pivot keys behind the cell and can list its leaf rows, which is what a "show the rows behind
+this number" action needs.
+
+## Choose from the built-in items
+
+Return any of these names, in any order. A name that does not apply is left out, and so are separators with nothing between them.
+
+| Name | Label | In the default list |
+|---|---|---|
+| `copy` | Copy | Always |
+| `copyWithHeaders` | Copy with headers | Always |
+| `cut` | Cut | Always |
+| `paste` | Paste | Always. Dimmed when `suppressClipboardPaste` is on |
+| `pinSubMenu` | Pin column: left, right, or none | Unless the column has `lockPinned` |
+| `expandAll` | Expand all row groups | With row groups or tree data |
+| `contractAll` | Collapse all row groups | With row groups or tree data |
+| `csvExport` | Export to CSV | Always |
+| `separator` | A line | Between sections |
+
+There is no built-in name for Excel. Add an item that calls `api.exportDataAsExcel()`. The built-in labels are in English;
+to translate one, return your own item that calls the matching [grid API](/docs/reference/grid-api/) method.
+
+## Make Copy, Cut, and Paste act on the clicked cell
+
+<Note kind="warning" title="A right-click does not move the selection">
+Copy, Cut, and Paste use the selected range, then the selected rows, then the focused cell. A right-click changes none of
+those. If someone selects one cell, right-clicks another, and chooses **Cut**, the grid clears the first cell.
+</Note>
+
+If your cells are editable, select the clicked cell before the menu opens. `cellContextMenu` fires at the right moment:
+
+```ts options
+cellSelection: true,
+onCellContextMenu: ({ api, rowIndex, colId }) => {
+  const selected = api.getCellRanges().some(
+    (r) =>
+      r.colIds.includes(colId) &&
+      rowIndex >= Math.min(r.startRowIndex, r.endRowIndex) &&
+      rowIndex <= Math.max(r.startRowIndex, r.endRowIndex),
+  );
+  if (selected) return; // keep a selection the reader right-clicked inside
+  api.clearCellSelection();
+  api.addCellRange({
+    startRowIndex: rowIndex,
+    endRowIndex: rowIndex,
+    colIds: [colId],
+  });
+},
+```
+
+Do not call `api.setFocusedCell` here. It focuses the cell one frame later, which takes the keyboard away from the open menu.
+
+## The column menu
+
+<Shot name="tools-column-menu" alt="The column menu open below the Trips header, listing Sort ascending, Sort descending, Pin column, Autosize this column, Autosize all columns, Group by Trips, Hide column, and Choose columns." />
+
+The items follow the column: no sort items when it is not sortable, no **Pin column** when it has `lockPinned`, and no grouping
+or hiding on pivot result columns. You cannot add items. To remove the button, set `suppressHeaderMenuButton` on one column or
+on the whole grid.
+
+**Choose columns…** opens the columns panel of the [side bar](/docs/tools/side-bar/). The item is also there when the grid has
+no side bar, and then it does nothing.
+
+## Keyboard
+
+| Key | Effect |
+|---|---|
+| <kbd>Shift</kbd>+<kbd>F10</kbd> or the menu key | Opens the context menu on the focused cell |
+| <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Home</kbd>, <kbd>End</kbd> | Move between items |
+| <kbd>→</kbd> and <kbd>←</kbd> | Open and close a submenu |
+| <kbd>Enter</kbd> or <kbd>Space</kbd> | Runs the item |
+| <kbd>Esc</kbd> or <kbd>Tab</kbd> | Closes the menu and returns focus to the grid |
+
+Once the column menu is open, the same keys work in it. No key opens it, so offer its actions another way for people who do not
+use a pointer: buttons above the grid, or items in the context menu.
+
+## Open it from code, or turn it off
+
+`api.showContextMenu({ rowIndex, colId })` opens the menu below a cell. Without arguments it uses the focused cell. It returns
+`false` when nothing opened. `contextMenuVisibleChanged` fires when the menu opens and closes.
+
+- To show the browser's menu on some cells, return an empty array for them.
+- To show the browser's menu everywhere, set `suppressContextMenu`.
+- <kbd>Ctrl</kbd> plus right-click always shows the browser's menu, unless you set `allowContextMenuWithControlKey`.
+
+Menus open inside the grid's own box, so a grid that is only a few rows tall cuts off a long menu.
+
+## Next
+
+- [Clipboard](/docs/editing/clipboard/) covers what copy and paste do.
+- [Pivoting](/docs/rows/pivoting/) explains the `pivot` object.

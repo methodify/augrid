@@ -1,0 +1,130 @@
+---
+title: Infinite scrolling
+description: Show a long flat list that stays on the server, and load each part when someone scrolls to it.
+---
+
+<Example name="server/infinite-scrolling" height={420} caption="12,000 bird sightings, 50 at a time. Scroll far down, sort, or filter by species, and watch the requests above the grid." />
+
+## Connect a datasource
+
+Set `rowModelType` to `'infinite'` and give the grid an object that can fetch rows:
+
+```ts options
+rowModelType: 'infinite',
+cacheBlockSize: 100,
+getRowId: (p) => p.data.id,
+columnDefs: [
+  { field: 'customer', filter: 'text' },
+  { field: 'quantity', cellDataType: 'number' },
+],
+datasource: {
+  getRows: async (p) => {
+    try {
+      const page = await server.orders({
+        offset: p.startRow,
+        limit: p.endRow - p.startRow,
+        sort: p.sortModel,
+        filter: p.filterModel,
+      });
+      p.success({ rowData: page.rows, lastRow: page.total });
+    } catch {
+      p.fail();
+    }
+  },
+},
+```
+
+The grid calls `getRows` for each *block* of rows it needs, and shows gray bars until you answer. Always answer, with `success()` or `fail()`.
+
+| `getRows` receives | Meaning |
+|---|---|
+| `startRow`, `endRow` | The rows to return, counted from 0. `endRow` is not included. |
+| `sortModel` | Sorted columns by priority, such as `[{ colId: 'quantity', sort: 'desc' }]` |
+| `filterModel` | Filters by column ID, as from `api.getFilterModel()` |
+
+Set `rowModelType` when you create the grid. You can't change it later.
+
+## Say how long the list is
+
+`lastRow` in `success()` is the total number of rows. If you know it, send it with every block.
+
+If you don't, leave it out. The grid then adds room for another block whenever a full one arrives. When you reach the end, say so:
+
+```ts options
+datasource: {
+  getRows: async (p) => {
+    const found: Order[] = await server.ordersFrom(p.startRow, p.endRow);
+    const isLast = found.length < p.endRow - p.startRow;
+    p.success({ rowData: found, lastRow: isLast ? p.startRow + found.length : -1 });
+  },
+},
+```
+
+Don't skip this step. The grid doesn't take a short block as the end, and leaves empty rows below it.
+
+## Sort and filter on the server
+
+When someone sorts or filters, the grid discards its rows and asks again from row 0 with the new models. Your server does the work: the grid never holds all the rows, so it can't.
+
+The list may stay scrolled partway down. To go back to the top:
+
+```ts options
+onSortChanged: (e) => e.api.ensureIndexVisible(0, 'top'),
+onFilterChanged: (e) => e.api.ensureIndexVisible(0, 'top'),
+```
+
+Three things differ from a grid that has its own rows:
+
+- **Declare `cellDataType`** for numbers, dates, and booleans. The grid can't work it out from the data here. Without it, numbers align left, and edited values arrive as text.
+- **Use text, number, and date filters.** A set filter has no list of values to offer.
+- **Send quick filter text yourself.** A change to `quickFilterText` makes the grid ask again, but the text isn't in the request. Read it with `api.getGridOption('quickFilterText')`.
+
+## Refresh the rows
+
+| Call | What happens |
+|---|---|
+| `api.refreshInfiniteCache()` | Asks again for every block that has loaded. Old rows stay until new ones arrive, and the scroll position stays. |
+| `api.refreshInfiniteCache({ fromRow: 200, toRow: 340 })` | The same, for the blocks that contain these rows |
+| `api.purgeInfiniteCache()` | Discards everything, including the row count, and starts again |
+
+A refresh keeps the selection if you set `getRowId`. Transactions and new `rowData` have no effect on this row model.
+
+{/* Library bug (0.13.1): InfiniteRowModel has no per-block request token (the server-side model got one in 0.12.2), so a slow older answer replaces a newer one. Remove this paragraph when fixed. */}
+If two refreshes overlap, the grid keeps whichever answer comes last, even if it belongs to the older request. Wait for the first before you start another, or cancel the older one in your datasource.
+
+To show other data altogether, set a new `datasource` with `setGridOption()`. The grid discards its rows and starts again.
+
+## Recover from a failure
+
+After `fail()`, the gray bars stay in that block, and the grid doesn't try again. `refreshInfiniteCache()` skips it too, because the block never loaded.
+Only a purge, a sort, or a filter asks for it again. It is therefore best to retry inside `getRows`, and call `fail()` when you give up:
+
+```ts options
+datasource: {
+  getRows: async (p) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const page = await server.orders(p.startRow, p.endRow);
+        return p.success({ rowData: page.rows, lastRow: page.total });
+      } catch {
+        await new Promise((done) => setTimeout(done, 1000 * 2 ** attempt));
+      }
+    }
+    p.fail();
+  },
+},
+```
+
+## Limit the memory
+
+`maxBlocksInCache` is the number of loaded blocks to keep, 10 unless you set it. The grid drops the block that was used longest ago, never one on the screen, and asks for it again when someone scrolls back.
+
+## Limits
+
+This row model is a flat list. It has no grouping, totals, pivoting, tree data, detail panels, pinned rows, or pages, and all rows have the same height.
+
+## Next
+
+- [Server-side groups](/docs/server/server-side-rows/) for groups whose children load on demand.
+- [Server write-back](/docs/editing/write-back/) to send edits back.
+- [Choosing a row model](/docs/start/choosing-a-row-model/) if you aren't sure you need this.

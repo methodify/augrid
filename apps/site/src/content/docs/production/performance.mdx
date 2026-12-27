@@ -1,0 +1,114 @@
+---
+title: Performance
+description: Keep a large grid fast, and find the cause when it isn't.
+---
+
+<Example name="production/performance" height={420} caption="Scroll in both directions: the number of cells in the page stays small. Live updates changes 200 rows ten times a second." />
+
+## Why size matters less than you expect
+
+The grid draws only the cells in view, plus a few rows on each side. When you scroll, it reuses the row elements that left the screen. A longer list therefore needs more memory, but not more elements.
+
+Sorting, filtering, and grouping do go through all rows, once per change. Most slow grids are slow for one of these reasons:
+
+1. Every row is drawn, because nothing limits the grid's height.
+2. A callback does too much work, and runs for each row or comparison.
+3. Many small updates each start a recalculation.
+
+To see what your own browser does with a large list, open the [benchmark](/demos/benchmark/). It measures loading, sorting, filtering, and grouping on your machine.
+
+## Check the height first
+
+If the grid's element has no fixed height, it grows to fit all rows and draws every one. Run this in the browser console:
+
+```js
+document.querySelectorAll('.au-row').length
+```
+
+The answer should be near the number of rows you can see. If it is close to the length of your data, look for one of these:
+
+| Layout | What limits the height |
+|---|---|
+| Ordinary block | `height`. A `max-height` alone does not. |
+| Flex column | `flex: 1; min-height: 0` on the grid's element |
+| CSS grid | `minmax(0, 1fr)` for the row, not `1fr` |
+
+Only center columns are drawn on demand. Pinned columns are always in the page, so pin few of them.
+
+## Update in batches
+
+Each `setDataValue()` filters, totals, and sorts again before it returns. For more than one row, use a transaction, which does this once:
+
+```ts
+const changed: Order[] = await server.loadChanges();
+api.applyTransaction({ update: changed });
+```
+
+For a stream, use `applyTransactionAsync()`. It collects the calls that arrive close together and applies them as one:
+
+```ts
+server.onMessage((order: Order) => {
+  api.applyTransactionAsync({ update: [order] });
+});
+```
+
+Both need [`getRowId`](/docs/reference/grid-options/#getRowId) to work well. With an ID, the grid finds a row directly. See [Updating data](/docs/rows/updating-data/).
+
+## Keep frequent callbacks small
+
+| Callback | Runs for |
+|---|---|
+| `comparator`, `valueGetter` | Each comparison when you sort by the column |
+| `valueGetter` | Also each row when you filter or total the column, and each cell when it is painted |
+| `valueFormatter` | Each painted cell, and every row when someone types in the quick filter |
+| `getRowHeight` | Every displayed row, each time the list changes |
+| `cellClass`, `cellStyle`, `cellState`, `cellRenderer` | Each painted cell |
+
+Create formatters such as `Intl.NumberFormat` once, outside the callback:
+
+```ts
+const money = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'EUR',
+});
+
+api.setGridOption('columnDefs', [
+  { field: 'customer' },
+  { field: 'total', valueFormatter: (p) => money.format(Number(p.value)) },
+]);
+```
+
+If a `valueGetter` is expensive, calculate the value once when you load the data, and store it in the row.
+
+The quick filter reads the text of every column. Leave out the ones nobody searches with `suppressQuickFilter: true`, or set [`quickFilterMatchesFormatted`](/docs/reference/grid-options/#quickFilterMatchesFormatted) to `false` to search stored values and skip the formatters. When you connect a search box, wait for a pause in typing before you set the filter.
+
+## Choose the lightest cell
+
+From lightest to heaviest:
+
+1. Text with a `valueFormatter`
+2. Text with `cellClassRules` or a [cell state](/docs/display/cell-states/)
+3. A built-in [sparkline](/docs/display/sparklines/)
+4. A renderer class with a `refresh()` method that returns `true`, so the grid keeps the element
+5. A renderer function, which creates a new element for each repaint
+6. A React component
+
+In a wide grid that people scroll fast, use components only in the columns that need them. See [Cell renderers](/docs/display/cell-renderers/).
+
+In React, also [keep object props stable](/docs/start/react/#keep-object-props-stable). A new `columnDefs` array on each render rebuilds the columns each time.
+
+## Find what is slow
+
+Record the slow action in your browser's Performance panel, and look at the longest task:
+
+- **Your own function near the bottom of the stack:** a callback does too much. Use the table above.
+- **Many separate recalculations:** updates arrive one by one. Batch them.
+- **Mostly layout and paint:** too many elements. Check the height, then the renderers.
+
+Measure a production build. Development builds of React, and StrictMode in particular, do extra work.
+
+## When the browser is the limit
+
+If the download is slow or the tab runs out of memory, move the rows to your server. [Choosing a row model](/docs/start/choosing-a-row-model/) explains what you give up.
+
+Browsers also limit how tall an element can be. In Chrome, with rows 32 pixels high, you can't scroll past about one million rows. Offer a filter or groups long before that.

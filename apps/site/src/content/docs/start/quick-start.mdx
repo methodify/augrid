@@ -1,0 +1,126 @@
+---
+title: Quick start
+description: Go from an empty folder to a grid you can sort and edit.
+---
+
+<Example name="start/quick-start" height={300} caption="What you will build. Click a header to sort. Double-click a quantity, type a new one, and press Enter." />
+
+You need [Node.js](https://nodejs.org/) 22.12 or later. The steps use Vite and TypeScript. For a React app, go to [React](/docs/start/react/).
+
+## 1. Create a project
+
+```bash
+npm create vite@latest orders -- --no-interactive --template vanilla-ts
+cd orders
+npm install
+npm install @augrid/core
+```
+
+If you already have a project, install `@augrid/core` in it and use the next two steps. The package contains ES modules only, so you load it with `import`, not `require()`.
+
+## 2. Give the grid a height
+
+Replace everything in `src/style.css`:
+
+```css
+body {
+  margin: 24px;
+  font-family: system-ui, sans-serif;
+}
+
+#app {
+  height: 300px;
+}
+```
+
+The grid fills the element you put it in, and draws only the rows that fit. The height tells it how many that is.
+
+<Note kind="warning" title="Without a height, the grid draws every row">
+Five rows look the same either way. With thousands, the page becomes slow, and nothing scrolls inside the grid.
+</Note>
+
+There is no grid stylesheet to import. The grid adds its own styles.
+
+## 3. Create the grid
+
+Replace everything in `src/main.ts`:
+
+```ts
+import { createGrid } from '@augrid/core';
+import './style.css';
+
+interface Order {
+  id: string;
+  customer: string;
+  product: string;
+  quantity: number;
+  price: number;
+}
+
+const orders: Order[] = [
+  { id: 'SO-2401', customer: 'Hoshino Camping', product: 'Ridge tent', quantity: 4, price: 289 },
+  { id: 'SO-2402', customer: 'Dale Provisions', product: 'Enamel mug', quantity: 60, price: 9.5 },
+  { id: 'SO-2403', customer: 'Cumbre Alta', product: 'Down quilt', quantity: 12, price: 245 },
+  { id: 'SO-2404', customer: 'Alder & Finch', product: 'Headlamp', quantity: 25, price: 45 },
+  { id: 'SO-2405', customer: 'Fernhill Traders', product: 'Trail stove', quantity: 8, price: 64 },
+];
+
+createGrid<Order>(document.querySelector<HTMLElement>('#app')!, {
+  rowData: orders,
+  getRowId: (params) => params.data.id,
+  columnDefs: [
+    { field: 'id', headerName: 'Order', width: 100 },
+    { field: 'customer', flex: 1, minWidth: 150 },
+    { field: 'product', width: 120 },
+    { field: 'quantity', width: 130, editable: true },
+    { field: 'price', width: 100, editable: true },
+    {
+      colId: 'total',
+      headerName: 'Total',
+      width: 110,
+      valueGetter: (params) => params.data!.quantity * params.data!.price,
+      valueFormatter: (params) => Number(params.value).toFixed(2),
+    },
+  ],
+  onCellValueChanged: (event) => {
+    console.log(`${event.node.id} ${event.colId}: ${event.oldValue} became ${event.newValue}`);
+  },
+});
+```
+
+## 4. Run it
+
+```bash
+npm run dev
+```
+
+Open the address that Vite prints, and try these:
+
+- **Sort.** Click the **Customer** header. Click again for descending order, and a third time to remove the sort.
+- **Edit.** Double-click a quantity, type a number, and press Enter. The total follows, and the browser console shows what changed. Escape cancels an edit.
+- **Use the keyboard.** Click a price, move with the arrow keys, and type to replace a value.
+
+## What each part does
+
+- `rowData` is your data: an array of objects. The grid doesn't copy them. An edit changes the object in your array.
+- `getRowId` gives each row a permanent name. With it, selection and open groups survive when you load the data again. Set it in every grid.
+- `columnDefs` describes the columns. `field` says which property to show. A column with a `valueGetter` works out its value instead.
+- `width` is in pixels, and `flex: 1` takes the space that is left.
+- `onCellValueChanged` runs after each edit. Save to your server there.
+
+The grid saw that `quantity` and `price` hold numbers in the first row. That is why they align right, and why an edit gives you a number and not text. If the first row might have an empty value, set [`cellDataType`](/docs/reference/column-definitions/#cellDataType) on the column.
+
+## If nothing appears
+
+| What you see | Cause |
+|---|---|
+| An empty page and an error in the console | `querySelector` found no element. Check that its ID is in `index.html`. |
+| Headers and "No rows to show" | `rowData` is missing or empty. You can add it later with `setGridOption('rowData', rows)`. |
+| Rows with empty cells | `field` doesn't match the property name. Upper and lower case matter. |
+| Every row on a long page | No element around the grid limits its height. In a flex layout, add `min-height: 0` to the grid's element. |
+
+## Next steps
+
+- [How the grid thinks](/docs/start/concepts/) explains how data becomes cells.
+- [Defining columns](/docs/columns/defining-columns/) and [Filtering](/docs/rows/filtering/) add the most to this example for the least code.
+- [Server write-back](/docs/editing/write-back/) covers saving to a server, including failures.

@@ -1,0 +1,12 @@
+---
+import Docs from '../../../layouts/Docs.astro';
+import Members from '../../../components/Members.astro';
+import { groups } from '../../../lib/reference';
+import { headingsOf } from '../../../lib/reference-html';
+const g = groups('colDef.ts', 'ColDef', 'Identity');
+const group = groups('colDef.ts', 'ColGroupDef', 'Column groups');
+---
+<Docs slug="reference/column-definitions" title="Column definitions" description="Every property of a column definition (ColDef) and a column group definition (ColGroupDef)." headings={headingsOf([...g, ...group])}>
+  <p>To set a property on every column at once, put it in <a href="/docs/reference/grid-options/#defaultColDef"><code>defaultColDef</code></a>. For a guided start, read <a href="/docs/columns/defining-columns/">Defining columns</a>.</p>
+  <Members groups={[...g, ...group]} />
+</Docs>

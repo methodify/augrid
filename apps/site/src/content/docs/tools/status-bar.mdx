@@ -1,0 +1,146 @@
+---
+title: Status bar
+description: Show totals for the selected cells below the grid, next to content of your own.
+---
+
+<Example name="tools/status-bar" height={380} caption="Drag across other cells. The figures update when you release." />
+
+The status bar names the selected block and adds it up. It needs [cell ranges](/docs/editing/cell-ranges/), so turn on both:
+
+```ts options
+cellSelection: true,
+statusBar: true,
+```
+
+## Choose the figures
+
+`true` shows the sum, the average, and the count. To pick others, or another order, list them:
+
+```ts options
+cellSelection: true,
+statusBar: { aggregates: ['count', 'min', 'max'] },
+```
+
+The sum, average, minimum, and maximum use only the cells that hold a number, and they disappear when there are none. The count
+is every selected cell, with text and blanks included. A cell in two overlapping ranges counts once. All figures use stored
+values, so [pending values](/docs/editing/previewing-edits/) are not in them.
+
+The figures are written with the `valueFormatter` of the first selected column. That is right for one column of money, and wrong
+when the selection also covers a column of percentages. `formatValue` replaces it for every figure:
+
+```ts options
+statusBar: {
+  formatValue: ({ value, aggregate }) =>
+    value.toLocaleString(undefined, {
+      maximumFractionDigits: aggregate === 'avg' ? 2 : 0,
+    }),
+},
+```
+
+## Name the rows
+
+The text at the start gives the first and last row and column of the latest range. With more ranges it ends with how many others
+there are, as in `+2`. A row is known by its group key, or by the text of its first column. If that is not a good name, supply one:
+
+```ts options
+statusBar: { rowLabel: ({ node }) => node.data?.customer ?? 'Total' },
+```
+
+To leave the text out, set `selection: false`.
+
+## Translate it
+
+`labels` replaces the words. `rowLabel` and `formatValue` cover the rest.
+
+```ts options
+statusBar: {
+  labels: {
+    sum: 'Summe',
+    avg: 'Mittelwert',
+    count: 'Anzahl',
+    partial: 'nur geladene Zeilen',
+  },
+  formatValue: ({ value }) => value.toLocaleString('de-DE'),
+},
+```
+
+## Add your own content
+
+`left` and `right` hold anything: an element, or a function that returns an element or a string. The grid calls the function
+once, so subscribe to an event when the content has to change.
+
+<Tabs labels={['TypeScript', 'React']}>
+<div>
+
+```ts options
+statusBar: {
+  left: ({ api }) => {
+    const rows = document.createElement('span');
+    const show = () => (rows.textContent = `${api.getDisplayedRowCount()} rows`);
+    api.addEventListener('modelUpdated', show);
+    show();
+    return rows;
+  },
+},
+```
+
+</div>
+<div>
+
+```tsx
+import { useEffect, useState } from 'react';
+import { AuGrid, reactComponent } from '@augrid/react';
+import type { GridApi } from '@augrid/core';
+
+function RowCount({ api }: { api: GridApi<Order> }) {
+  const [count, setCount] = useState(api.getDisplayedRowCount());
+  useEffect(() => {
+    const update = () => setCount(api.getDisplayedRowCount());
+    api.addEventListener('modelUpdated', update);
+    return () => api.removeEventListener('modelUpdated', update);
+  }, [api]);
+  return <span>{count} rows</span>;
+}
+
+const statusBar = { left: reactComponent(RowCount) };
+
+export const Orders = () => (
+  <AuGrid<Order> rowData={rows} columnDefs={columnDefs} cellSelection statusBar={statusBar} />
+);
+```
+
+</div>
+</Tabs>
+
+## When some rows are not loaded
+
+With the infinite and server-side row models, a selection can cover rows that the grid does not have. The status bar never loads
+them. It adds up what is there and says so.
+
+<Example name="tools/status-bar-partial" height={280} caption="200 rows are selected, and the server has sent the first 50. Scroll down to load more: the sum grows." />
+
+The count still includes the missing cells. The grid also leaves out the figures, and shows the same message, when a selection
+has more than 2,000,000 cells.
+
+## Use the figures in your own interface
+
+`api.getRangeSummary()` returns the same numbers without a status bar. It works on the current selection, or on the ranges you pass.
+
+```ts
+api.addEventListener('cellSelectionChanged', (e) => {
+  if (!e.finished) return; // still dragging
+  const { sum, numericCount, partial, unloadedRows } = api.getRangeSummary();
+  console.log(sum, numericCount);
+  if (partial) console.log(`${unloadedRows} rows are not loaded`);
+});
+
+const block = { startRowIndex: 0, endRowIndex: 9, colIds: ['total'] };
+api.getRangeSummary([block]).avg;
+```
+
+`sum`, `avg`, `min`, and `max` are `null` when no selected cell holds a number.
+
+## Next
+
+- [Theme variables](/docs/reference/theme-variables/) lists the four `--au-status-bar-` variables for height, text, and colors.
+- [Cell ranges and the fill handle](/docs/editing/cell-ranges/) covers the selection itself.

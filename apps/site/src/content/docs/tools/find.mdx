@@ -1,0 +1,91 @@
+---
+title: Find in grid
+description: Add a search box that highlights matching cells and steps through them.
+---
+
+<Example name="tools/find" height={420} caption="Type in the box. Enter goes to the next match, Shift+Enter to the previous one, and Escape clears." />
+
+Find marks every cell that contains some text and keeps all rows in place. To hide the rows that do not match, use the
+[quick filter](/docs/rows/filtering/) instead. The grid has no search box of its own: you build one on five methods and an event.
+
+## Connect a search box
+
+```ts
+const input = document.querySelector<HTMLInputElement>('#find')!;
+const counter = document.querySelector('#find-count')!;
+
+input.addEventListener('input', () => api.setFindText(input.value));
+input.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  if (e.shiftKey) api.findPrevious();
+  else api.findNext();
+  requestAnimationFrame(() => input.focus());
+});
+
+api.addEventListener('findChanged', ({ text, totalMatches, activeIndex }) => {
+  counter.textContent = text ? `${activeIndex + 1} of ${totalMatches}` : '';
+});
+```
+
+- `api.setFindText` marks the matches. It does not scroll, and no match is active yet: `activeIndex` is `-1`.
+- `api.findNext` and `api.findPrevious` make a match active, scroll to it, and focus its cell. After the last match they start
+  again at the first.
+- `api.clearFind` removes the marks.
+- `api.getFindState` returns `text`, `totalMatches`, and `activeIndex` when you need them outside the event.
+
+<Note title="Stepping moves the focus">
+The grid focuses the matching cell in the next animation frame, so the search box loses the keyboard. That is what the
+`requestAnimationFrame` line above is for. Leave it out if you want people to land in the grid.
+</Note>
+
+## What it searches
+
+Find looks for the text anywhere in a cell and ignores case and the spaces around it. It compares with the formatted value: if a
+`valueFormatter` turns `0.25` into `25%`, search for `25%`.
+
+It covers the rows and columns that the grid displays, whether or not they are scrolled into view. These are left out:
+
+- hidden columns
+- rows inside a collapsed group
+- rows on other pages, with pagination
+- pinned rows
+- text that only a [cell renderer](/docs/display/cell-renderers/) adds
+
+## Keep the marks right when groups open and close
+
+The matches update by themselves when rows, sorting, filters, or columns change. They do not update when a group opens or closes,
+and until they do, the marks can sit on the wrong rows. If your grid has groups, search again at that moment:
+
+```ts
+const searchAgain = () => {
+  const { text } = api.getFindState();
+  if (text) api.setFindText(text);
+};
+api.addEventListener('rowGroupOpened', searchAgain);
+api.addEventListener('expandOrCollapseAll', searchAgain);
+```
+
+## Do not use it with server data
+
+<Note kind="warning" title="Client-side row model only">
+With the infinite and server-side row models, find asks for every row it does not have. In the infinite model it can keep
+requesting blocks for as long as the text is set, because the cache drops old blocks to make room for new ones.
+</Note>
+
+When rows come from a server, search there. Send the text with your request, and let the server return the matching rows.
+
+## Change the colors
+
+Two theme variables set the marks: `--au-find-match-color` for all matches, and `--au-find-active-color` for the active one.
+
+```css
+.au-root {
+  --au-find-match-color: #ffe58f;
+  --au-find-active-color: #ffab5e;
+}
+```
+
+## Next
+
+- [Filtering](/docs/rows/filtering/) hides rows instead of marking cells.
+- [Theme variables](/docs/reference/theme-variables/) lists every color you can set.

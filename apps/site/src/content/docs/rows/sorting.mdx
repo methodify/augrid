@@ -1,0 +1,102 @@
+---
+title: Sorting
+description: Sort by one or more columns, define your own order, and decide where blanks go.
+---
+
+<Example name="rows/sorting" height={380} caption="Best condition first, then oldest first. The small numbers show which column sorts first." />
+
+## Sort from the header
+
+Sorting is on for every column. Click a header to sort ascending, again for descending, and a third time to remove the sort.
+From the keyboard, press <kbd>Enter</kbd> or <kbd>Space</kbd> on a focused header.
+
+To sort by several columns, hold <kbd>Shift</kbd> while you click the second one. A click without <kbd>Shift</kbd> starts over with that column.
+
+```ts options
+multiSortKey: 'ctrl',
+defaultColDef: { sortingOrder: ['desc', 'asc'] },
+columnDefs: [
+  { field: 'customer' },
+  { field: 'history', sortable: false },
+],
+```
+
+- `multiSortKey: 'ctrl'` uses <kbd>Ctrl</kbd> (or <kbd>Command</kbd>) in place of <kbd>Shift</kbd> for clicks. The keyboard still uses <kbd>Shift</kbd>+<kbd>Enter</kbd>.
+- `sortingOrder` lists the steps a header goes through. Leave out `null`, as here, and there is no unsorted step.
+- `sortable: false` turns off sorting for a column.
+
+## Set the starting sort
+
+Put `sort` on the column definition, and `sortIndex` if there is more than one:
+
+```ts options
+columnDefs: [
+  { field: 'status', sort: 'asc', sortIndex: 0 },
+  { field: 'placed', sort: 'desc', sortIndex: 1 },
+],
+```
+
+These count when a column first appears. To change the sort later, use the API:
+
+```ts
+api.setSortModel([
+  { colId: 'status', sort: 'asc' },
+  { colId: 'placed', sort: 'desc' },
+]);
+
+const saved = api.getSortModel(); // same shape, ready to store
+api.setSortModel([]);             // remove all sorting
+```
+
+The order of the array is the order of priority. You can sort by a hidden column.
+`sortChanged` fires after the rows are in their new order.
+
+## Know the default order
+
+The grid sorts values, not formatted text:
+
+| Values | Ascending order |
+|---|---|
+| Numbers, dates | Smallest or earliest first |
+| Booleans | `false`, then `true` |
+| Text | By character code: `Zebra` comes before `apple`, and `Élan` comes last |
+| `null` and `undefined` | First. Descending puts them last. |
+
+An empty string is text, so it comes after `null` and before other text. Rows with equal values keep their original order, in both directions.
+
+For names and other text that people read, set `accentedSort: true`. It ignores the difference between upper and lower case until everything else is equal, and sorts accented letters next to plain ones, following the browser's language. Set it when you create the grid.
+
+## Define your own order
+
+A `comparator` returns a negative number if `a` comes first, a positive number if `b` does, and 0 for a tie. Write it for ascending order. The grid reverses the result for descending.
+
+```ts
+const rank: Record<string, number> = { Pending: 0, Packed: 1, Shipped: 2, Delivered: 3 };
+
+api.setGridOption('columnDefs', [
+  { field: 'id' },
+  { field: 'status', comparator: (a, b) => rank[String(a)]! - rank[String(b)]! },
+]);
+```
+
+A comparator receives blanks too, so handle `null` if the column can contain it. The third and fourth arguments are the row nodes, for when the order depends on other columns.
+
+## Keep blanks at the end
+
+By default, blanks change ends with the direction. To keep them last in both, use the fifth argument to cancel the reversal:
+
+<Example name="rows/sorting-blanks" height={375} caption="Both grids sort by year. Click the first header of each to reverse it. On the right, blanks stay at the bottom." />
+
+## Know when rows move
+
+The grid sorts again after every edit and every transaction. If someone edits a value in the sorted column, the row moves as soon as they commit.
+
+With grouped rows, each level sorts on its own: groups by their key or total, and leaf rows inside their group. See [Grouping and aggregation](/docs/rows/grouping/).
+
+With [infinite scrolling](/docs/server/infinite-scrolling/) and [server-side rows](/docs/server/server-side-rows/), the grid doesn't sort. It sends the sort model to your datasource, and comparators don't run.
+
+## Next
+
+- [Filtering](/docs/rows/filtering/)
+- [Saving the layout](/docs/tools/saving-layout/), which includes the sort
+- [Sparklines and in-cell marks](/docs/display/sparklines/), which sort by a summary of the series

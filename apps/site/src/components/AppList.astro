@@ -1,0 +1,29 @@
+---
+/** The mock applications with their screenshots. */
+import Shot from './Shot.astro';
+import { DEMOS } from '../demos';
+import '../styles/app-list.css';
+interface Props {
+  /** Load the first images at once, when the list is near the top of the page. */
+  eager?: boolean;
+  level?: 2 | 3;
+}
+const { eager = false, level = 3 } = Astro.props;
+const Heading = `h${level}` as 'h2' | 'h3';
+const alts: Record<string, string> = {
+  close: 'The month-end close application: cost centers with budget, actual, and variance.',
+  power: 'The power desk application: delivery periods with live prices and positions.',
+  harbor: 'The berth plan application: ships by berth with their arrival and departure.',
+  sky: 'The star catalog application: a table of stars and a map of the sky.',
+};
+---
+
+<ul class="app-list">
+  {DEMOS.filter((d) => d.kind === 'app').map((d, i) => (
+    <li>
+      <Shot name={`app-${d.slug}`} alt={alts[d.slug] ?? d.title} eager={eager && i < 2} />
+      <Heading><a href={`/demos/${d.slug}/`}>{d.title}</a></Heading>
+      <p>{d.blurb}</p>
+    </li>
+  ))}
+</ul>

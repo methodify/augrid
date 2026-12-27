@@ -1,0 +1,12 @@
+---
+import App from '../../layouts/App.astro';
+import { Harbor } from '../../apps/harbor/Harbor';
+---
+
+<App
+  title="Berth plan"
+  description="One shift at a container terminal. Drag a ship, add a crane, or change a berth, and every time that depends on it moves."
+  docs={[['rows/master-detail', 'Master and detail'], ['rows/row-dragging', 'Row dragging'], ['display/cell-states', 'Cell states']]}
+>
+  <Harbor client:only="react" />
+</App>

@@ -1,0 +1,137 @@
+---
+title: Tooltips
+description: Show the full text of a cell, an explanation, or a card of your own when the pointer rests on it.
+---
+
+<Example name="display/tooltips" height={225} caption="Rest the pointer on Condition for the full text, on Insured for to see who covers it, and on Humidity for a card." />
+
+## Add a tooltip
+
+If the text is already in the row, name the field. If you need to build it, use a function.
+
+```ts column
+field: 'notes',
+tooltipField: 'notes',
+```
+
+```ts column
+field: 'total',
+tooltipValueGetter: (p) => (p.data ? `${p.data.quantity} × ${p.data.price}` : null),
+```
+
+When the text is empty or `null`, there is no tooltip. If you set both, `tooltipField` wins. Line breaks in the text are kept.
+
+For a column header, set `headerTooltip` to a string. The browser shows that one as a native tooltip, so it doesn't use your theme or your delay.
+
+## Show your own content
+
+Give the column a `tooltipComponent`. The grid handles the delay, the position, and the edges of the window. You build what is inside.
+
+<Shot name="tooltip-card" alt="A dark card under a humidity reading of 58 percent. It says Too humid, and shows the agreed range of 45 to 55 percent as a green segment, with a marker to its right." caption="A component tooltip under the cell it belongs to." />
+
+<Tabs labels={['TypeScript', 'React']}>
+<div>
+
+```ts
+import type { ColDef, TooltipComp, TooltipCompParams } from '@augrid/core';
+
+class NoteCard implements TooltipComp<Order> {
+  init(p: TooltipCompParams<Order>) {
+    const el = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = p.data?.customer ?? '';
+    el.append(title, document.createElement('br'), p.tip ?? '');
+    return el;
+  }
+}
+
+const column: ColDef<Order> = {
+  field: 'total',
+  tooltipField: 'notes',
+  tooltipComponent: NoteCard,
+};
+```
+
+</div>
+<div>
+
+```tsx
+import { reactComponent } from '@augrid/react';
+import type { ColDef, TooltipCompParams } from '@augrid/core';
+
+const NoteCard = ({ data, tip }: TooltipCompParams<Order>) => (
+  <div>
+    <strong>{data?.customer}</strong>
+    <br />
+    {tip}
+  </div>
+);
+
+const column: ColDef<Order> = {
+  field: 'total',
+  tooltipField: 'notes',
+  tooltipComponent: reactComponent(NoteCard),
+};
+```
+
+</div>
+</Tabs>
+
+The text from `tooltipField` or `tooltipValueGetter` arrives as `tip`. It also decides whether the card shows: with no text, there is no card. If the column has a component and neither of those options, the card shows on every cell in the column.
+
+## Set the delay
+
+`tooltipShowDelay` is the time in milliseconds that the pointer must rest on a cell. The default is 600. It applies to the whole grid.
+
+## Keep a card open for links and buttons
+
+A tooltip closes when the pointer leaves its cell. To let people move into it, set `tooltipInteraction`, and let the pointer reach your content:
+
+```ts
+import type { TooltipComp } from '@augrid/core';
+
+class LinkCard implements TooltipComp<Order> {
+  init() {
+    const el = document.createElement('div');
+    el.style.pointerEvents = 'auto';
+    const a = document.createElement('a');
+    a.href = '/help';
+    a.textContent = 'How is this calculated?';
+    el.append(a);
+    return el;
+  }
+}
+api.setGridOption('tooltipInteraction', true);
+```
+
+<Note kind="warning" title="pointer-events is required">
+The tooltip's own element ignores the pointer. Without `pointer-events: auto` on your content, the tooltip closes when the pointer leaves the cell, even with `tooltipInteraction` on.
+</Note>
+
+## Style tooltips
+
+The grid adds tooltips to the end of `<body>`, so they can extend past the edge of the grid. A theme set on the grid does not reach them there. Set their colors on the page:
+
+```css
+:root {
+  --au-tooltip-background-color: #14342b;
+  --au-tooltip-foreground-color: #ffffff;
+}
+```
+
+For anything else, style the class `au-tooltip`, or the content of your component.
+
+## Limits
+
+- Tooltips need a pointer that can hover. Keyboard focus doesn't open them, so never make one the only place to find something.
+- In a column with a series [sparkline](/docs/display/sparklines/), the point readout takes the place of the tooltip. Set `suppressInteraction: true` on the sparkline to get the tooltip back. Columns with `bar`, `bullet`, or `delta` show tooltips as usual.
+- Hovering a pinned top or bottom row shows the tooltip of the scrolling row with the same index. In columns with tooltips, avoid relying on them for [pinned rows](/docs/rows/pinned-rows-and-pagination/).
+- In group rows, `data` is undefined and `value` is the aggregated value.
+
+If you need a card that you open and place yourself, listen to `cellMouseOver` and `cellMouseOut`. They fire whether or not the column has a tooltip.
+
+## Next
+
+- [Cell states](/docs/display/cell-states/), to mark the cells worth hovering
+- [Accessibility](/docs/production/accessibility/)
+- [Tooltip options in the reference](/docs/reference/column-definitions/#tooltipComponent)

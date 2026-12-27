@@ -1,0 +1,69 @@
+---
+---
+
+<dialog class="search" aria-label="Search the documentation">
+  <form method="dialog" class="search-form">
+    <input type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false" />
+    <button type="submit" value="cancel">Close</button>
+  </form>
+  <ul class="search-results"></ul>
+  <p class="search-status" role="status">Type to search guides, options, events, and API methods.</p>
+</dialog>
+
+<script>
+  interface Hit { url: string; excerpt: string; meta: { title: string }; sub_results?: { title: string; url: string; excerpt: string }[] }
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.search')!;
+  const input = dialog.querySelector('input')!;
+  const list = dialog.querySelector('.search-results')!;
+  const status = dialog.querySelector('.search-status')!;
+  let engine: { search(q: string): Promise<{ results: { data(): Promise<Hit> }[] }> } | null = null;
+  const open = async () => {
+    dialog.showModal();
+    input.select();
+    // The index is written after the build, so this path only exists on the built site.
+    const path = '/pagefind/pagefind.js';
+    engine ??= await import(/* @vite-ignore */ path).catch(() => null);
+    if (!engine) status.textContent = 'Search is available on the published site.';
+  };
+  document.querySelectorAll('[data-search-open]').forEach((b) => b.addEventListener('click', open));
+  document.addEventListener('keydown', (e) => {
+    const typing = (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable], .au-root');
+    if ((e.key === '/' && !typing) || (e.key === 'k' && (e.metaKey || e.ctrlKey))) {
+      e.preventDefault();
+      if (!dialog.open) void open();
+    }
+  });
+  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+  let run = 0;
+  input.addEventListener('input', async () => {
+    const mine = ++run;
+    const q = input.value.trim();
+    if (!q || !engine) return void list.replaceChildren();
+    const found = await engine.search(q);
+    const hits = await Promise.all(found.results.slice(0, 8).map((r) => r.data()));
+    if (mine !== run) return; // a later keystroke already answered
+    list.replaceChildren(
+      ...hits.map((h) => {
+        const best = h.sub_results?.find((s) => s.title !== h.meta.title) ?? null;
+        const li = document.createElement('li');
+        const a = document.createElement('a');
+        a.href = best?.url ?? h.url;
+        const t = document.createElement('strong');
+        t.textContent = best ? `${h.meta.title}: ${best.title}` : h.meta.title;
+        const x = document.createElement('span');
+        x.innerHTML = best?.excerpt ?? h.excerpt; // Pagefind's own escaped excerpt with <mark>
+        a.append(t, x);
+        li.append(a);
+        return li;
+      }),
+    );
+    status.textContent = hits.length ? `${found.results.length} pages found` : `Nothing matches “${q}”. Try an option name, such as rowSelection.`;
+  });
+  dialog.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const stops = [input, ...list.querySelectorAll('a')] as HTMLElement[];
+    const i = stops.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1);
+    stops[Math.max(0, Math.min(stops.length - 1, i))]?.focus();
+    e.preventDefault();
+  });
+</script>

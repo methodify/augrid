@@ -1,0 +1,120 @@
+---
+title: Pivoting
+description: Turn the values of a column into columns of their own, with totals where rows and columns meet.
+---
+
+<Example name="rows/pivoting" height={400} caption="Output by country and quarter. Switch the layout, or turn pivot mode off to see the same data as groups." />
+
+## Set up a pivot
+
+A pivot needs three kinds of column, and `pivotMode`:
+
+```ts options
+pivotMode: true,
+columnDefs: [
+  { field: 'country', rowGroup: true },
+  { field: 'status', pivot: true },
+  { field: 'total', aggFunc: 'sum' },
+],
+```
+
+- `rowGroup` columns become the rows.
+- `pivot` columns become the column headers, one for each different value.
+- Columns with an `aggFunc` fill the cells.
+
+The grid shows only these. Other columns, and the leaf rows, stay hidden while pivot mode is on.
+If pivot mode is on and no column has `pivot`, only the group column appears.
+
+With several `pivot` columns, the headers nest: year above quarter in the example. `pivotIndex` sets the order. With several value columns, each pivot value gets one column for each of them.
+
+Pivoting works on the client-side row model. The server-side row model has no pivoting.
+
+## Change the pivot from code
+
+```ts
+api.setGridOption('pivotMode', true);
+
+api.applyColumnState({
+  state: [
+    { colId: 'country', rowGroup: false, pivot: true },
+    { colId: 'status', rowGroup: true, pivot: false },
+  ],
+});
+api.refreshHeader();
+```
+
+Columns you don't mention keep their role. To let people do this by dragging, turn on the [side bar](/docs/tools/side-bar/).
+
+{/* Library bug (0.13.1): neither applyColumnState nor setSecondaryColumns marks the header dirty. Remove this note, and the refreshHeader() calls here and in the example, when fixed. */}
+<Note kind="warning" title="Redraw the header when the pivot columns change">
+The header doesn't follow on its own in two cases: after `applyColumnState()`, and when new data adds a pivot value or takes the last row of one away. The cells change, but the headers above them are the old ones. Call `api.refreshHeader()` after either.
+</Note>
+
+## Format the result
+
+Pivot columns are generated, so you style them through the value column they come from. They take over its width, formatter, renderer, cell classes and styles, tooltip callbacks, and editor settings:
+
+```ts options
+suppressAggFuncInHeader: true,
+columnDefs: [
+  { field: 'country', rowGroup: true },
+  { field: 'status', pivot: true },
+  {
+    field: 'total',
+    headerName: 'Value',
+    width: 110,
+    aggFunc: 'sum',
+    valueFormatter: (p) => (p.value == null ? '–' : Number(p.value).toFixed(0)),
+  },
+],
+```
+
+A cell is empty when no row has that combination, so formatters and renderers must accept `undefined`.
+`tooltipField` isn't taken over, because an aggregated cell has no row data to read.
+
+`api.getPivotResultColumns()` returns the generated columns. Their IDs are stable for the same pivot value and value column, but treat the ID as opaque. To learn what a cell stands for, ask for its context:
+
+```ts
+const column = api.getPivotResultColumns()[0];
+const cell = column && api.getPivotCellContext(0, column.getColId());
+
+console.log(cell?.rowKeys);       // [{ colId: 'country', key: 'Chile' }]
+console.log(cell?.pivotKeys);     // [{ colId: 'status', key: 'Packed' }]
+console.log(cell?.getLeafRows()); // the rows behind the number
+```
+
+## Order the pivot columns
+
+Pivot values sort as text, in ascending order. `'10'` therefore comes before `'9'`, and month names come out alphabetically. No option changes the order.
+Give the pivot column values that sort correctly as text:
+
+```ts column
+colId: 'month',
+pivot: true,
+valueGetter: (p) => p.data && `${p.data.placed.getFullYear()}-${String(p.data.placed.getMonth() + 1).padStart(2, '0')}`,
+```
+
+This value is also the header text. A `valueFormatter` on a pivot column doesn't change it.
+
+## Add totals
+
+`grandTotalRow` adds a total under the pivot columns, and `groupTotalRow` adds one to each open group.
+
+There is no total *column*. The grid does calculate one figure for each whole row, which you can read by the ID of the value column:
+
+```ts
+const total = api.getCellValue(node, 'total');
+```
+
+## Read before you ship
+
+- The deepest group level has no arrow, because there are no leaf rows to open.
+- Sort by any pivot column as you would by another. Filters apply to the rows before they are pivoted.
+- After a filter, cells that were already drawn keep their old totals until you call `api.refreshCells()`. See [Repaint totals](/docs/rows/grouping/#repaint-totals-after-a-filter-or-an-edit).
+- Every different pivot value is a column. Pivot by a column with few values, not by an ID.
+
+## Next
+
+- [Editable pivot](/docs/server/editable-pivot/) to type into the totals.
+- [Grouping and aggregation](/docs/rows/grouping/) for the functions behind the cells.
+- [Excel export](/docs/tools/excel-export/) to take the pivot with its nested headers.

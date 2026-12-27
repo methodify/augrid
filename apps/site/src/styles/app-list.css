@@ -1,0 +1,14 @@
+/* The mock applications, on the landing page and at the top of the demos page. */
+.app-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(36px, 4.4vw, 64px) clamp(20px, 2.6vw, 40px); margin: clamp(32px, 4vw, 56px) 0 0; padding: 0; list-style: none; }
+.app-list li { position: relative; display: flex; flex-direction: column; }
+.app-list .shot { border: 1px solid var(--rule); border-top: 2px solid var(--ink); }
+.app-list .shot img { aspect-ratio: 16 / 10; object-fit: cover; object-position: left top; }
+[data-theme='light'] .app-list .shot .only-light, [data-theme='dark'] .app-list .shot .only-dark { display: block; }
+.app-list :is(h2, h3) { margin-top: 18px; font: 800 34px/1 var(--display); }
+.app-list :is(h2, h3) a { text-decoration: none; }
+.app-list :is(h2, h3) a::after { position: absolute; inset: 0; content: ''; }
+.app-list li:hover h3 a { text-decoration: underline; text-decoration-thickness: 3px; }
+.app-list li:has(a:focus-visible) { outline: 3px solid var(--ink); outline-offset: 6px; }
+.app-list :is(h2, h3) a:focus-visible { outline: 0; }
+.app-list p { max-width: 56ch; margin-top: 7px; }
+@media (max-width: 860px) { .app-list { grid-template-columns: minmax(0, 1fr); } }

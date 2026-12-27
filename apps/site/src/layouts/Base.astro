@@ -1,0 +1,61 @@
+---
+import '../styles/site.css';
+import Header from '../components/Header.astro';
+import Search from '../components/Search.astro';
+interface Props {
+  title: string;
+  description: string;
+  /** Adds a class to <body> for page-specific layout. */
+  page?: string;
+  bare?: boolean;
+  noindex?: boolean;
+}
+const { title, description, page, bare = false, noindex = false } = Astro.props;
+const url = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={url.href} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/sofia-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/sofia-sans-extra-condensed-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content={page === 'home' ? '#ffd400' : '#ffffff'} data-light={page === 'home' ? '#ffd400' : '#ffffff'} data-dark={page === 'home' ? '#12235c' : '#0a1330'} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={url.href} />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content={new URL('/og.png', Astro.site).href} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {noindex && <meta name="robots" content="noindex" />}
+    <script is:inline>
+      // Before first paint, so a saved choice never flashes the other scheme.
+      (() => {
+        const media = matchMedia('(prefers-color-scheme: dark)');
+        const set = () => {
+          const saved = localStorage.getItem('au-theme');
+          const theme = saved || (media.matches ? 'dark' : 'light');
+          document.documentElement.dataset.theme = theme;
+        };
+        // The browser's own bar follows the page, whoever changes the theme.
+        const bar = document.querySelector('meta[name=theme-color]');
+        const tint = () => bar.setAttribute('content', bar.dataset[document.documentElement.dataset.theme]);
+        new MutationObserver(tint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+        set();
+        tint();
+        media.addEventListener('change', set);
+      })();
+    </script>
+  </head>
+  <body class={page}>
+    {!bare && <a class="skip" href="#main">Skip to content</a>}
+    {!bare && <Header />}
+    <slot />
+    {!bare && <Search />}
+  </body>
+</html>

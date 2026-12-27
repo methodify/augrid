@@ -1,0 +1,145 @@
+---
+title: Web component and other frameworks
+description: Use the grid as an HTML element, or wrap it in a Vue, Svelte, or other component.
+---
+
+<Example name="start/web-component" height={340} caption="An au-grid element with editable tonnages. It sorts, filters, and edits like any other grid." />
+
+There are two ways to use the grid without React. For HTML pages and tools that expect elements, use `<au-grid>`. For a framework with components, call `createGrid()` in one of your own: you get typed rows and full control over when the grid is created and removed.
+
+## Use the element
+
+The core package contains the element. Register it, then set its options:
+
+```html
+<au-grid id="berths" style="height: 480px"></au-grid>
+```
+
+```ts
+import { defineAuGridElement, type AuGridElement } from '@augrid/core';
+
+defineAuGridElement();
+
+const el = document.querySelector<AuGridElement>('#berths')!;
+el.gridOptions = {
+  rowData: rows,
+  columnDefs: [{ field: 'customer', flex: 1 }, { field: 'quantity', editable: true }],
+};
+el.api!.setSortModel([{ colId: 'quantity', sort: 'desc' }]);
+```
+
+Give the element a height. Options contain functions and arrays, so they are a property, not HTML attributes.
+
+<Note kind="warning" title="Register before you set options">
+If your code sets `gridOptions` before `defineAuGridElement()` has run, the grid never appears, and there is no error.
+</Note>
+
+### Wait for the API
+
+`el.api` is `null` until the element is in the page and has its options. If other code sets them, listen for `gridready`:
+
+```ts
+import type { GridApi } from '@augrid/core';
+
+document.querySelector('#berths')!.addEventListener('gridready', (event) => {
+  const { api } = (event as CustomEvent<{ api: GridApi }>).detail;
+  api.sizeColumnsToFit();
+});
+```
+
+This event doesn't bubble, so listen on the element itself. For all other events, use `api.addEventListener()` or the `on` options.
+
+### Change options later
+
+Call `el.api.setGridOption()`. If you assign `gridOptions` again, or move the element to another place in the page, the grid is removed and created again. It then loses its sort, selection, and scroll position.
+
+Removing the element from the page also removes the grid and its listeners. In a shadow root, the grid adds its styles to that root, so you have nothing to configure.
+
+## Wrap it in your framework
+
+A wrapper has three jobs: create the grid when its element exists, pass on new rows, and call `destroy()` at the end.
+
+<Tabs labels={['Vue', 'Svelte', 'No framework']}>
+<div>
+
+```vue
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { createGrid, type GridApi } from '@augrid/core';
+
+interface Berth { id: string; vessel: string; meters: number }
+
+const props = defineProps<{ berths: Berth[] }>();
+const host = useTemplateRef<HTMLElement>('host');
+const api = shallowRef<GridApi<Berth>>();
+
+onMounted(() => {
+  api.value = createGrid<Berth>(host.value!, {
+    rowData: props.berths,
+    getRowId: (params) => params.data.id,
+    columnDefs: [{ field: 'id' }, { field: 'vessel' }, { field: 'meters', editable: true }],
+  });
+});
+watch(() => props.berths, (rows) => api.value?.setGridOption('rowData', rows));
+onBeforeUnmount(() => api.value?.destroy());
+</script>
+
+<template>
+  <div ref="host" style="height: 480px"></div>
+</template>
+```
+
+</div>
+<div>
+
+```svelte
+<script lang="ts">
+  import { createGrid, type GridApi } from '@augrid/core';
+
+  interface Berth { id: string; vessel: string; meters: number }
+
+  let { berths }: { berths: Berth[] } = $props();
+  let api: GridApi<Berth> | undefined;
+
+  function grid(node: HTMLElement) {
+    api = createGrid<Berth>(node, {
+      getRowId: (params) => params.data.id,
+      columnDefs: [{ field: 'id' }, { field: 'vessel' }, { field: 'meters', editable: true }],
+    });
+    return () => api?.destroy();
+  }
+
+  $effect(() => {
+    api?.setGridOption('rowData', berths);
+  });
+</script>
+
+<div style="height: 480px" {@attach grid}></div>
+```
+
+</div>
+<div>
+
+```ts
+import { createGrid } from '@augrid/core';
+
+const grid = createGrid(host, { columnDefs, getRowId: (params) => params.data.id });
+
+grid.setGridOption('rowData', await server.loadOrders());
+
+// When the page or panel closes:
+grid.destroy();
+```
+
+</div>
+</Tabs>
+
+In Vue, hold rows in a `shallowRef`, not a `ref`. A `ref` wraps every row in a proxy, and the grid reads rows many times. Replace the array when rows change, because neither the watcher nor the grid sees a change inside it.
+
+With these wrappers, an edit changes the row object in your data. To make the change yourself, set `readOnlyEdit` and handle `onCellEditRequest`. See [Server write-back](/docs/editing/write-back/).
+
+To use your framework's components inside cells, mount them in a [cell renderer](/docs/display/cell-renderers/). Only React has a ready-made adapter.
+
+## Render on a server
+
+You can import `@augrid/core` where there is no DOM, and `defineAuGridElement()` does nothing there. `createGrid()` needs a browser, so call it in a hook that runs only there, such as `onMounted`.

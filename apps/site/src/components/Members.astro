@@ -1,0 +1,102 @@
+---
+/** Options, methods, or events, as a definition list grouped by topic. */
+import type { MemberGroup } from '../lib/reference';
+import { prose, slugOf, typeHtml } from '../lib/reference-html';
+interface Props {
+  groups: MemberGroup[];
+  kind?: 'option' | 'method' | 'event';
+}
+const { groups, kind = 'option' } = Astro.props;
+const total = groups.reduce((n, g) => n + g.members.length, 0);
+const noun = { option: 'options', method: 'methods', event: 'events' }[kind];
+
+/** Split at `sep` outside brackets, strings, and arrows. */
+function split(s: string, sep: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  let quote = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    if (quote) { if (c === quote) quote = ''; continue; }
+    if (c === "'" || c === '"') quote = c;
+    else if ('([{<'.includes(c)) depth++;
+    else if (')]}'.includes(c) || (c === '>' && s[i - 1] !== '=')) depth--;
+    else if (c === sep && depth === 0) { out.push(s.slice(from, i)); from = i + 1; }
+  }
+  return [...out, s.slice(from)].map((p) => p.trim()).filter(Boolean);
+}
+/** Long one-line types read better with one parameter, or one alternative, to a line. */
+function layout(type: string): string {
+  if (type.includes('\n') || type.length <= 68) return type;
+  const alternatives = split(type, '|');
+  if (alternatives.length > 1) return alternatives.map((a) => `| ${a}`).join('\n');
+  const open = type.indexOf('(');
+  let depth = 0;
+  let close = -1;
+  for (let i = open; open >= 0 && i < type.length; i++) {
+    if (type[i] === '(') depth++;
+    if (type[i] === ')' && --depth === 0) { close = i; break; }
+  }
+  if (close < 0 || !type.slice(close).startsWith(') =>')) return type;
+  const params = split(type.slice(open + 1, close), ',');
+  if (!params.length) return type;
+  return `${type.slice(0, open)}(\n${params.map((p) => `  ${p},`).join('\n')}\n${type.slice(close)}`;
+}
+---
+
+<ref-list>
+  <div class="ref-tools" data-pagefind-ignore>
+    <label>Find in {total} {noun}<input type="search" autocomplete="off" spellcheck="false" placeholder="Name or description" /></label>
+    <p class="ref-count" role="status"></p>
+  </div>
+  {groups.map((g) => (
+    <section class="ref-group">
+      <h2 id={slugOf(g.title)}>{g.title}</h2>
+      <dl class="ref">
+        {g.members.map((m) => (
+          <div class="ref-item">
+            <dt id={m.name}>
+              <a href={`#${m.name}`}><code set:html={m.name.replace(/([a-z])([A-Z])/g, '$1<wbr>$2')} /></a>
+              {kind !== 'event' && !m.optional && kind === 'option' && <span class="ref-required">required</span>}
+            </dt>
+            <dd>
+              <code class="ref-type" set:html={typeHtml(layout(m.type))} />
+              {m.doc && <div class="ref-doc" set:html={prose(m.doc)} />}
+              {m.defaultValue && <p class="ref-default">Default: <span set:html={prose(m.defaultValue, true)} /></p>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  ))}
+</ref-list>
+
+<script>
+  class RefList extends HTMLElement {
+    connectedCallback() {
+      const input = this.querySelector('input')!;
+      const count = this.querySelector('.ref-count')!;
+      const items = [...this.querySelectorAll<HTMLElement>('.ref-item')].map((el) => ({ el, name: el.querySelector('dt')!.textContent!.toLowerCase(), text: el.textContent!.toLowerCase() }));
+      const groups = [...this.querySelectorAll<HTMLElement>('.ref-group')];
+      input.addEventListener('input', () => {
+        const q = input.value.trim().toLowerCase();
+        const byName = items.filter((i) => i.name.includes(q));
+        // A name match is what people nearly always mean; fall back to descriptions.
+        const hits = new Set(byName.length ? byName : items.filter((i) => i.text.includes(q)));
+        for (const i of items) i.el.hidden = !hits.has(i);
+        for (const g of groups) g.hidden = !g.querySelector('.ref-item:not([hidden])');
+        count.textContent = !q ? '' : hits.size ? `${hits.size} shown` : 'Nothing matches. Try part of the name, such as “row”.';
+      });
+      // A link to one entry has to work even while the list is filtered.
+      addEventListener('hashchange', () => {
+        const target = document.getElementById(location.hash.slice(1));
+        if (!target?.closest('[hidden]')) return;
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+        target.scrollIntoView();
+      });
+    }
+  }
+  customElements.define('ref-list', RefList);
+</script>

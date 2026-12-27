@@ -1,0 +1,103 @@
+---
+title: Side bar
+description: Give people a panel to show, group, and pivot columns, and another to filter.
+---
+
+<Example name="tools/side-bar" height={600} caption="Drag Status from the list to Row groups, or remove a chip with its cross. The Filters tab opens the other panel." />
+
+The side bar sits beside the rows and holds two panels: **Columns** and **Filters**. Turn it on with one option.
+
+```ts options
+sideBar: true,
+```
+
+That shows both tabs, closed, on the right. For anything else, pass a panel name or an object:
+
+```ts options
+sideBar: {
+  panels: ['filters', 'columns'],
+  defaultOpen: 'columns',
+  position: 'left',
+},
+```
+
+Those are the only two panels. You cannot add your own; put custom controls next to the grid and drive it through the
+[grid API](/docs/reference/grid-api/).
+
+## Let people arrange the columns
+
+<Shot name="tools-side-bar-columns" alt="The Columns panel open beside a pivot table. It has a search box, a checkbox for each of seven columns, and three drop zones: Row groups holds District, Values holds sum of Trips, and Column labels holds Power." caption="The Columns panel in pivot mode, with one chip in each zone." />
+
+The checkboxes show and hide columns, and the search box shortens a long list. A column with `lockVisible` keeps its checkbox, disabled.
+
+Below the list are the drop zones. Dropping a column on one changes the grid at once:
+
+| Zone | Effect | Same as |
+|---|---|---|
+| **Row groups** | Groups rows by the column | `rowGroup` |
+| **Values** | Aggregates the column | `aggFunc` |
+| **Column labels** | Makes one column per distinct value. Shown only in pivot mode | `pivot` |
+
+You can also drag a chip from one zone to another, which moves it. The cross on a chip removes it.
+
+Some behavior to plan for:
+
+- A column dropped on **Values** uses the `aggFunc` from its column definition, or `'sum'` when it has none. The panel has no
+  control for choosing another function, so set `aggFunc` on every column where a sum is wrong.
+- A chip lands at the end of its zone. To change the order of two groups, remove the first and add it again.
+- Every column can go in every zone. No option keeps one out.
+- In pivot mode the checkboxes have no visible effect, because the grid shows the group column and the pivot result columns.
+
+## Switch pivot mode on and off
+
+The panel has no pivot switch. Add one of your own:
+
+```ts
+const toggle = document.createElement('button');
+toggle.textContent = 'Pivot';
+toggle.addEventListener('click', () => {
+  api.setGridOption('pivotMode', !api.isPivotMode());
+});
+```
+
+The **Column labels** zone appears and disappears with it. The columns in it stay assigned for the next time.
+
+## Let people filter
+
+<Shot name="tools-side-bar-filters" alt="The Filters panel open beside a pivot table. Every column has a labeled filter input. The District input contains the text hill, a dot marks it as active, and the pivot shows only the Hilltop row." caption="A filter on a column that is grouped away still works from here." />
+
+The panel lists every column that has a `filter`, including hidden ones. The inputs are the same as the ones in the filter row
+under the header, and they stay in step. A dot marks each active filter, and the cross beside it clears that one.
+
+## Drive it from code
+
+```ts
+api.openToolPanel('filters');
+api.getOpenedToolPanel(); // 'filters'
+api.closeToolPanel();
+
+api.setSideBarVisible(false); // hides the tabs too
+```
+
+`api.openToolPanel` also shows a side bar that you hid. `toolPanelVisibleChanged` fires when a panel opens or closes, with the
+panel's name or `null` in `open`.
+
+These methods do nothing unless the `sideBar` option is set. The open panel is not part of `api.getState()`. If you want to
+restore it, save the value of `api.getOpenedToolPanel()` yourself.
+
+## With the keyboard
+
+<kbd>Tab</kbd> reaches the panel tabs, and <kbd>Enter</kbd> or <kbd>Space</kbd> opens or closes one. The search box, the
+checkboxes, and the filter inputs are ordinary form controls. The drop zones need a pointer. For people who cannot drag, give
+the same choices as buttons that call `api.applyColumnState`:
+
+```ts
+api.applyColumnState({
+  state: [{ colId: 'country', rowGroup: true, rowGroupIndex: 0 }],
+});
+```
+
+## Next
+
+- [Pivoting](/docs/rows/pivoting/) and [Grouping and aggregation](/docs/rows/grouping/) explain what the zones set up.
+- [Saving the layout](/docs/tools/saving-layout/) keeps an arrangement between visits.

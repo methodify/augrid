@@ -1,0 +1,126 @@
+---
+title: Headers and column groups
+description: Put columns under shared headings, mark a boundary between them, and replace a header with your own.
+---
+
+<Example name="columns/headers" height={380} caption="Quarters are column groups. An overline, a shaded ground, and a double rule separate measured months from the forecast." />
+
+## Set the label
+
+Set `headerName`. Without it, the grid builds a label from the last part of `field`. `headerTooltip` adds a browser tooltip, and `headerClass` adds a CSS class.
+
+```ts column
+field: 'quantity',
+headerName: 'Units',
+headerTooltip: 'Units ordered, before returns',
+```
+
+`headerHeight` sets the height of each header level for the whole grid. Labels stay on one line and end in "…" when they don't fit.
+
+## Group columns
+
+A group is an object with `children` in place of a `field`. Groups can contain groups:
+
+```ts options
+columnDefs: [
+  { field: 'id', pinned: 'left' },
+  {
+    headerName: 'Order',
+    children: [
+      { field: 'customer' },
+      { headerName: 'Amount', children: [{ field: 'quantity' }, { field: 'total' }] },
+    ],
+  },
+],
+```
+
+A column outside any group gets a header as tall as all the levels together. A group whose columns are all hidden disappears. If you pin some of its columns, the heading appears once in each area.
+
+Groups are headings only. They can't be collapsed, and clicking one does nothing.
+
+<Note kind="warning" title="Keep grouped columns together">
+The grid doesn't stop anyone from dragging a column out of its group. If that happens, the group heading is drawn over the wrong columns. Set `suppressMovable: true` on the columns in a group, as the example does.
+</Note>
+
+## Mark columns
+
+Three properties separate one set of columns from another. The example uses all of them:
+
+```ts column
+field: 'total',
+headerOverline: 'forecast',
+columnGround: 'color-mix(in srgb, currentColor 6%, transparent)',
+columnRule: { style: 'double', side: 'left' },
+```
+
+- **`headerOverline`** is a small line of text above the label. If any visible column has one, the bottom header level grows by `headerOverlineHeight` (12 pixels) for all columns, so labels stay aligned.
+- **`columnGround`** is a background color for the header and the cells. Row hover, selection, and range tints still show on top of it. Use a translucent color if you want one value to work in light and dark themes.
+- **`columnRule`** is a vertical line from the column's header to the last row. `style` is `solid`, `double`, `dashed`, or `dotted`. You can also set `side`, `width`, and `color`. The line doesn't cross group headings.
+
+Each one also accepts a callback. The grid runs the callbacks when it builds the header. If your own state changes the answer, tell the grid:
+
+```ts
+let currentMonth = 7;
+
+api.setGridOption('columnDefs', [
+  { field: 'total', headerOverline: () => (currentMonth > 7 ? 'closed' : 'open') },
+]);
+
+currentMonth = 8;
+api.refreshHeader();
+```
+
+## Replace a header
+
+When a label and a sort arrow aren't enough, supply a header component. This one shows a unit and has a separate sort button:
+
+<Example name="columns/header-component" height={260} caption="Select a triangle to sort. Hold Shift to add a second column." />
+
+<Tabs labels={['TypeScript', 'React']}>
+<div>
+
+```ts
+import type { HeaderComp, HeaderParams } from '@augrid/core';
+
+class SortHeader implements HeaderComp<Order> {
+  init(params: HeaderParams<Order>): HTMLElement {
+    const button = document.createElement('button');
+    button.textContent = params.displayName;
+    button.onclick = (e) => params.progressSort(e.shiftKey);
+    return button;
+  }
+}
+
+api.setGridOption('columnDefs', [{ field: 'total', headerComponent: SortHeader }]);
+```
+
+</div>
+<div>
+
+```tsx
+import { reactComponent } from '@augrid/react';
+import type { ColDef, HeaderParams } from '@augrid/core';
+
+function SortHeader({ displayName, progressSort }: HeaderParams<Order>) {
+  return <button onClick={(e) => progressSort(e.shiftKey)}>{displayName}</button>;
+}
+
+const total: ColDef<Order> = { field: 'total', headerComponent: reactComponent(SortHeader) };
+```
+
+</div>
+</Tabs>
+
+`progressSort()` moves to the next sort direction, as a click on a standard header does. Pass `true` to keep the other sorted columns.
+
+A component replaces the label, sort arrow, overline, and click-to-sort. It also replaces what a screen reader hears about sorting: the grid doesn't set `aria-sort` on these headers. The menu button, resize handle, and drag-to-move stay.
+
+The grid creates your component again whenever it rebuilds the header, for example when a column is added or moved. A new sort doesn't rebuild it, so listen for `sortChanged` if you show the direction, and remove the listener in `destroy()`.
+
+To hide the menu button, set `suppressHeaderMenuButton` on a column or on the grid.
+
+## Next
+
+- [Column and context menus](/docs/tools/menus/) to change what the header menu offers.
+- [Cell states](/docs/display/cell-states/) to mark single cells in place of whole columns.
+- [Theming and density](/docs/display/theming/) for header colors and heights.

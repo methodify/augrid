@@ -1,0 +1,90 @@
+---
+title: CSV export
+description: Export rows as plain text, and control formatting, separators, and spreadsheet formulas.
+---
+
+<Example name="tools/csv-export" height={500} caption="The text below the grid is the file. Sort, or turn on an option, and watch it change." />
+
+```ts
+api.exportDataAsCsv({ fileName: 'orders.csv' }); // downloads
+const text = api.getDataAsCsv(); // returns the same text
+```
+
+The file has the displayed columns, in order, and the rows that pass the filters, sorted, from every page. If people will open the file
+in Excel, the [Excel export](/docs/tools/excel-export/) serves them better: numbers and dates keep their type there.
+
+## Choose what goes in
+
+| Option | Effect |
+|---|---|
+| `useFormattedValues: false` | Writes stored values in place of formatted text. |
+| `columnSeparator` | Another separator, such as `';'` or `'\t'`. |
+| `onlySelected` | Only the selected rows. |
+| `allColumns` | The visible columns from the column definitions, in place of the displayed ones. Hidden columns stay out. |
+| `skipHeaders` | No header row. |
+| `suppressFormulaEscaping` | Leaves text that looks like a formula as it is. |
+
+For another program, turn formatting off. `$1,898.20` becomes `1898.2`. Dates are the exception: a raw `Date` is written in the long form
+that JavaScript uses, with a time zone. To control it, add a `valueFormatter` to the date column and keep formatted values.
+
+Values that contain a comma, a quotation mark, a line break, or your separator are put in quotation marks. Quotation marks inside a value
+are doubled.
+
+## Why some text starts with an apostrophe
+
+A spreadsheet program that opens a CSV file reads `=1+1` as a formula and not as text. If someone else can type into your data, they can
+store a formula that sends the sheet's contents to another address, and it runs on the computer of whoever opens your export.
+
+So the grid puts an apostrophe before any text, header names included, that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return:
+
+| Stored value | In the file |
+|---|---|
+| `=HYPERLINK("http://…")` | `"'=HYPERLINK(""http://…"")"` |
+| `+2 docks requested` | `'+2 docks requested` |
+| `-5` as a number | `-5` |
+| `-5` as text | `'-5` |
+
+Numbers are safe and stay unchanged, negative ones too.
+
+The apostrophe also ends up on harmless text, such as a phone number that starts with `+`. When a program will read the file, turn this off:
+
+```ts
+const text = api.getDataAsCsv({
+  useFormattedValues: false,
+  suppressFormulaEscaping: true,
+});
+```
+
+<Note kind="warning">Keep the escaping for every file that a person might open in a spreadsheet.</Note>
+
+## Keep accented letters intact
+
+The file is UTF-8 without a byte order mark. Some versions of Excel then read `Zoë` as `ZoÃ«`. If your readers open the file by
+double-clicking it, add the mark and download it yourself:
+
+```ts
+const blob = new Blob(['\ufeff', api.getDataAsCsv()], {
+  type: 'text/csv;charset=utf-8',
+});
+const link = document.createElement('a');
+link.href = URL.createObjectURL(blob);
+link.download = 'orders.csv';
+link.click();
+URL.revokeObjectURL(link.href);
+```
+
+## Groups, pivots, and server data
+
+- **Grouping:** group rows and their totals are left out, and the group column is empty. Pass `allColumns: true` to get the grouping
+  columns themselves. A grouping column with `hide: true` stays out.
+- **Pivot mode:** the pivot result is not exported, and the lines are empty. With `allColumns: true` you get the rows behind it.
+- **Pinned rows** are not exported.
+- **Infinite and server-side row models:** the file has only the header row. Build the file on the server.
+
+**Export to CSV** in the [context menu](/docs/tools/menus/) uses the default options. To give it others, leave out `csvExport` and add an
+item of your own.
+
+## Next
+
+- [Clipboard](/docs/editing/clipboard/) copies a block of cells without a file.
+- [Getting, formatting, and parsing values](/docs/columns/values/) explains formatted and stored values.

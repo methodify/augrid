@@ -1,0 +1,17 @@
+---
+/** One example alone on a page, for screenshots. Not linked or indexed. */
+import Base from '../../layouts/Base.astro';
+export function getStaticPaths() {
+  return Object.keys(import.meta.glob('../../examples/**/*.{ts,tsx}'))
+    .filter((k) => !k.includes('/data/'))
+    .map((k) => ({ params: { name: k.replace(/^.*\/examples\//, '').replace(/\.tsx?$/, '') } }));
+}
+const { name } = Astro.params;
+---
+<Base title="Example" description="A single example." page="frame-page" bare noindex>
+  <main id="main"><div class="example-stage" data-example={name} data-shot></div></main>
+</Base>
+<script>
+  import { bootExamples } from '../../lib/boot-examples';
+  bootExamples();
+</script>

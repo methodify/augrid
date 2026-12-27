@@ -1,0 +1,11 @@
+---
+import Docs from '../../../layouts/Docs.astro';
+import Members from '../../../components/Members.astro';
+import { groups } from '../../../lib/reference';
+import { headingsOf } from '../../../lib/reference-html';
+const g = groups('events.ts', 'GridEventMap', 'Lifecycle');
+---
+<Docs slug="reference/events" title="Events" description="Every event the grid fires, and the type of object each one passes to your handler." headings={headingsOf(g)}>
+  <p>Listen with an <code>on…</code> option, such as <code>onCellClicked</code>, or with <a href="/docs/reference/grid-api/#addEventListener"><code>api.addEventListener('cellClicked', …)</code></a>.</p>
+  <Members groups={g} kind="event" />
+</Docs>

@@ -1,0 +1,61 @@
+---
+/**
+ * Alternatives for the same step, such as TypeScript and React. Usage:
+ * <Tabs labels={['TypeScript', 'React']}><div>…</div><div>…</div></Tabs>
+ * The reader's choice is remembered and applied to every matching tab set.
+ */
+interface Props {
+  labels: string[];
+}
+const { labels } = Astro.props;
+---
+
+<au-tabs class="tabs">
+  <div class="tabs-list" role="tablist" aria-label="Choose a version">
+    {labels.map((l, i) => <button type="button" role="tab" aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}>{l}</button>)}
+  </div>
+  <div class="tabs-panels"><slot /></div>
+</au-tabs>
+
+<script>
+  class AuTabs extends HTMLElement {
+    connectedCallback() {
+      const tabs = [...this.querySelectorAll<HTMLButtonElement>(':scope > .tabs-list > [role=tab]')];
+      const panels = [...this.querySelector('.tabs-panels')!.children] as HTMLElement[];
+      const show = (i: number) => {
+        tabs.forEach((t, j) => {
+          t.setAttribute('aria-selected', String(i === j));
+          t.tabIndex = i === j ? 0 : -1;
+        });
+        panels.forEach((p, j) => (p.hidden = i !== j));
+      };
+      this.querySelector<HTMLElement>('.tabs-panels')!.dataset.on = '';
+      panels.forEach((p, i) => {
+        p.setAttribute('role', 'tabpanel');
+        p.setAttribute('aria-label', tabs[i]?.textContent ?? '');
+      });
+      const pick = (label: string) => {
+        const i = tabs.findIndex((t) => t.textContent === label);
+        if (i >= 0) show(i);
+      };
+      tabs.forEach((t, i) => {
+        t.addEventListener('click', () => {
+          localStorage.setItem('au-tab', t.textContent!);
+          document.dispatchEvent(new CustomEvent('au-tab', { detail: t.textContent }));
+        });
+        t.addEventListener('keydown', (e) => {
+          const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+          if (!d) return;
+          const next = tabs[(i + d + tabs.length) % tabs.length]!;
+          next.click();
+          next.focus();
+        });
+      });
+      document.addEventListener('au-tab', (e) => pick((e as CustomEvent<string>).detail));
+      show(0);
+      const saved = localStorage.getItem('au-tab');
+      if (saved) pick(saved);
+    }
+  }
+  customElements.define('au-tabs', AuTabs);
+</script>

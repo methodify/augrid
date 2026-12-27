@@ -1,0 +1,132 @@
+---
+title: Excel export
+description: Download the grid as an .xlsx workbook with real numbers, dates, number formats, and sparklines.
+---
+
+<Example name="tools/excel-export" height={420} caption="Sort or filter first if you like: the file has the rows and the order you see." />
+
+```ts
+await api.exportDataAsExcel({ fileName: 'orders.xlsx', sheetName: 'Orders' });
+```
+
+That builds the workbook in the browser and downloads it. The export needs no server and no extra package.
+
+## What is in the file
+
+The sheet has the displayed columns, in order, and the rows that pass the filters, sorted, from every page. Pinned rows are not
+exported.
+
+- **Values keep their type.** Numbers, dates, and booleans stay what they are, so people can add them up and sort them. Everything
+  else is text. Text that starts with `=` stays text.
+- **The header row** is bold with a light fill, stays in place when you scroll, and has filter buttons.
+- **Columns pinned to the left** are frozen, and widths follow the grid.
+
+To change which rows and columns go in:
+
+| Option | Effect |
+|---|---|
+| `onlySelected` | Only the selected rows. |
+| `allColumns` | The visible columns from the column definitions, in place of the displayed ones. With grouping or pivoting, this gives you the plain rows. |
+| `skipHeaders` | No header row. |
+| `suppressFreeze` | Nothing is frozen. |
+| `suppressAutoFilter` | No filter buttons. |
+
+## Format the numbers
+
+A `valueFormatter` does not reach the file, because the cell holds the number and not its text. Give the column an Excel number
+format instead:
+
+```ts
+const columns = [
+  { field: 'total', excelNumberFormat: '#,##0.00' },
+  { field: 'quantity', excelNumberFormat: '#,##0' },
+  { field: 'placed', excelNumberFormat: 'd mmm yyyy' },
+];
+```
+
+Without one, dates use `yyyy-mm-dd` and other values use Excel's General format. A date with a time keeps the time in the cell,
+and you need a format such as `yyyy-mm-dd hh:mm` to see it.
+
+If the text is what matters, `useFormattedValues: true` exports the formatted text of every cell, and numbers become text. To change
+a few cells and keep the types, use `processCellForExcel`:
+
+```ts
+await api.exportDataAsExcel({
+  processCellForExcel: ({ value, colId }) => {
+    if (colId === 'status') return String(value).toUpperCase();
+    return value as string | number | boolean | Date | null;
+  },
+});
+```
+
+## Style the header
+
+Colors are ARGB: two digits for opacity, then the usual six.
+
+```ts
+await api.exportDataAsExcel({
+  headerStyle: { fill: 'FF1F3A5F', color: 'FFFFFFFF', align: 'center' },
+});
+```
+
+Only the header has a style. Cell colors, cell states, and custom renderers are not exported.
+
+## Put several sheets in one file
+
+`api.getSheetDataForExcel` returns one sheet and takes the same options. Collect as many as you need, from one grid or from several:
+
+```ts
+await api.exportMultipleSheetsAsExcel({
+  fileName: 'review.xlsx',
+  sheets: [
+    api.getSheetDataForExcel({ sheetName: 'All orders' }),
+    api.getSheetDataForExcel({ sheetName: 'Selected', onlySelected: true }),
+  ],
+});
+```
+
+Each sheet is a snapshot of the grid at the moment of the call. The example above filters the grid to one district, takes a sheet,
+and moves on to the next. Sheet names are cut to 31 characters, characters that Excel rejects become spaces, and a repeated name gets
+a number.
+
+## Export sparklines
+
+A [sparkline](/docs/display/sparklines/) column exports as text by default: its numbers with spaces between them. To get sparklines
+that Excel draws itself, turn on `nativeSparklines`.
+
+```ts
+await api.exportDataAsExcel({ nativeSparklines: true });
+```
+
+<Note title="The numbers are in hidden columns">
+Excel draws a sparkline from cells, so the grid adds one hidden column per point after your last column. A column with ten weeks adds
+ten. The cell with the sparkline is empty. If a program reads the file, it sees the hidden columns too.
+</Note>
+
+Line, area, and band sparklines become lines, columns stay columns, and win/loss stays win/loss. Reference lines are dropped. The marks
+that show one number, such as bars and bullets, export the number.
+
+## Send the file somewhere else
+
+`api.getDataAsExcel` returns the bytes and downloads nothing. Use it to upload the file or attach it to a message:
+
+```ts
+const bytes = await api.getDataAsExcel({ sheetName: 'Orders' });
+const file = new Blob([bytes as BlobPart], {
+  type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+});
+await fetch('/api/reports', { method: 'POST', body: file });
+```
+
+## Groups, pivots, and server data
+
+- **Grouping:** group rows and their totals are left out, and the group column is empty. Pass `allColumns: true` to get the grouping
+  columns themselves. A grouping column with `hide: true` stays out.
+- **Pivot mode:** the pivot result is not exported, and the file has empty rows. With `allColumns: true` you get the rows behind it.
+- **Infinite and server-side row models:** the file has only the rows that are loaded, and the export makes the grid request the others.
+  Build complete exports on the server.
+
+## Next
+
+- [CSV export](/docs/tools/csv-export/) writes plain text for other programs.
+- [Grid API](/docs/reference/grid-api/) lists every export option.

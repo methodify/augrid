@@ -1,0 +1,13 @@
+---
+/** An aside. `kind="warning"` is for things that lose data or surprise people. */
+interface Props {
+  kind?: 'note' | 'warning';
+  title?: string;
+}
+const { kind = 'note', title } = Astro.props;
+---
+
+<aside class:list={['note', `note-${kind}`]}>
+  {title && <p class="note-title">{title}</p>}
+  <slot />
+</aside>

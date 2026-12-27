@@ -1,0 +1,165 @@
+---
+title: Grouping and aggregation
+description: Group rows by one or more columns, total each group, and write your own aggregation function.
+---
+
+<Example name="rows/grouping" height={420} caption="Power stations by country and source. Open a source to see its sites. The load factor is a custom aggregation." />
+
+## Group and total
+
+Set `rowGroup` on the columns to group by, and `aggFunc` on the columns to total:
+
+```ts options
+columnDefs: [
+  { field: 'country', rowGroup: true },
+  { field: 'category', rowGroup: true },
+  { field: 'customer' },
+  { field: 'quantity', aggFunc: 'sum' },
+  { field: 'price', aggFunc: 'avg' },
+],
+groupDefaultExpanded: 1,
+```
+
+The columns group in the order you list them. To use a different order, set `rowGroupIndex`.
+A grouped column leaves the grid, and its values move to a generated *group column* on the left.
+
+`groupDefaultExpanded` is the number of levels that start open: `0` is none, and `-1` is all.
+
+Row grouping on this page belongs to the client-side row model. When a server does the grouping, see [Server-side groups](/docs/server/server-side-rows/).
+
+## Choose an aggregation
+
+| `aggFunc` | Result |
+|---|---|
+| `'sum'`, `'avg'`, `'min'`, `'max'` | Calculated over the numbers. Other values are skipped, and a group without numbers is empty. |
+| `'count'` | Number of rows, including those with an empty value |
+| `'first'`, `'last'` | Value of the first or last row, in data order |
+
+Each group works from all the leaf rows under it, not from the results of its subgroups. An average is therefore a true average at every level.
+Rows that a filter hides don't count.
+
+The header shows the function, as in *sum(Quantity)*. To show only the name, set `suppressAggFuncInHeader: true`.
+
+## Write your own aggregation
+
+An aggregation is a function that receives the values and returns one. To use it by name in several columns, put it in `aggFuncs`:
+
+```ts options
+aggFuncs: {
+  range: ({ values }) => {
+    const numbers = values as number[];
+    return Math.max(...numbers) - Math.min(...numbers);
+  },
+},
+columnDefs: [
+  { field: 'country', rowGroup: true },
+  { field: 'price', aggFunc: 'range' },
+],
+```
+
+You can also set `aggFunc` to the function itself. A name in `aggFuncs` replaces a built-in one with the same name, and an unknown name leaves the group cells empty.
+
+A ratio needs two totals, and adding up percentages gives a wrong answer.
+Return both parts from a `valueGetter`, add them in the aggregation, and divide in the formatter. Leaf rows and groups then share one formatter:
+
+```ts column
+colId: 'averagePrice',
+valueGetter: (p) => p.data && { paid: p.data.total, units: p.data.quantity },
+aggFunc: ({ values }) =>
+  (values as { paid: number; units: number }[]).reduce(
+    (sum, v) => ({ paid: sum.paid + v.paid, units: sum.units + v.units }),
+    { paid: 0, units: 0 },
+  ),
+valueFormatter: (p) => {
+  const v = p.value as { paid: number; units: number } | undefined;
+  return v?.units ? (v.paid / v.units).toFixed(2) : '';
+},
+```
+
+The load factor in the example works this way. It also sets a `comparator`, because the grid can't sort objects by itself.
+
+## Add total rows
+
+```ts options
+groupTotalRow: 'bottom',
+grandTotalRow: 'bottom',
+```
+
+`groupTotalRow` adds a row to each open group, at the `'top'` or `'bottom'`. `grandTotalRow` adds one for the whole grid.
+A grand total needs at least one column with an `aggFunc`. It scrolls with the rows. For a total that stays in view, see [Pinned rows](/docs/rows/pinned-rows-and-pagination/).
+
+## Choose how groups look
+
+<Example name="rows/group-display" height={420} caption="Try each display type, with and without total rows." />
+
+| `groupDisplayType` | What it does |
+|---|---|
+| `'singleColumn'` (default) | One group column for all levels, indented |
+| `'multipleColumns'` | One group column for each level |
+| `'groupRows'` | Each group is a band across the grid with its key and row count. The band shows no totals and ignores `autoGroupColumnDef`. |
+
+If you use `'groupRows'` with total rows, the total rows have no label, because there is no group column to put it in. For groups with figures, use one of the other two.
+
+## Customize the group column
+
+`autoGroupColumnDef` is a column definition for the generated column: its header, width, and pinning.
+To change the text of the group cell, use `innerRenderer`. The arrow, the indent, and the row count stay:
+
+```ts options
+autoGroupColumnDef: {
+  headerName: 'Country',
+  width: 260,
+  pinned: 'left',
+  cellRendererParams: {
+    innerRenderer: (p: { value: unknown; node: { group: boolean } }) =>
+      p.node.group && p.value === '' ? 'No country' : null,
+  },
+},
+```
+
+Return a string, an element, or `null` for the default text. `innerRenderer` must be a plain function, not a class or a React component. A `cellRenderer` here has no effect, and the grid logs a warning.
+
+On a leaf row, a single group column repeats the first data column. To show something else there, return it when `p.node.group` is `false`.
+
+The grid reads `autoGroupColumnDef` when it creates the group column. Changing the option later has no effect.
+
+## Open and close groups
+
+```ts
+api.expandAll();
+api.collapseAll();
+
+api.forEachNode((node) => {
+  if (node.group && node.key === 'Norway') node.setExpanded(true);
+});
+```
+
+From the keyboard, on the group cell, <kbd>→</kbd> opens a group, <kbd>←</kbd> closes it, and <kbd>Enter</kbd> does either. `rowGroupOpened` fires when one group changes.
+
+To remember which groups are open, see [Saving the layout](/docs/tools/saving-layout/).
+
+## Know how keys work
+
+- The key is the raw value as text, before any `valueFormatter`. To group by month or by price band, return that from a `valueGetter`.
+- `null`, `undefined`, and an empty string share one group with an empty key.
+- Groups appear in the order their first row does. Set `initialGroupOrderComparator` to order them, or sort a column. Sorting a value column sorts groups by their totals.
+- After you edit the value a row is grouped by, the row stays in its old group. To move it, send the row through `applyTransaction({ update: [row] })`.
+
+{/* Library bug (0.13.1): clientSideRowModel reuses group nodes after the filter/aggregate steps without bumping __version, so rowRenderer skips their cells. Remove this note when fixed. */}
+## Repaint totals after a filter or an edit
+
+<Note kind="warning">
+After a filter, a cell edit, or `setDataValue()`, the grid calculates new totals but leaves the old ones on the screen in rows it has already drawn. Row counts are affected too. Repaint them yourself:
+
+```ts options
+onModelUpdated: (e) => e.api.refreshCells(),
+```
+
+Transactions and new `rowData` don't need this.
+</Note>
+
+## Next
+
+- [Pivoting](/docs/rows/pivoting/) to turn values into columns.
+- [Tree data](/docs/rows/tree-data/) when the rows already form a hierarchy.
+- [Side bar](/docs/tools/side-bar/) to let people choose the groups themselves.

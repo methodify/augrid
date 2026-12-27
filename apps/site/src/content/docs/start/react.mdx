@@ -1,0 +1,155 @@
+---
+title: React
+description: Put the grid in a React app, keep your state in charge of the data, and write cells as components.
+---
+
+<Example name="start/react" height={380} caption="Edit a load and press Enter: the total above comes from React state. The button changes a React context, and the cells follow without a change to the grid." />
+
+## Add the component
+
+```bash
+npm install @augrid/core @augrid/react
+```
+
+```tsx
+import { useMemo } from 'react';
+import { AuGrid, type ColDef } from '@augrid/react';
+
+export function Orders({ orders }: { orders: Order[] }) {
+  const columnDefs = useMemo<ColDef<Order>[]>(
+    () => [
+      { field: 'customer', flex: 1 },
+      { field: 'quantity', editable: true },
+      { field: 'price', valueFormatter: (p) => Number(p.value).toFixed(2) },
+    ],
+    [],
+  );
+  return (
+    <div style={{ height: 480 }}>
+      <AuGrid<Order>
+        rowData={orders}
+        columnDefs={columnDefs}
+        getRowId={(p) => p.data.id}
+      />
+    </div>
+  );
+}
+```
+
+The component fills its parent, so the parent needs a height. Every [grid option](/docs/reference/grid-options/) is a prop, and every event is a prop that starts with `on`.
+
+## Keep object props stable
+
+When a prop is a different object from the last render, the grid applies it again. For most props this costs little. For `columnDefs` it doesn't: the grid rebuilds its columns, puts them back in their original order, and mounts all cell components again.
+
+Create `columnDefs`, `rowData`, `theme`, and other objects outside the component, or with `useMemo`. Functions such as `getRowId` and event handlers can be written inline.
+
+## Let React own the data
+
+By default, an edit changes the row object you passed in. In React, that object belongs to your state, and React doesn't see the change.
+
+With `readOnlyEdit`, the grid asks for the change and leaves the data alone. You update your state, and the new rows come back as a prop:
+
+```tsx
+import { useState } from 'react';
+import { AuGrid } from '@augrid/react';
+
+function Orders({ initial }: { initial: Order[] }) {
+  const [orders, setOrders] = useState(initial);
+  return (
+    <AuGrid<Order>
+      rowData={orders}
+      columnDefs={columnDefs}
+      getRowId={(p) => p.data.id}
+      readOnlyEdit
+      onCellEditRequest={(e) =>
+        setOrders((now) => now.map((o) => (o.id === e.node.id ? { ...o, [e.colId]: e.newValue } : o)))
+      }
+    />
+  );
+}
+```
+
+`getRowId` matters here: it lets the grid match new rows to old ones, and keep the selection. To clear the grid, pass `[]`. With `null`, the old rows stay.
+
+## Write a cell as a component
+
+Wrap the component with `reactComponent()`, once, outside your render function:
+
+```tsx
+import { reactComponent } from '@augrid/react';
+import type { CellRendererParams, ColDef } from '@augrid/react';
+
+function Status({ value, data }: CellRendererParams<Order>) {
+  return <span title={data?.notes}>{String(value)}</span>;
+}
+
+const status: ColDef<Order> = {
+  field: 'status',
+  cellRenderer: reactComponent(Status),
+};
+```
+
+These components stay in your React tree. They can read context, such as a router, a store, or a theme, and they render again when it changes.
+
+The grid mounts a cell's component anew each time it repaints that cell, for example when the value or the focus changes. Keep state that must last in your store or in the row, not in `useState` inside the cell.
+
+The same wrapper works for a [cell editor](/docs/editing/cell-editing/). Your component then also receives `onValueChange`: call it with each new value.
+
+<Note title="React context and the grid's context option">
+The grid has its own [`context`](/docs/reference/grid-options/#context) option, which it passes to callbacks. It isn't a React context: when you change it, cells repaint only after you call `api.refreshCells()`.
+</Note>
+
+## Call the API
+
+Use a ref for buttons and effects outside the grid:
+
+```tsx
+import { useRef } from 'react';
+import { AuGrid, type AuGridRef } from '@augrid/react';
+
+function Orders() {
+  const grid = useRef<AuGridRef<Order>>(null);
+  return (
+    <>
+      <button onClick={() => grid.current?.api?.exportDataAsCsv()}>Export</button>
+      <div style={{ height: 480 }}>
+        <AuGrid<Order> ref={grid} rowData={rows} columnDefs={columnDefs} />
+      </div>
+    </>
+  );
+}
+```
+
+The API is ready in `onGridReady` and in your component's effects. In development, StrictMode mounts each component twice, so `onGridReady` runs twice. One grid remains. Clean up in an effect anything you start from it, such as a subscription.
+
+## Next.js and server rendering
+
+Put the grid in a file that starts with `'use client'`. Without that line, the build stops with `useRef is not a function`:
+
+```tsx
+'use client';
+import { AuGrid, type ColDef } from '@augrid/react';
+
+const columnDefs: ColDef<Order>[] = [
+  { field: 'customer', flex: 1 },
+  { field: 'quantity' },
+];
+
+export function OrdersGrid({ orders }: { orders: Order[] }) {
+  return (
+    <div style={{ height: 480 }}>
+      <AuGrid<Order> rowData={orders} columnDefs={columnDefs} />
+    </div>
+  );
+}
+```
+
+A server component can import this file and pass it rows. You don't need a dynamic import. The server sends an empty element, and the grid draws its rows in the browser, so row text isn't in the HTML.
+Column definitions contain functions, which can't cross from the server to the client. Define them in the client file.
+
+## Next steps
+
+- [Updating data](/docs/rows/updating-data/) for changes that arrive often
+- [Cell renderers](/docs/display/cell-renderers/) for when to use a component, and when not to
+- [Performance](/docs/production/performance/)

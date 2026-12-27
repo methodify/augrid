@@ -1,0 +1,116 @@
+---
+title: Previewing an edit
+description: Show what an edit will change, across every cell it touches, before anyone commits to it.
+---
+
+<Example name="editing/previewing-edits" height={380} caption="Each department has a fixed total, so changing one week moves the weeks after it. Point at a changed cell to see its old value, then apply or cancel." />
+
+A pending value is shown in a cell in place of its stored value. Your data doesn't change until you decide it should.
+
+## Show a preview
+
+```ts options
+readOnlyEdit: true,
+getRowId: (p) => p.data.id,
+onCellEditRequest: async (e) => {
+  const moved = await server.preview(e.node.id, e.colId, e.newValue);
+  e.api.setPendingValues(moved);
+},
+```
+
+Each entry names one cell:
+
+```ts
+api.setPendingValues([
+  { rowId: 'SO-2401', colId: 'quantity', value: 12, from: 10 },
+  { rowId: 'SO-2401', colId: 'total', value: 768, from: 640 },
+]);
+```
+
+- `rowId` is what `getRowId` returns. The row doesn't have to be loaded or expanded. It shows its preview when it appears.
+- `value` is what to show. The column's `valueFormatter` and `cellRenderer` apply to it.
+- `from` is the stored value. It's optional, and gives the change a direction.
+
+Each call replaces the whole preview, and only cells that differ repaint. To add to a preview, pass the old entries along with the new ones. If people can edit while a preview is loading, ignore answers that arrive out of order, as the example does.
+
+## Say what will change
+
+```ts options
+onPendingValuesChanged: ({ summary }) => {
+  console.log(`${summary.count} cells change, ${summary.up} up, ${summary.down} down`);
+},
+```
+
+`count` leaves out entries where `value` equals `from`. An entry without `from`, or whose values aren't numbers or dates, counts as `unknown`. `api.getPendingSummary()` returns the same figures at any time.
+
+## Style by direction
+
+Pending cells use the accent color. They also get [cell states](/docs/display/cell-states/): `pending`, and one of `pending-up`, `pending-down`, `pending-same`, or `pending-unknown`.
+
+The up and down arrows need room beside the value, and that space is zero by default. Set it in the theme:
+
+```ts options
+theme: { params: { cellMarkGutter: '14px' } },
+cellStates: {
+  'pending-up': { foreground: 'seagreen' },
+  'pending-down': { foreground: 'crimson' },
+},
+```
+
+Formatters, renderers, class rules, and tooltips receive `params.pending`, so a tooltip can show both values:
+
+```ts column
+field: 'quantity',
+tooltipValueGetter: (p) => (p.pending ? `${p.pending.from} → ${p.pending.value}` : null),
+```
+
+## Cancel
+
+```ts
+api.clearPendingValues();
+```
+
+There's nothing to restore, because nothing was changed.
+
+## Apply
+
+Save first, bring in the new rows, then clear the preview. If you clear it earlier, the old values appear for a moment.
+
+With the client-side row model, apply the server's rows and clear in the same step:
+
+```ts
+const rows: Order[] = await server.apply();
+api.applyTransaction({ update: rows });
+api.clearPendingValues();
+```
+
+With the [server-side row model](/docs/server/server-side-rows/), wait for the refresh:
+
+```ts
+await server.apply();
+const { status, failures } = await api.refreshServerSideStore();
+if (status === 'complete') api.clearPendingValues();
+else if (status === 'failed') console.warn('Not refreshed', failures);
+```
+
+The promise settles when every block it asked for again has loaded, failed, or been taken over by a later request. The new rows are in the grid by then but not painted, so clearing the preview right away shows both changes in one paint. The promise never rejects, so read `status`:
+
+| `status` | What happened | What to do |
+|---|---|---|
+| `'complete'` | Every new row is in. | Clear the preview. |
+| `'failed'` | At least one block failed. Its old rows are still there. | Keep the preview, and offer to try again. |
+| `'superseded'` | A later refresh, sort, or filter took over. | Leave it. The later refresh clears the preview. |
+
+To refresh only the groups you changed, make one call for each with its `groupKeys`, and wait for all of them with `Promise.all`.
+
+## What a preview doesn't touch
+
+Pending values affect only what cells show. Sorting, filtering, group totals, range totals, copying, export, and `getState()` keep using the stored values. If a total should move too, include an entry for the total's cell.
+
+If someone edits a cell that has a pending value, the editor opens on the pending one. The `oldValue` in the request is still the stored one.
+
+## Next
+
+- [Server write-back](/docs/editing/write-back/): the request behind each preview
+- [Cell states](/docs/display/cell-states/)
+- [Editable pivot](/docs/server/editable-pivot/), where one edit often moves many cells

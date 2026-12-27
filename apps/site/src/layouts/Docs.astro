@@ -1,0 +1,133 @@
+---
+import Base from './Base.astro';
+import { NAV, FLAT, href } from '../nav';
+import '../styles/docs.css';
+interface Props {
+  slug: string;
+  title: string;
+  description: string;
+  headings: { depth: number; slug: string; text: string }[];
+}
+const { slug, title, description, headings } = Astro.props;
+const at = FLAT.findIndex((i) => i.slug === slug);
+if (at < 0) throw new Error(`${slug} is not in src/nav.ts`);
+const here = FLAT[at]!;
+const prev = FLAT[at - 1];
+const next = FLAT[at + 1];
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
+/** The types page has about ninety entries: list them densely, with a filter. */
+const long = toc.length > 28;
+const reference = slug.startsWith('reference/');
+---
+
+<Base title={`${title} | AuGrid`} description={description} page="docs-page">
+  <div class:list={['docs', { 'docs-reference': reference }]}>
+    <nav class="docs-nav" aria-label="Documentation" data-pagefind-ignore>
+      <button type="button" class="docs-nav-toggle" aria-expanded="false" aria-controls="docs-nav-body"><span>{here.section}</span> <strong>{here.title}</strong></button>
+      <div id="docs-nav-body" class="docs-nav-body">
+        {NAV.map((sec) => (
+          <section>
+            <h2>{sec.title}</h2>
+            <ul>{sec.items.map((i) => <li><a href={href(i.slug)} aria-current={i.slug === slug ? 'page' : undefined}>{i.title}</a></li>)}</ul>
+          </section>
+        ))}
+      </div>
+    </nav>
+    <script is:inline>
+      // Before paint: keep the page list where the reader left it, with the current page in view.
+      (() => {
+        const nav = document.querySelector('.docs-nav');
+        const now = nav.querySelector('[aria-current=page]');
+        nav.scrollTop = Number(sessionStorage.getItem('au-nav') || 0);
+        const top = now.offsetTop - nav.scrollTop;
+        if (top < 40 || top > nav.clientHeight - 80) nav.scrollTop = now.offsetTop - nav.clientHeight / 3;
+        addEventListener('pagehide', () => sessionStorage.setItem('au-nav', nav.scrollTop));
+      })();
+    </script>
+    <main id="main" class="docs-main" data-pagefind-body>
+      <article class="prose">
+        <h1>{title}</h1>
+        <p class="lede">{description}</p>
+        {toc.length > 1 && (
+          <details class="toc-inline" data-pagefind-ignore>
+            <summary>On this page</summary>
+            <ul>{toc.map((h) => <li class={`toc-${h.depth}`}><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul>
+          </details>
+        )}
+        <slot />
+      </article>
+      <nav class="docs-turn" aria-label="Next and previous pages" data-pagefind-ignore>
+        {prev && <a rel="prev" href={href(prev.slug)}><span>Previous</span><strong>{prev.title}</strong></a>}
+        {next && <a rel="next" href={href(next.slug)}><span>Next</span><strong>{next.title}</strong></a>}
+      </nav>
+      {!reference && <p class="docs-edit" data-pagefind-ignore><a href={`https://github.com/methodify/augrid/tree/main/apps/site/src/content/docs/${slug}.mdx`}>Edit this page on GitHub</a></p>}
+    </main>
+    <aside class:list={['docs-toc', { 'toc-long': long }]} data-pagefind-ignore>
+      {toc.length > 1 && (
+        <nav aria-label="On this page">
+          <h2>On this page</h2>
+          {long && <input type="search" class="toc-find" placeholder="Filter this list" aria-label="Filter the list of sections" autocomplete="off" spellcheck="false" />}
+          <ul>{toc.map((h) => <li class={`toc-${h.depth}`}><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul>
+        </nav>
+      )}
+    </aside>
+  </div>
+</Base>
+
+<script>
+  import { addCopyButtons } from '../components/copy-code';
+
+  const toggle = document.querySelector<HTMLButtonElement>('.docs-nav-toggle')!;
+  toggle.addEventListener('click', () => {
+    const open = toggle.getAttribute('aria-expanded') !== 'true';
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.closest('.docs-nav')!.classList.toggle('open', open);
+  });
+
+  /* The contents list: a line of stops, with the reader's position marked. */
+  const aside = document.querySelector<HTMLElement>('.docs-toc')!;
+  const links = new Map([...aside.querySelectorAll('a')].map((a) => [decodeURIComponent(a.hash.slice(1)), a]));
+  const heads = [...links.keys()].map((id) => document.getElementById(id)).filter((h): h is HTMLElement => !!h);
+  let active: HTMLAnchorElement | undefined;
+  let queued = false;
+  const mark = () => {
+    queued = false;
+    let now = heads.filter((h) => h.getBoundingClientRect().top <= 140).pop() ?? heads[0];
+    if (scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 4) now = heads[heads.length - 1];
+    const link = now && links.get(now.id);
+    if (link === active) return;
+    active?.removeAttribute('data-active');
+    active?.removeAttribute('aria-current');
+    active = link;
+    if (!link) return;
+    link.toggleAttribute('data-active', true);
+    link.setAttribute('aria-current', 'location');
+    const top = link.offsetTop - aside.scrollTop;
+    if (aside.scrollHeight > aside.clientHeight && (top < 60 || top > aside.clientHeight - 60)) aside.scrollTop = link.offsetTop - aside.clientHeight / 2;
+  };
+  addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(mark); } }, { passive: true });
+  mark();
+  aside.querySelector<HTMLInputElement>('.toc-find')?.addEventListener('input', (e) => {
+    const q = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    links.forEach((a) => (a.closest('li')!.hidden = !a.textContent!.toLowerCase().includes(q)));
+  });
+  document.querySelector('.toc-inline')?.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('a')) (e.currentTarget as HTMLDetailsElement).open = false;
+  });
+
+  for (const h of document.querySelectorAll<HTMLElement>('.prose :is(h2, h3)[id]')) {
+    const a = document.createElement('a');
+    a.className = 'anchor';
+    a.href = '#' + h.id;
+    a.textContent = '#';
+    a.setAttribute('aria-label', `Link to “${h.textContent}”`);
+    h.append(a);
+  }
+  for (const table of document.querySelectorAll('.prose table')) {
+    const box = document.createElement('div');
+    box.className = 'table-scroll';
+    table.replaceWith(box);
+    box.append(table);
+  }
+  addCopyButtons(document.querySelectorAll<HTMLPreElement>('.prose pre:not(.ref-source)'));
+</script>

@@ -1,0 +1,169 @@
+---
+title: Server-side groups
+description: Browse a large hierarchy whose groups, totals, and rows all come from your server as people open them.
+---
+
+<Example name="server/server-side-rows" height={420} caption="Bird sightings by country and site. Open a group to load its children. Then take the server offline and refresh." />
+
+## Load groups on demand
+
+Set `rowModelType` to `'serverSide'` and mark the levels with `rowGroup`. The grid asks for the top level, then for the children of each group when it opens:
+
+```ts options
+rowModelType: 'serverSide',
+cacheBlockSize: 100,
+columnDefs: [
+  { field: 'country', rowGroup: true },
+  { field: 'category', rowGroup: true },
+  { field: 'customer' },
+  { field: 'quantity', aggFunc: 'sum', cellDataType: 'number' },
+],
+getRowId: (p) => p.data.id ?? JSON.stringify([p.data.country, p.data.category]),
+serverSideDatasource: {
+  getRows: async (p) => {
+    try {
+      const page = await server.children(p.groupKeys, p.startRow, p.endRow, p.sortModel, p.filterModel);
+      p.success({ rowData: page.rows, rowCount: page.total });
+    } catch {
+      p.fail();
+    }
+  },
+},
+```
+
+One request is for one parent:
+
+| `getRows` receives | Meaning |
+|---|---|
+| `groupKeys` | Keys from the top down to the parent. `[]` asks for the top level, and `['Chile', 'Shelter']` for the rows in that group. |
+| `startRow`, `endRow` | Which of *this parent's* children to return. `endRow` is not included. |
+| `rowGroupCols` | The grouped columns, in order. `rowGroupCols[groupKeys.length]` is the level being asked for, or `undefined` for leaf rows. |
+| `valueCols` | Columns with an `aggFunc`, and its name |
+| `sortModel`, `filterModel` | What the user sorted and filtered |
+
+Send the parent's total number of children as `rowCount`. If you don't know it, leave it out: the grid makes room for more until a block arrives that isn't full.
+
+Set `cellDataType` on number, date, and boolean columns. The grid doesn't work it out from the data on this row model.
+
+## Send group rows with their totals
+
+A group row is a row like any other, with its key and its totals already filled in:
+
+```ts nocheck
+// getRows with groupKeys: ['Chile']
+p.success({
+  rowData: [
+    { country: 'Chile', category: 'Shelter', quantity: 5120 },
+    { country: 'Chile', category: 'Light', quantity: 1893 },
+  ],
+  rowCount: 2,
+});
+```
+
+The grid never adds anything up. `aggFunc` only tells your server which total the column wants, so any name works: the example sends `'distinct'` for the number of species.
+
+By default, every level above the last `rowGroup` column is a group, and its key is the value of that level's field. Two options change this, for hierarchies with uneven depth or keys in another field:
+
+```ts options
+isServerSideGroup: (row) => row.id === undefined,
+getServerSideGroupKey: (row) => row.category ?? row.country,
+```
+
+## Handle empty keys
+
+Keys keep their type. A number comes back in `groupKeys` as a number, and `null` as `null`, separate from an empty string. Your server can treat `null` as *where the value is missing*.
+
+On the screen, a `null` key has no text. Give it some with `innerRenderer`:
+
+```ts options
+autoGroupColumnDef: {
+  cellRendererParams: {
+    innerRenderer: (p: { data?: Order; node: { group: boolean; level: number } }) =>
+      p.node.group && p.node.level === 0 && p.data?.country == null ? 'No country' : null,
+  },
+},
+```
+
+## Give group rows an ID
+
+`getRowId` runs for group rows as well, and each ID must be unique in the whole grid. It is what lets a refresh keep the selection.
+
+If a group row doesn't carry the keys above it, use `parentKeys`:
+
+```ts options
+getRowId: (p) => p.data.id ?? [...(p.parentKeys ?? []), p.data.category ?? p.data.country].join('/'),
+```
+
+`parentKeys` holds text, with an empty string for `null`. If one parent can have both, build the ID from the row's own fields.
+
+## Refresh after a change
+
+`refreshServerSideStore()` asks again for blocks the grid already has. The old rows stay until the new ones arrive, and open groups stay open:
+
+```ts
+await api.refreshServerSideStore();                                      // everything loaded so far
+await api.refreshServerSideStore({ groupKeys: ['Chile'] });              // children of one group
+await api.refreshServerSideStore({ groupKeys: ['Chile'], fromRow: 0, toRow: 99 });
+```
+
+A refresh of one group doesn't include the groups inside it, or the group's own row. If a total changed, refresh the parents as well.
+
+The promise settles when every requested block has an answer. It never rejects, so check the result:
+
+```ts
+const result = await api.refreshServerSideStore({ groupKeys: ['Chile'] });
+
+if (result.status === 'failed') {
+  for (const block of result.failures) {
+    console.warn('Not refreshed', block.groupKeys, block.startRow, block.endRow);
+  }
+}
+```
+
+| `status` | Meaning |
+|---|---|
+| `'complete'` | All blocks have their new rows. Also the result when nothing you named was loaded, with a `blockCount` of `0`. |
+| `'failed'` | At least one block failed. See `failures`. |
+| `'superseded'` | Nothing failed, but a later refresh, a sort, or a filter took over some blocks. See `superseded`. |
+
+The promise result needs version 0.13.1 or later.
+
+If you set a new `serverSideDatasource`, call `refreshServerSideStore()` afterward. The grid doesn't ask again by itself.
+
+## Know what a failure looks like
+
+- **When a refresh fails**, the block keeps its old rows. Tell the user that they are out of date.
+- **When a first load fails**, the gray bar stays. Closing and opening the group doesn't try again. `refreshServerSideStore()` does.
+
+## Sorting and filtering start again
+
+A sort or a filter discards all rows and asks again from the top. Groups that were open open again as their parents arrive, with one request for each.
+
+Closing a group is different: its children stay in memory, and opening it again needs no request.
+
+## Edit at any level
+
+An edit to a group row never changes data in the grid. It arrives as a `cellEditRequest` event, with the group's keys in `e.pivot.rowKeys`:
+
+```ts options
+onCellEditRequest: async (e) => {
+  const keys = e.pivot?.rowKeys.map((part) => part.key) ?? [];
+  await server.setTotal(keys, e.colId, e.newValue);
+  await e.api.refreshServerSideStore();
+},
+```
+
+`e.pivot.getLeafRows()` returns only the leaf rows that are loaded, so let your server divide the value. For leaf rows, add `readOnlyEdit: true` to get the same event. Without it, the grid changes the row it holds. See [Server write-back](/docs/editing/write-back/).
+
+## Limits
+
+- **No pivoting.** With `pivotMode` on, the grid shows the groups without their values.
+- **One row height.** `getRowHeight` and `autoHeight` have no effect.
+- `groupDefaultExpanded`, `expandAll()`, total rows, pinned rows, pages, and transactions don't work here. To open a group from code, call `node.setExpanded(true)` once it has loaded.
+- `getState()` doesn't include open groups.
+
+## Next
+
+- [Infinite scrolling](/docs/server/infinite-scrolling/) for a flat list.
+- [Grouping and aggregation](/docs/rows/grouping/) for the group column, and for data that fits in the browser.
+- [Editable pivot](/docs/server/editable-pivot/) for more about writing to a total.

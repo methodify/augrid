@@ -1,0 +1,131 @@
+---
+title: TypeScript
+description: Type your rows, columns, and callbacks, and know which mistakes the compiler can't catch.
+---
+
+<Example name="production/typescript" height={360} open caption="Lab results with a typed formatter and a typed renderer class. The code is below." />
+
+## Name the row type once
+
+Pass your row type to `createGrid`. Every callback in the options then knows its `data`:
+
+```ts
+import { createGrid } from '@augrid/core';
+
+const grid = createGrid<Order>(host, {
+  rowData: rows,
+  getRowId: (params) => params.data.id,
+  columnDefs: [
+    { field: 'customer' },
+    { colId: 'late', valueGetter: (params) => params.data?.status === 'Late' },
+  ],
+  onRowClicked: (event) => console.log(event.data?.customer),
+});
+```
+
+If you define columns or options separately, name the type there, because TypeScript can't work backward from the later call:
+
+```ts
+import type { ColDef, GridOptions } from '@augrid/core';
+
+const columns: ColDef<Order>[] = [
+  { field: 'customer' },
+  { field: 'quantity', editable: true },
+];
+const options: GridOptions<Order> = { rowData: rows, columnDefs: columns };
+```
+
+For a list that also contains column groups, use `ColDefOrGroup<Order>[]`. In React, write `<AuGrid<Order> … />`.
+
+## Expect data to be missing
+
+`params.data` can be `undefined`, because group rows, total rows, and rows that are still loading have no data. Use `?.`, and decide what those rows show:
+
+```ts column
+valueFormatter: ({ data, value }) =>
+  data ? `${value} ${data.product}` : String(value ?? ''),
+```
+
+Only `getRowId` always receives `data`.
+
+## Say what a value is
+
+`params.value` has the type `unknown`. A column's value can come from a field, a getter, or a total, and the compiler can't tell which. Convert it if any input should work, or assert the type if you know it:
+
+```ts
+import type { ValueFormatterParams } from '@augrid/core';
+
+const price = (params: ValueFormatterParams<Order>) =>
+  Number(params.value).toFixed(2);
+const placed = (params: ValueFormatterParams<Order>) =>
+  (params.value as Date | undefined)?.toLocaleDateString() ?? '';
+```
+
+## Check field names
+
+`field` is a `string`, because it can also be a path such as `'site.name'`. The compiler therefore accepts a name that doesn't exist, and the column stays empty.
+
+If your fields are all at the top level, a small helper finds these mistakes:
+
+```ts
+import type { ColDef } from '@augrid/core';
+
+type OrderColumn = ColDef<Order> & { field?: keyof Order & string };
+
+const columns: OrderColumn[] = [
+  { field: 'customer' },
+  // @ts-expect-error There is no such property.
+  { field: 'custmer' },
+];
+```
+
+## Type your own renderers and events
+
+A renderer class implements `CellRendererComp`. The type of its parameters tells you what `init()` and `refresh()` receive:
+
+```ts
+import type { CellRendererComp, CellRendererParams } from '@augrid/core';
+
+class Status implements CellRendererComp<Order> {
+  private el = document.createElement('strong');
+  init(params: CellRendererParams<Order>) {
+    this.refresh(params);
+    return this.el;
+  }
+  refresh(params: CellRendererParams<Order>) {
+    this.el.textContent = params.data?.status ?? '';
+    return true;
+  }
+}
+```
+
+`addEventListener` gets the event's type from its name:
+
+```ts
+api.addEventListener('cellValueChanged', (event) => {
+  console.log(event.colId, event.oldValue, event.newValue);
+});
+```
+
+To name an event's type yourself, use `GridEventMap<Order>['cellValueChanged']`.
+
+## Share code between grids
+
+Write helpers with a type parameter. A `GridApi<Order>` isn't a `GridApi<unknown>`, so a function that takes the second refuses the first:
+
+```ts
+import type { GridApi } from '@augrid/core';
+
+function selectedCount<TData>(grid: GridApi<TData>): number {
+  return grid.getSelectedNodes().length;
+}
+selectedCount(api);
+```
+
+The `<au-grid>` element has no type parameter. Assign typed options to it with a cast: `el.gridOptions = options as GridOptions`.
+
+## Compiler settings
+
+The types work in strict mode. The packages contain ES modules only: with `moduleResolution` set to `nodenext`, the file that imports them must be an ES module too. With `bundler`, there is nothing to configure.
+
+The [Types](/docs/reference/types/) page lists every exported type.

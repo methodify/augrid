@@ -1,0 +1,138 @@
+---
+title: Filtering
+description: Let people narrow the rows by column, by search text, or by your own rules, and save the filters they set.
+---
+
+<Example name="rows/filtering" height={460} caption="Open the Material filter, type in a box under a header, or search all columns. Every filter must match for a row to show." />
+
+## Add filters to columns
+
+Set `filter` on each column that should have one, and show the filter row with `floatingFilter`:
+
+```ts options
+floatingFilter: true,
+columnDefs: [
+  { field: 'customer', filter: 'text' },
+  { field: 'quantity', filter: 'number' },
+  { field: 'placed', filter: 'date' },
+  { field: 'status', filter: 'set' },
+  { field: 'notes' },
+],
+```
+
+| Filter | The box under the header |
+|---|---|
+| `'text'` | Rows that contain the text, ignoring case |
+| `'number'` | Rows equal to the number |
+| `'date'` | Rows on that calendar day |
+| `'set'` | A checklist of the column's values |
+| `true` | Number or date to match the column's data type, otherwise text |
+
+You can also set `floatingFilter: true` on single columns. The same controls appear in the [side bar](/docs/tools/side-bar/), which works well when the headers are narrow.
+
+The boxes do one thing each. Comparisons such as "greater than" and "between" exist in the filter model, but the grid has no built-in menu for choosing them. Offer them with your own buttons or fields, as in the next section.
+If your code sets one of these, the box shows its first value without the comparison, so tell people in your own controls what is applied.
+
+## Set filters from your code
+
+A filter model is a plain object: one entry per filtered column ID.
+
+<Example name="rows/filter-model" height={400} caption="Each button applies a filter model. The model in use is below the grid." />
+
+```ts
+api.setFilterModel({
+  total: { filterType: 'number', conditions: [{ type: 'greaterThan', filter: 1000 }] },
+  placed: { filterType: 'date', conditions: [{ type: 'inRange', dateFrom: '2026-01-01', dateTo: '2026-03-31' }] },
+  status: { filterType: 'set', values: ['Pending', 'Packed'] },
+});
+
+api.setColumnFilterModel('status', null); // remove one
+api.setFilterModel(null);                 // remove all column filters
+```
+
+`setFilterModel()` replaces every column filter. `setColumnFilterModel()` changes one. A model works on any column, even a hidden one or one without `filter`.
+
+These are the condition types:
+
+| `filterType` | `type` | Value |
+|---|---|---|
+| `text` | `contains`, `notContains`, `equals`, `notEqual`, `startsWith`, `endsWith` | `filter` |
+| `number` | `equals`, `notEqual`, `greaterThan`, `greaterThanOrEqual`, `lessThan`, `lessThanOrEqual` | `filter` |
+| `number` | `inRange` | `filter` to `filterTo`, inclusive |
+| `date` | `equals`, `notEqual`, `before`, `after` | `dateFrom` as `yyyy-mm-dd` |
+| `date` | `inRange` | `dateFrom` to `dateTo`, inclusive |
+| all three | `blank`, `notBlank` | None |
+
+`conditions` can hold several. They must all match, unless you set `operator: 'OR'`:
+
+```ts
+api.setColumnFilterModel('quantity', {
+  filterType: 'number',
+  operator: 'OR',
+  conditions: [{ type: 'lessThan', filter: 5 }, { type: 'greaterThan', filter: 50 }],
+});
+```
+
+## Know how blanks match
+
+`null`, `undefined`, and an empty string are all blank.
+
+- **Text:** a blank passes `notContains` and `notEqual`, and fails the other comparisons.
+- **Number:** a blank fails every comparison, including `notEqual`.
+- **Date:** a blank passes `notEqual` and fails the other comparisons.
+- **Set:** blanks appear as one entry, **(Blanks)**, at the end of the list. In the model, that entry is `null`.
+
+## Work with set filters
+
+The list holds the distinct values of all rows, whatever the other filters are, up to 10,000 values. The panel draws the first 200 and has a search box to reach the rest.
+
+A set filter compares the value as text, so numbers are strings in the model: `['10', '2']`. Upper and lower case are different entries. The list shows values without the column's formatter, which makes it a poor fit for `Date` objects.
+
+When a filter is active, it lists what to show. A new value that arrives later isn't in the list, so its rows stay hidden. An empty `values` array hides every row.
+
+On the infinite and server-side row models, the list can only offer what the grid has. The infinite model offers no values, so set the model from your own control there.
+
+## Search all columns
+
+The quick filter looks for words anywhere in a row:
+
+```ts
+api.setGridOption('quickFilterText', 'bergström tent');
+```
+
+Each word must appear in some column, not necessarily the same one. The search ignores case and matches the formatted text people see. For the underlying values, set `quickFilterMatchesFormatted: false`.
+Hidden columns aren't searched. To leave out a visible one, set `suppressQuickFilter: true` on it.
+
+## Filter by your own rule
+
+An external filter is a test that doesn't belong to a column, such as a checkbox in your toolbar. The grid calls the first function to see if the filter is on, and the second for each row:
+
+```ts options
+isExternalFilterPresent: () => document.querySelector<HTMLInputElement>('#large')!.checked,
+doesExternalFilterPass: (node) => (node.data?.total ?? 0) > 1000,
+```
+
+The grid can't tell when the answer changes, so call `api.onFilterChanged()` yourself.
+
+## Respond to filtering and save it
+
+`filterChanged` fires when a column filter changes. It doesn't fire for the quick filter or for `api.onFilterChanged()`. To catch every case, for a row count for example, use `modelUpdated`, which fires each time the rows are worked out again.
+
+```ts
+api.addEventListener('filterChanged', (e) => {
+  localStorage.setItem('order-filters', JSON.stringify(e.filterModel));
+});
+
+const saved = localStorage.getItem('order-filters');
+if (saved) api.setFilterModel(JSON.parse(saved));
+```
+
+The model contains only strings, numbers, and `null`, so it survives JSON. It doesn't include the quick filter or your external filter. `api.getState()` includes the quick filter along with sorting and columns: see [Saving the layout](/docs/tools/saving-layout/).
+
+Rows that a filter hides stay selected. If people act on "the selected rows", tell them how many there are.
+
+## Next
+
+- [Side bar](/docs/tools/side-bar/) for a filter panel.
+- [Find in grid](/docs/tools/find/) to highlight matches without hiding rows.
+- [Infinite scrolling](/docs/server/infinite-scrolling/), where your datasource receives the filter model and does the filtering. The quick and external filters don't reach it.

@@ -1,0 +1,31 @@
+---
+import Docs from '../../../layouts/Docs.astro';
+import { allTypes } from '../../../lib/reference';
+import { prose, typeHtml } from '../../../lib/reference-html';
+const skip = new Set(['GridOptions', 'ColDef', 'ColGroupDef', 'GridApi', 'GridEventMap']);
+const types = allTypes().filter((t) => !skip.has(t.name));
+---
+<Docs slug="reference/types" title="Types" description="The shapes that options, callbacks, events, and API methods use." headings={types.map((t) => ({ depth: 2, slug: t.name, text: t.name }))}>
+  <p>All of these are exported from <code>@augrid/core</code>.</p>
+  {types.map((t) => (
+    <section class="ref-group ref-typedecl">
+      <h2 id={t.name}><code>{t.name}</code></h2>
+      {t.doc && <div class="ref-doc" set:html={prose(t.doc)} />}
+      <pre class="ref-source"><code set:html={typeHtml(t.source)} /></pre>
+      {t.members && t.members.length > 0 && (
+        <dl class="ref ref-compact">
+          {t.members.map((m) => (
+            <div class="ref-item">
+              <dt><code>{m.name}{m.optional ? '?' : ''}</code></dt>
+              <dd>
+                <code class="ref-type" set:html={typeHtml(m.type)} />
+                {m.doc && <div class="ref-doc" set:html={prose(m.doc)} />}
+                {m.defaultValue && <p class="ref-default">Default: <span set:html={prose(m.defaultValue, true)} /></p>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  ))}
+</Docs>

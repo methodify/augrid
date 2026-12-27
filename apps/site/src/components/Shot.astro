@@ -1,0 +1,26 @@
+---
+/** A screenshot in the reader's color scheme. Captured by `pnpm shots` from shots.config.mjs. */
+import { existsSync } from 'node:fs';
+interface Props {
+  name: string;
+  alt: string;
+  caption?: string;
+  width?: number;
+  height?: number;
+  /** Load at once: for images above the fold. */
+  eager?: boolean;
+}
+const { name, alt, caption, width, height, eager } = Astro.props;
+for (const t of ['light', 'dark'])
+  if (!existsSync(`public/shots/${name}-${t}.webp`) && !import.meta.env.DEV) throw new Error(`Missing screenshot public/shots/${name}-${t}.webp`);
+// While pages are being written an image may not exist yet: say so instead of showing a broken one.
+const missing = !existsSync(`public/shots/${name}-light.webp`) || !existsSync(`public/shots/${name}-dark.webp`);
+const attrs = { alt, width, height, loading: eager ? 'eager' : 'lazy', decoding: 'async' } as const;
+---
+
+<figure class="shot">
+  {missing
+    ? <div class="shot-missing" role="img" aria-label={alt}>Screenshot “{name}” has not been captured yet.</div>
+    : <><img class="only-light" src={`/shots/${name}-light.webp`} {...attrs} /><img class="only-dark" src={`/shots/${name}-dark.webp`} {...attrs} /></>}
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>

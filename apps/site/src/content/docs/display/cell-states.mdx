@@ -1,0 +1,116 @@
+---
+title: Cell states
+description: Name the conditions a cell can be in, and give each one a mark, ground, hatch, underline, or flag that people can read without color.
+---
+
+<Example name="display/cell-states" height={370} caption="River samples. Triangle: over the limit of 10. Dash: near it. Hatch: no sample. Underline: corrected. Corner: has a note, so hover it. Shaded: not signed off." />
+
+One cell can be over a limit, corrected, and waiting for approval at the same time. With classes, you work out how each combination looks. With cell states, you say which conditions hold, describe each condition once, and the grid combines them.
+
+Select **Show without color**. Every condition is still there, because each one has a shape of its own.
+
+## Name the states, then describe them
+
+The column says which states a cell has. The grid says how each state looks.
+
+```ts
+api.updateGridOptions({
+  cellStates: {
+    over: {
+      mark: 'M8 2L15 14H1Z',
+      markColor: '#b42318',
+      foreground: '#b42318',
+      label: 'Over the limit',
+    },
+    draft: { underline: true },
+    missing: { hatch: true },
+  },
+  columnDefs: [
+    {
+      field: 'quantity',
+      cellState: (p) => {
+        if (p.value == null) return 'missing';
+        const states: string[] = [];
+        if (Number(p.value) > 50) states.push('over');
+        if (p.data?.status === 'Pending') states.push('draft');
+        return states;
+      },
+    },
+  ],
+  theme: { params: { cellMarkGutter: '14px' } },
+});
+```
+
+`cellState` returns one name, an array of names, or `null`.
+
+<Note kind="warning" title="Marks need a gutter">
+The gutter is 0 wide by default, so a `mark` doesn't show until you set `cellMarkGutter`. The gutter applies to every cell and header in the grid. That keeps figures aligned whether or not a cell has a mark.
+</Note>
+
+## Choose a property for each meaning
+
+| Property | What it draws | Works well for |
+| --- | --- | --- |
+| `mark` | An icon in the gutter | The condition people scan for |
+| `foreground` | Text color | Emphasis on top of a mark |
+| `ground` | Background | Ownership or phase: draft, locked, forecast |
+| `hatch` | Diagonal lines | No value here, or not applicable |
+| `underline` | Line along the foot | The value was changed |
+| `flag` | Corner triangle | More to read, such as a note |
+
+`hatch`, `underline`, and `flag` take `true` for the theme's color, or a color of their own.
+
+A `mark` is SVG path data on a 16 by 16 grid, a complete `<svg>` string, or a CSS image such as `url(...)`. The grid uses its shape only and paints it with `markColor`, so a multicolored icon comes out in one color.
+
+Two states with the same property compete for it. States with different properties add up. So give conditions that occur together different properties, as the example does.
+
+## Decide which state wins
+
+A cell shows one mark. When two states both define a property, the state listed first in `cellStates` supplies it. The order of the names that `cellState` returns doesn't matter.
+
+<Example name="display/state-priority" height={205} caption="Flight KL 518 is late and has moved. Change which state is listed first: the mark changes, and the underline stays." />
+
+The state that loses the mark still contributes everything else. Here `moved` keeps its underline when `late` takes the mark.
+
+## Show how full a cell is
+
+`cellMeter` draws a thin bar along the foot of the cell. Return a number from 0 to 1, or `null` for no bar.
+
+<Example name="display/cell-meter" height={225} caption="Liters in each tank, with a bar for its share of the capacity." />
+
+The meter and `underline` share the foot of the cell, so use one of them in a column. For a larger bar, or one with a target, use a [`bar` or `bullet` mark](/docs/display/sparklines/).
+
+## Redraw when a state changes
+
+States that come from the row's data follow the data. If they come from somewhere else, such as a set of flagged cells, name the cells that changed:
+
+```ts
+api.refreshCells({
+  cells: [
+    { rowId: 'SO-2401', colId: 'quantity' },
+    { rowId: 'SO-2417', colId: 'price' },
+  ],
+});
+```
+
+The grid redraws those cells and nothing else. To change how states look, set a new `cellStates` object.
+
+## Layers and accessibility
+
+From back to front, a cell paints: the column ground, the state's ground, the hatch, the hover or selection tint, the value and mark, then the underline, meter, and flag. Range frames sit above all of them. Selecting a cell never hides its state.
+
+Set `label` on every state that has a mark. Screen readers announce it with the cell. The other decorations are visual only, so put their meaning in the value or somewhere else that everyone can reach.
+
+Every state name stays on the cell in `data-au-state`, including names missing from `cellStates`. Use it in CSS and in tests:
+
+```css
+[data-au-state~='over'] { font-weight: 700; }
+```
+
+Cells that show a [pending value](/docs/editing/previewing-edits/) get the states `pending` and `pending-up`, `pending-down`, `pending-same`, or `pending-unknown`. List those names in `cellStates` to change their look or their priority.
+
+## Next
+
+- [Theme variables for states](/docs/reference/theme-variables/#cell-states-and-highlights)
+- [Styling cells and rows](/docs/display/cell-styling/)
+- [Tooltips](/docs/display/tooltips/), to say more about a flagged cell

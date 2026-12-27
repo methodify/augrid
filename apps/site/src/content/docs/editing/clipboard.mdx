@@ -1,0 +1,101 @@
+---
+title: Clipboard
+description: Copy, cut, and paste blocks of cells, exchange them with a spreadsheet, and control what goes in and out.
+---
+
+<Example name="editing/clipboard" height={440} caption="Copy the selection and paste it into the box. Or copy the text in the box, click a cell under Week 1, and paste." />
+
+Copy and paste work without any options. Add `cellSelection` so people can copy blocks instead of single cells.
+
+```ts options
+cellSelection: true,
+```
+
+## What gets copied
+
+Ctrl+C (Cmd+C on macOS) copies the first of these that exists:
+
+1. The selected [cell ranges](/docs/editing/cell-ranges/).
+2. The [selected rows](/docs/editing/row-selection/), in display order, with every displayed column.
+3. The focused cell.
+
+If both selection modes are on, clicking a row also selects one cell, so Ctrl+C copies the cell and not the row. To copy rows in that setup, call `api.clearCellSelection()` first.
+
+Several ranges copy as one block, stacked in the order you selected them, when they have the same number of columns. Otherwise only the last range is copied.
+
+The text is tab-separated, one line per row. It holds stored values, not formatted text: `1040.5`, not `$1,040.50`. Dates copy as `yyyy-mm-dd` in UTC. Tabs and line breaks inside a value become spaces.
+
+To include column headers, set `copyHeadersToClipboard: true`, choose **Copy with headers** in the context menu, or call the API:
+
+```ts
+api.copyToClipboard({ includeHeaders: true });
+```
+
+## Where a paste lands
+
+| Copied | Selected | Result |
+|---|---|---|
+| One value | A range | Every cell in the range gets the value. |
+| A block | One cell or a range | The block is written once, from the top-left corner of the selection. |
+
+A block doesn't repeat to fill a larger range. It keeps its own size, and the selection changes to match it. Values that fall past the last row or the last column are dropped. The grid never adds rows; to do that, listen for the paste in your own code.
+
+Paste and cut change only [`editable`](/docs/editing/cell-editing/) cells. A read-only cell in the path is skipped, and its value isn't shifted into the next column. Cut copies the whole block, then sets the editable cells to `null`.
+
+Each pasted value goes through `valueParser` and then [`validateEdit`](/docs/editing/validation-and-undo/), like a typed one. Cells are checked one at a time, so valid values land even when others in the block are rejected. With `undoRedoCellEditing` on, one undo reverts the whole paste.
+
+## Convert values on the way in and out
+
+Without a `valueParser`, a number column accepts only text that JavaScript reads as a number. `1,040.5` and `$5` arrive as text and are stored as text. Give the column a parser, and typed and pasted values both benefit:
+
+```ts column
+field: 'price',
+editable: true,
+valueParser: (p) => {
+  const n = Number(String(p.newValue ?? '').replace(/[$,\s]/g, ''));
+  return Number.isNaN(n) ? p.oldValue : n;
+},
+```
+
+For rules that apply only to the clipboard, use the grid's callbacks. They run once for each cell:
+
+```ts options
+processCellForClipboard: ({ value, colId }) =>
+  colId === 'price' ? `$${Number(value).toFixed(2)}` : value,
+processCellFromClipboard: ({ value, colId }) =>
+  colId === 'price' ? Number(value.replace(/[$,]/g, '')) : value,
+```
+
+<Note kind="warning" title="processCellFromClipboard replaces parsing">
+When this callback is set, its result is written as is for every column. The grid skips `valueParser` and its own conversion to numbers, dates, and booleans, so returning the text unchanged stores text in a number column.
+</Note>
+
+## Exchange data with a spreadsheet
+
+Spreadsheets use the same tab-separated text, so blocks copy both ways. Watch for these:
+
+- **Formatted numbers** such as `1,040.50`, `$5`, or `12%` need a `valueParser`.
+- **Booleans** are read only from `true` and `1`. A spreadsheet's `TRUE` becomes `false`.
+- **Slashed dates** such as `4/5/2026` are read by the browser's own rules, in local time. Prefer `yyyy-mm-dd`.
+- **Cells with line breaks or quotes** aren't unquoted. A line break inside a copied spreadsheet cell splits it into two grid rows.
+- **Formulas:** copied text isn't escaped, so a value that starts with `=` can become a formula when someone pastes it. If your data comes from untrusted people, handle that in `processCellForClipboard`. [CSV export](/docs/tools/csv-export/) escapes these values for you.
+
+Use `clipboardDelimiter` to replace the tab with another character. It applies to both copy and paste, without quoting.
+
+## Browser permission
+
+The grid uses the browser's asynchronous clipboard API, which works on `https` and `localhost`. Reading can also need the person's permission, or a **Paste** button that the browser shows. In an `iframe`, the page that embeds you must allow `clipboard-read` and `clipboard-write`.
+
+If the browser refuses to let the grid read the clipboard, paste uses the last text copied from this grid. Text copied from other applications doesn't arrive, and there's no error event.
+
+## Events and API
+
+- `copyToClipboard()`, `cutToClipboard()`, and `pasteFromClipboard()` do the same as the keys.
+- `pasteStart` and `pasteEnd` fire around a paste. Changed cells fire `cellValueChanged` with `source: 'paste'` or `'cut'`.
+- `suppressClipboardPaste: true` turns pasting off and leaves copying on.
+
+## Next
+
+- [Validation and undo](/docs/editing/validation-and-undo/)
+- [Server write-back](/docs/editing/write-back/)
+- [Excel export](/docs/tools/excel-export/), when people need formatting and column widths

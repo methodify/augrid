@@ -1,0 +1,32 @@
+---
+import Logo from './Logo.astro';
+const path = Astro.url.pathname;
+const links = [
+  ['Docs', '/docs/start/introduction/', '/docs/'],
+  ['Demos', '/demos/', '/demos/'],
+  ['API', '/docs/reference/grid-options/', '/docs/reference/'],
+] as const;
+const current = [...links].filter((l) => path.startsWith(l[2])).sort((a, b) => b[2].length - a[2].length)[0]?.[0];
+---
+
+<header class="site-header" data-pagefind-ignore>
+  <a class="site-logo" href="/" aria-label="AuGrid home"><Logo /></a>
+  <nav class="site-nav" aria-label="Main">
+    {links.map(([label, to]) => <a href={to} aria-current={label === current ? 'page' : undefined}>{label}</a>)}
+    <a href="https://github.com/methodify/augrid">GitHub</a>
+  </nav>
+  <div class="site-tools">
+    <button type="button" class="search-open" data-search-open aria-label="Search" aria-keyshortcuts="/ Control+K"><svg viewBox="0 0 21 21" aria-hidden="true"><path d="M9 3a6 6 0 1 1 0 12A6 6 0 0 1 9 3zM13.4 13.4 19 19" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Search</span><kbd>/</kbd></button>
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch between light and dark">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+
+<script>
+  document.querySelector('[data-theme-toggle]')!.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('au-theme', next);
+  });
+</script>

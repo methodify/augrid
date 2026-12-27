@@ -1,0 +1,100 @@
+---
+title: Pinned rows and pagination
+description: Keep a few rows in view above or below the others, and split long lists into pages.
+---
+
+<Example name="rows/pinned-rows-and-pagination" height={440} caption="The course record stays on top and the average stays at the bottom. Filter by club, and the average follows." />
+
+Both features need the client-side row model.
+
+## Pin rows to the top or bottom
+
+Pinned rows are extra rows that you supply. They use the same columns as the rest:
+
+```ts options
+pinnedTopRowData: [{ ...rows[0]!, customer: 'Example order' }],
+pinnedBottomRowData: rows.slice(-1),
+```
+
+They stay in place while the other rows scroll, and on every page. They aren't part of the data:
+
+- Sorting, filters, row selection, and cell ranges skip them. A checkbox column draws a box in them that does nothing.
+- People can't edit them, and the keyboard doesn't move into them.
+- CSV export leaves them out.
+- They always have the default row height, even with `getRowHeight`.
+
+You can't pin a row that is already in the grid. To get that effect, take it out of `rowData` and pass it as a pinned row.
+
+Renderers and class callbacks run for pinned rows too. To tell them apart, check `node.rowPinned`, which is `'top'`, `'bottom'`, or `null`.
+
+## Keep a total in view
+
+Calculate the total and pass it as a pinned row. Update it when the filter or the data changes:
+
+```ts
+import type { GridApi } from '@augrid/core';
+
+function showTotal(grid: GridApi<Order>) {
+  let quantity = 0;
+  grid.forEachNodeAfterFilter((node) => {
+    if (!node.group && node.data) quantity += node.data.quantity;
+  });
+  grid.setGridOption('pinnedBottomRowData', [{ customer: 'Total', quantity } as Order]);
+}
+
+api.addEventListener('filterChanged', (e) => showTotal(e.api));
+api.addEventListener('rowDataUpdated', (e) => showTotal(e.api));
+api.addEventListener('cellValueChanged', (e) => showTotal(e.api));
+showTotal(api);
+```
+
+For totals of groups, or a grand total that scrolls with the rows, use [total rows](/docs/rows/grouping/#add-total-rows).
+
+## Split rows into pages
+
+```ts options
+pagination: true,
+paginationPageSize: 50,
+paginationPageSizeSelector: [25, 50, 100],
+```
+
+| Option | What it does |
+|---|---|
+| `paginationPageSize` | Rows on a page. Default: `100` |
+| `paginationPageSizeSelector` | Sizes to choose from. Default: 20, 50, and 100. `false` removes the menu. |
+| `paginationAutoPageSize` | Fits the page to the grid's height, so a page never scrolls. It replaces `paginationPageSize`. |
+
+The size menu is set up once. Changing `paginationPageSizeSelector` later has no effect. The other two can change at any time, though the switch to `paginationAutoPageSize` shows only when the grid's size next changes.
+
+If you turn on `paginationAutoPageSize`, also set `paginationPageSizeSelector: false`. Otherwise people can choose a size that the next resize undoes.
+
+Pages split what the grid displays, after filtering and sorting. With groups, each group row and total row counts as a row, and a group can continue on the next page. An open [detail panel](/docs/rows/master-detail/) counts as well.
+
+## Turn pages from code
+
+```ts
+api.paginationGoToPage(2); // the third page: pages count from 0
+api.paginationGoToNextPage();
+api.paginationSetPageSize(25);
+
+console.log(api.paginationGetCurrentPage(), api.paginationGetTotalPages());
+```
+
+`paginationChanged` fires when the page or the page size changes. When a filter reduces the number of pages, it doesn't fire, even if the current page no longer exists and the grid moves to the last one. Listen for `modelUpdated` to catch that.
+
+While pagination is on:
+
+- `getDisplayedRowCount()` and row indexes refer to the current page.
+- `forEachNode()` and `forEachNodeAfterFilter()` still visit every page.
+- `ensureNodeVisible()` doesn't turn the page. Go to the page first.
+
+## Paging and the server
+
+Pagination divides rows the grid already has. It doesn't request pages from a server.
+The infinite and server-side row models show the pager if you turn it on, but it does nothing useful there. Use [infinite scrolling](/docs/server/infinite-scrolling/) instead: it loads rows as people reach them.
+
+## Next
+
+- [Filtering](/docs/rows/filtering/) for the filters that change what a page holds.
+- [Status bar](/docs/tools/status-bar/) for totals of the selected cells.
+- [Performance](/docs/production/performance/): the grid draws only visible rows, so pages aren't needed for speed.

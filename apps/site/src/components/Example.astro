@@ -1,0 +1,37 @@
+---
+/**
+ * A running grid with its source. `name` is a file in src/examples (without
+ * extension). The file is both what runs and what is shown, so they agree.
+ */
+import { Code } from 'astro:components';
+import { codeThemes } from '../lib/code-theme.mjs';
+interface Props {
+  name: string;
+  height?: number;
+  /** What to try. One or two sentences. */
+  caption?: string;
+  /** Show the code panel open. */
+  open?: boolean;
+}
+const { name, height = 340, caption, open = false } = Astro.props;
+const sources = import.meta.glob<string>('../examples/**/*.{ts,tsx}', { query: '?raw', import: 'default' });
+const key = ['ts', 'tsx'].map((e) => `../examples/${name}.${e}`).find((k) => sources[k]);
+if (!key) throw new Error(`Example not found: src/examples/${name}.ts(x)`);
+const code = (await sources[key]!()).trimEnd();
+---
+
+<figure class="example" data-pagefind-ignore>
+  <div class="example-stage" data-example={name} style={`height:${height}px`}>
+    <noscript><p class="example-note">This example needs JavaScript.</p></noscript>
+  </div>
+  {caption && <figcaption>{caption}</figcaption>}
+  <details class="example-code" open={open}>
+    <summary>Show the code</summary>
+    <Code code={code} lang={key.endsWith('x') ? 'tsx' : 'ts'} themes={codeThemes} defaultColor={false} />
+  </details>
+</figure>
+
+<script>
+  import { bootExamples } from '../lib/boot-examples';
+  bootExamples();
+</script>

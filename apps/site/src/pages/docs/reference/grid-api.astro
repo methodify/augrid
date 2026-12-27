@@ -1,0 +1,11 @@
+---
+import Docs from '../../../layouts/Docs.astro';
+import Members from '../../../components/Members.astro';
+import { groups } from '../../../lib/reference';
+import { headingsOf } from '../../../lib/reference-html';
+const g = groups('api.ts', 'GridApi');
+---
+<Docs slug="reference/grid-api" title="Grid API" description="Every method on the object that createGrid returns." headings={headingsOf(g)}>
+  <p><code>createGrid</code> returns the API. In React, read it from the component’s ref. Event handlers and callbacks also receive it as <code>params.api</code>.</p>
+  <Members groups={g} kind="method" />
+</Docs>

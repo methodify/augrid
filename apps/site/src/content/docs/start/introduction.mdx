@@ -1,0 +1,61 @@
+---
+title: What AuGrid is
+description: Decide whether AuGrid fits your project, and find the page to start from.
+---
+
+<Example name="start/introduction" height={440} caption="Port calls grouped by terminal. Open a group, sort a column, or drag over some tonnages: the bar below adds them up. Double-click a tonnage to edit it, and press Ctrl+Z to undo." />
+
+AuGrid is a data grid for web applications: a table that people can sort, filter, group, select, edit, copy from, and export. It is free under the MIT license, for commercial use too. There is no paid edition, and no feature needs a key.
+
+## What you get
+
+| To | Read |
+|---|---|
+| Show rows and arrange columns | [Defining columns](/docs/columns/defining-columns/), [Cell renderers](/docs/display/cell-renderers/), [Theming and density](/docs/display/theming/) |
+| Let people explore | [Sorting](/docs/rows/sorting/), [Filtering](/docs/rows/filtering/), [Grouping and aggregation](/docs/rows/grouping/), [Pivoting](/docs/rows/pivoting/) |
+| Let people edit as in a spreadsheet | [Cell editing](/docs/editing/cell-editing/), [Clipboard](/docs/editing/clipboard/), [Cell ranges and the fill handle](/docs/editing/cell-ranges/), [Validation and undo](/docs/editing/validation-and-undo/) |
+| Work with data that stays on a server | [Infinite scrolling](/docs/server/infinite-scrolling/), [Server-side groups](/docs/server/server-side-rows/), [Editable pivot](/docs/server/editable-pivot/) |
+| Take data out | [Excel export](/docs/tools/excel-export/), [CSV export](/docs/tools/csv-export/) |
+
+All of this is in the one core package. Each feature is off until you set its option.
+
+## Two packages
+
+- **`@augrid/core`** is the grid. It works in any page, with or without a framework, and depends on no other package. It also contains the `<au-grid>` element.
+- **`@augrid/react`** adds a React component and lets you write cells as React components. It needs the core package and React 18 or later.
+
+Both contain TypeScript types and ES modules. In Vue, Svelte, and other frameworks, call the core package from a component of your own. [Web component and other frameworks](/docs/start/web-component/) has the code.
+
+## How you use it
+
+You give the grid an element, your rows, and a description of the columns:
+
+```ts
+import { createGrid } from '@augrid/core';
+
+const grid = createGrid(host, {
+  rowData: [
+    { id: 'PC-1001', vessel: 'Marit Havn', tonnes: 18400 },
+    { id: 'PC-1002', vessel: 'Ngaio Star', tonnes: 7250 },
+  ],
+  getRowId: (params) => params.data.id,
+  columnDefs: [{ field: 'vessel' }, { field: 'tonnes', editable: true }],
+});
+```
+
+What you get back is the grid's API. Use it to change options, read the selection, export, and remove the grid.
+
+## When to choose something else
+
+- **For a short table that nobody sorts or edits,** use an HTML `<table>`. It is smaller, prints well, and works without JavaScript.
+- **For formulas between cells,** use a spreadsheet component. In AuGrid, a column can calculate its value from its row, but people can't type formulas into cells.
+- **For a page in a right-to-left language,** wait. The layout doesn't support it.
+
+[Limits and what is not built](/docs/production/limits/) lists the rest. Read it before you commit to the grid. AuGrid is below version 1.0, so a minor release can change the API: read the [changelog](https://github.com/methodify/augrid/blob/main/CHANGELOG.md) before you update.
+
+## Where to start
+
+- [Quick start](/docs/start/quick-start/): from an empty folder to an editable grid
+- [React](/docs/start/react/): the same with the React component
+- [How the grid thinks](/docs/start/concepts/): the ideas behind the options
+- [Choosing a row model](/docs/start/choosing-a-row-model/): whether the browser or your server holds the rows
