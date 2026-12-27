@@ -44,7 +44,7 @@ fit grid), flex sizing, show/hide, value getters/formatters/setters/parsers, edi
 sortable/filterable/resizable flags, header renderers, column state get/set (persistence).
 
 **Row models**:
-- *Client-side*: full pipeline — filter → group/pivot → aggregate → sort → flatten. Transactions
+- *Client-side*: full pipeline — group → filter → aggregate/pivot → sort → flatten. Transactions
   (add/update/remove) with delta recompute. Immutable-data mode keyed by `getRowId`.
 - *Infinite*: block cache + `getRows(params)` datasource for server-backed scrolling (the Fabric
   app's lazy path), with sort/filter pass-through.
@@ -88,7 +88,8 @@ flash animation; loading overlay, no-rows overlay; auto row height opt-in per co
 
 **Keyboard & a11y**: full spreadsheet navigation (arrows, Home/End, Ctrl+arrows, PageUp/Down,
 Tab within edit), ARIA grid semantics (role=grid/row/gridcell, aria-rowindex, sort/selection
-states), focus management with roving tabindex, screen-reader-announced sort/filter changes.
+states), focus management with roving tabindex. Sort state is exposed as `aria-sort`; sort and filter
+changes are not announced through a live region.
 
 **Theming**: CSS custom properties for every color/size/spacing; `quartz`-class default theme
 with light/dark via `color-scheme`; density (compact/normal/comfortable); all styles injected,

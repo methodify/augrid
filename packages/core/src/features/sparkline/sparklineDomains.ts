@@ -1,6 +1,6 @@
 import type { GridContext } from '../../context.js';
 import type { RowNode } from '../../rows/rowNode.js';
-import { mergeExtents, seriesExtent, toSeries, type Extent } from './sparkline.js';
+import { deltaChange, mergeExtents, seriesExtent, toSeries, type Extent } from './sparkline.js';
 
 /**
  * Column-wide Y extents for `domain: 'shared'` — the scale that makes rows
@@ -14,9 +14,13 @@ import { mergeExtents, seriesExtent, toSeries, type Extent } from './sparkline.j
 export class SparklineDomains<TData = unknown> {
   private cache = new Map<string, Extent | null>();
   private unsubscribe: (() => void) | null = null;
+  revision = 0;
 
   constructor(private ctx: GridContext<TData>) {
-    const invalidate = (): void => this.cache.clear();
+    const invalidate = (): void => {
+      this.cache.clear();
+      this.revision++;
+    };
     ctx.events.addEventListener('modelUpdated', invalidate);
     this.unsubscribe = () => ctx.events.removeEventListener('modelUpdated', invalidate);
   }
@@ -84,8 +88,12 @@ export class SparklineDomains<TData = unknown> {
             typeof spark?.baseline === 'function'
               ? spark.baseline({ value: raw, data: node.data, colId })
               : spark?.baseline;
-          const change =
-            typeof baseline === 'number' && Number.isFinite(baseline) ? raw - baseline : raw;
+          const change = deltaChange(
+            raw,
+            typeof baseline === 'number' && Number.isFinite(baseline) ? baseline : null,
+            spark?.deltaAsPercent,
+          );
+          if (change === null) return;
           const mag = Math.abs(change);
           extents.push({ min: -mag, max: mag });
         } else {

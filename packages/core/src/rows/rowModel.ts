@@ -1,8 +1,45 @@
 import type { ServerSideRefreshResult } from '../types/serverSide.js';
+import type { GridContext } from '../context.js';
 import type { RowNode } from './rowNode.js';
 import type { RowDataTransaction, RowDataTransactionResult } from '../types/api.js';
 
 export type PipelineStep = 'group' | 'filter' | 'pivot' | 'aggregate' | 'sort' | 'flatten';
+
+/** Row at a display index without requesting it from a server-backed model. */
+export function peekRow<TData>(model: IRowModel<TData>, index: number): RowNode<TData> | undefined {
+  return model.peekRow ? model.peekRow(index) : model.getRow(index);
+}
+
+/**
+ * Rows for an export, in display order: the filtered and sorted rows, or the
+ * loaded ones on models that don't hold them all. Synthetic group rows carry no
+ * data and are left out, except with pivot result columns: only group rows have
+ * values there, so the displayed ones are the export.
+ */
+export function forEachExportRow<TData>(
+  ctx: GridContext<TData>,
+  allColumns: boolean | undefined,
+  fn: (node: RowNode<TData>) => void,
+): void {
+  const model = ctx.rowModel;
+  const { columnModel } = ctx;
+  if (!allColumns && model.forEachDisplayedRow && columnModel.isPivotMode() && columnModel.getPivotColumns().length > 0) {
+    model.forEachDisplayedRow((node) => {
+      if (!node.footer) fn(node);
+    });
+    return;
+  }
+  if (model.forEachNodeAfterFilterAndSort) {
+    model.forEachNodeAfterFilterAndSort((node) => {
+      if (!node.group || node.data !== undefined) fn(node);
+    });
+    return;
+  }
+  for (let i = 0, count = model.getRowCount(); i < count; i++) {
+    const node = peekRow(model, i);
+    if (node && node.data !== undefined) fn(node);
+  }
+}
 
 /**
  * Contract between the grid and a row data engine. Indices below are
@@ -29,6 +66,9 @@ export interface IRowModel<TData = unknown> {
   isDataLoaded(): boolean;
   /** Rows currently displayed, before pagination windowing (client model). */
   getDisplayedRowCountAllPages?(): number;
+
+  /** Displayed rows of all pages (client model). */
+  forEachDisplayedRow?(fn: (node: RowNode<TData>) => void): void;
 
   forEachNode(fn: (node: RowNode<TData>, index: number) => void): void;
   forEachLeafNode?(fn: (node: RowNode<TData>) => void): void;
@@ -65,4 +105,6 @@ export interface IRowModel<TData = unknown> {
     toRow?: number;
   }): Promise<ServerSideRefreshResult>;
   purgeCache?(): void;
+  /** The datasource option was replaced. */
+  onDatasourceChanged?(): void;
 }

@@ -1,3 +1,4 @@
+import { carryTheme } from '../style/theme.js';
 import type { GridContext, IColumnDragService } from '../context.js';
 import { el } from '../utils/dom.js';
 import { clamp } from '../utils/general.js';
@@ -143,6 +144,9 @@ export class ColumnDragService implements IColumnDragService {
     const ctx = this.ctx;
     const col = ctx.columnModel.getColumn(colId);
     if (!col) return;
+    // A locked column stays put, and its pinned region is part of its position.
+    const { lockPosition, suppressMovable } = col.getColDef();
+    if (lockPosition || suppressMovable) return;
 
     this.activeCleanup?.();
 
@@ -157,6 +161,7 @@ export class ColumnDragService implements IColumnDragService {
       ghost = el('div', 'au-drag-ghost');
       ghost.style.position = 'fixed';
       ghost.textContent = col.getHeaderName();
+      carryTheme(ctx.renderer.eRoot, ghost);
       document.body.appendChild(ghost);
       indicator = el('div', 'au-drop-indicator');
       ctx.renderer.eRoot.appendChild(indicator);
@@ -243,15 +248,19 @@ export class ColumnDragService implements IColumnDragService {
 
     // Map the insertion position among the target region's displayed columns
     // (as snapshotted during the drag) to an index in the primary set.
+    // Generated columns (group, checkbox) have no primary index: skip past them.
     const regionCols = regions[target.region];
-    const insertBeforeId =
-      target.indexInRegion < regionCols.length ? regionCols[target.indexInRegion].colId : null;
     const primary = ctx.columnModel.getPrimaryColumns();
     let toIndex = primary.length;
-    if (insertBeforeId != null) {
-      const idx = primary.findIndex((c) => c.colId === insertBeforeId);
-      if (idx >= 0) toIndex = idx;
+    for (let i = target.indexInRegion; i < regionCols.length; i++) {
+      const idx = primary.findIndex((c) => c.colId === regionCols[i].colId);
+      if (idx < 0) continue;
+      toIndex = idx;
+      break;
     }
+    // moveColumns counts positions without the moving column.
+    const from = primary.findIndex((c) => c.colId === colId);
+    if (from >= 0 && from < toIndex) toIndex--;
     ctx.columnModel.moveColumns([colId], toIndex, 'ui');
 
     ctx.renderer.markHeaderDirty();

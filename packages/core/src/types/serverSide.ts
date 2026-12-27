@@ -66,6 +66,6 @@ export interface ServerSideRefreshResult {
 export interface ServerSideDatasource<TData = unknown> {
   /** Fetch one block of rows, then call `params.success()` or `params.fail()`. */
   getRows(params: ServerSideRowsParams<TData>): void;
-  /** Called when the grid is destroyed. */
+  /** Called when the datasource is replaced or the grid is destroyed. */
   destroy?(): void;
 }

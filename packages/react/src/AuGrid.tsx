@@ -1,3 +1,5 @@
+'use client';
+
 import * as React from 'react';
 import { Grid } from '@augrid/core';
 import type { GridApi, GridOptions } from '@augrid/core';

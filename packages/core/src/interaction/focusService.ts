@@ -86,6 +86,13 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
     const run = (): void => {
       this.domFocusPending = false;
       if (this.destroyed || this.ctx.destroyed || !this.focused) return;
+      // An editor or menu opened since then holds the focus.
+      if (this.focused.rowPinned == null && this.ctx.editing.isEditingCell(this.focused.rowIndex, this.focused.colId)) return;
+      if (this.ctx.contextMenu?.isOpen()) return;
+      // So does an input or button inside the cell that was clicked.
+      const cell = this.ctx.renderer.getCellElement(this.focused);
+      const active = document.activeElement;
+      if (cell && active !== cell && cell.contains(active)) return;
       this.ctx.renderer.focusCellElement(this.focused);
     };
     // scheduleRender() was called before us, so the renderer's rAF callback
@@ -145,8 +152,14 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
       return next;
     }
     this.setFocusedCell(next.rowIndex, next.colId, next.rowPinned);
-    if (ctx.range) ctx.range.setRangeToCell(this.focused ?? next);
+    this.selectFocusedCell(this.focused ?? next);
     return this.focused;
+  }
+
+  /** Navigation selects the cell it lands on. The checkbox column has nothing to select. */
+  private selectFocusedCell(pos: CellPosition): void {
+    if (pos.colId === 'au-selection-col') this.ctx.range?.clearCellSelection();
+    else this.ctx.range?.setRangeToCell(pos);
   }
 
   /**
@@ -192,7 +205,7 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
     if (!next) return null;
 
     this.setFocusedCell(next.rowIndex, next.colId, next.rowPinned);
-    if (ctx.range) ctx.range.setRangeToCell(this.focused ?? next);
+    this.selectFocusedCell(this.focused ?? next);
     return this.focused;
   }
 
@@ -403,6 +416,7 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
         e.preventDefault();
         return;
       case 'Enter':
+        if (e.shiftKey && (e.target as Element | null)?.tagName === 'TEXTAREA') return; // line break
         ctx.editing.stopEditing(false);
         this.currentKey = e.key;
         if (ctx.options.get('enterNavigatesVerticallyAfterEdit') === true) {

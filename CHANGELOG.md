@@ -3,6 +3,113 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
+## Unreleased
+
+Entries marked **Behaviour change** can affect code that relied on the old result.
+
+### Wrong numbers and lost data
+
+- Group totals follow edits, filters and pivot changes. They could stay stale.
+- **Behaviour change:** in tree data, the total of a parent row is its own value
+  plus those of all rows below it, each counted once. Editing a parent row edits
+  its own value.
+- Tree data children no longer repeat after regrouping.
+- **Behaviour change:** `applyTransaction({ add })` with an id that already
+  exists updates that row and lists it under `update`.
+- A right-click selects the cell, so menu actions such as Cut and Paste no longer
+  act on an earlier selection. `showContextMenu()` does the same.
+- Keys typed in inputs, buttons and links inside the grid, and in a nested grid,
+  no longer act on the outer grid's cells. Nested grids keep their own mouse and
+  clipboard events.
+- **Behaviour change:** dates are copied, edited and parsed as local days.
+  Pasted booleans are parsed.
+- **Behaviour change:** copied values that hold the delimiter or a line break are
+  quoted, and quoted values paste as one cell.
+- The `select` editor keeps a stored value that is not in its list. Shift+Enter
+  adds a line break in the `largeText` editor.
+- **Behaviour change:** with pivot result columns, CSV and Excel export write the
+  displayed group rows, without totals.
+- **Behaviour change:** CSV export writes loaded rows on the infinite and
+  server-side row models. No export requests blocks. Series export as numbers
+  separated by spaces.
+
+### Columns and state
+
+- Dragging a header to the right no longer lands one place too far.
+- `flex` and `sizeColumnsToFit()` account for pinned columns. Autosize leaves room
+  for the sort indicator and menu button.
+- **Behaviour change:** `lockPosition: 'left' | 'right'` holds the column at that
+  edge, and locked columns can't be dragged.
+- **Behaviour change:** `applyColumnState()` dispatches the event for each kind of
+  change, including `sortChanged`, and `defaultState` applies to columns that
+  `state` does not list.
+- **Behaviour change:** `resetColumnState()` resets everything, not only the order.
+- **Behaviour change:** `stateUpdated` fires after any change to the state, once
+  per burst, and `sources` names the changed parts, such as `'columns'`.
+- `initialState` restores every part, and expanded groups wait for the first rows.
+- An `aggFunc` given as a function survives saving and restoring state.
+- **Behaviour change:** `setColumnWidths()` reports the source `'api'`, and a move
+  that changes nothing dispatches no `columnMoved`.
+- `autoGroupColumnDef` can change at runtime. Header group labels repeat over each
+  separate run of their columns. Headers follow applied state and pivot changes.
+- Data types are inferred for columns added after the rows.
+- The "Choose columns" menu item opens the columns panel.
+
+### Row models
+
+- **Behaviour change:** expanding or collapsing dispatches `modelUpdated` with the
+  step `'flatten'`, and the page count and find matches follow.
+- Managed row drag drops at the right place with a filter or on later pages.
+  **Behaviour change:** it is off with tree data.
+- **Behaviour change:** in the infinite row model, a block shorter than requested,
+  without `lastRow`, ends the data. `refreshInfiniteCache()` also requests failed
+  blocks again.
+- Find searches loaded rows only, and its marks follow data, page and column changes.
+- **Behaviour change:** changing the row groups or value columns of a server-side
+  grid reloads it. Child counts repaint when they change.
+- **Behaviour change:** a datasource's `destroy()` is called when it is replaced
+  or the grid is destroyed.
+
+### Rendering
+
+- `rowSpan` cells cover the rows below them.
+- **Behaviour change:** `autoHeight` rows shrink when their content does.
+- **Behaviour change:** `enableCellChangeFlash` flashes the changed cells of
+  transactions, and `cellFlashDuration` sets the length of the flash.
+- `cellStyle` properties that a later call leaves out are cleared.
+- `params.refreshCell()` redraws the cell. `refreshCells({ force: false })`
+  redraws changed cells only, and `redrawRows({ rowNodes })` only those rows.
+- **Behaviour change:** detail panels are rebuilt only when their master row's data
+  changes, the last 10 scrolled out are kept, and clicks inside don't select a row.
+- `groupDisplayType: 'groupRows'` labels its total rows.
+- **Behaviour change:** your own `cellStates` rank before the built-in pending looks.
+- Sparklines with a shared scale repaint when the scale changes. `deltaAsPercent`
+  is implemented.
+- `colorScheme: 'auto'` follows the system, also while the grid is open. Tooltips
+  and drag labels use the grid's theme.
+
+### Mouse and keyboard
+
+- The first click on a button in a cell renderer works. Focusing a cell no longer
+  rebuilds its content.
+- Clicking a row checkbox selects the row. The keyboard reaches the checkbox
+  column, and `getColumn('au-selection-col')` returns it.
+- **Behaviour change:** the header checkbox ignores rows that can't be selected and
+  does not show on the infinite and server-side row models. Pinned and total rows
+  have no checkbox.
+- A fast click and double-click keeps focus in the editor.
+- `singleClickEdit: false` on a column overrides the grid option. `multiSortKey`
+  applies to the keyboard. Alt+Down, the menu key and Shift+F10 open the column
+  menu from a header.
+- **Behaviour change:** `pasteEnd` follows every `pasteStart`.
+- `bodyScrollEnd` reports the direction. Tooltips work on pinned rows, and
+  `tooltipInteraction` lets the pointer reach the tooltip.
+
+### React
+
+- The published files start with `'use client'`, so server component frameworks can
+  import them.
+
 ## 0.13.1 — 2026-12-26
 
 - **`refreshServerSideStore()` returns a promise** that settles when every block

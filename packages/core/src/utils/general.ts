@@ -53,6 +53,14 @@ export function setPath(obj: unknown, path: string, value: unknown): void {
   cur[parts[parts.length - 1]] = value;
 }
 
+/** Same value to a reader: identity, equal dates, or arrays with equal items. */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  return false;
+}
+
 export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number) {
   let t: ReturnType<typeof setTimeout> | undefined;
   const wrapped = (...args: A) => {
@@ -113,6 +121,33 @@ export function toDisplayString(value: unknown): string {
   if (value == null) return '';
   if (value instanceof Date) return value.toLocaleDateString();
   return String(value);
+}
+
+/** 'yyyy-mm-dd' of the local calendar day, which is the day cells display. */
+export function toIsoDay(d: Date): string {
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number, len = 2): string => String(n).padStart(len, '0');
+  return `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Parse date text. A bare 'yyyy-mm-dd' is that local day (Date would read it as UTC). */
+export function parseDate(text: string): Date {
+  const day = /^\s*(\d{4})-(\d{2})-(\d{2})\s*$/.exec(text);
+  if (!day) return new Date(text);
+  const [y, m, d] = [Number(day[1]), Number(day[2]) - 1, Number(day[3])];
+  const date = new Date(y, m, d);
+  if (y < 100) date.setFullYear(y, m, d);
+  return date.getMonth() === m && date.getDate() === d ? date : new Date(NaN);
+}
+
+/** A series as its numbers, separated by spaces (survives comma and tab delimiters). */
+export function seriesText(series: unknown[]): string {
+  return series
+    .map((v) => {
+      const y = v !== null && typeof v === 'object' && 'y' in v ? (v as { y: unknown }).y : v;
+      return y == null ? '' : String(y);
+    })
+    .join(' ');
 }
 
 export function shallowEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {

@@ -20,3 +20,18 @@ export const PERF_SCALE = ON_CI ? 4 : 1;
 export function budget(ms: number): number {
   return ms * PERF_SCALE;
 }
+
+/**
+ * Run `pass` repeatedly and return the median time of one run in ms. A pause
+ * by other work on the machine hits a few runs, and would move the mean.
+ */
+export function medianPass(passes: number, pass: (index: number) => void): number {
+  const times: number[] = [];
+  for (let i = 0; i < passes; i++) {
+    const start = performance.now();
+    pass(i);
+    times.push(performance.now() - start);
+  }
+  times.sort((a, b) => a - b);
+  return times[Math.floor(passes / 2)]!;
+}

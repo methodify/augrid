@@ -17,6 +17,19 @@ import {
 import { summarizeRanges } from './features/rangeStats.js';
 import { buildPivotCellContext } from './values/pivotContext.js';
 
+/** Apply the parts of a saved state that are present. */
+export function applyGridState<TData>(ctx: GridContext<TData>, state: GridState, source: string): void {
+  if (state.pivotMode !== undefined && state.pivotMode !== ctx.columnModel.isPivotMode())
+    ctx.options.update({ pivotMode: state.pivotMode } as Partial<GridOptions<TData>>);
+  if (state.columns) ctx.columnModel.applyColumnState({ state: state.columns, applyOrder: true }, source);
+  if (state.filter) ctx.filters.setModel(state.filter as FilterModelMap, source);
+  if (state.quickFilter !== undefined)
+    ctx.options.update({ quickFilterText: state.quickFilter } as Partial<GridOptions<TData>>);
+  if (state.expandedGroups)
+    (ctx.rowModel as ClientSideRowModel<TData>).setExpandedGroupPaths?.(state.expandedGroups);
+  if (state.pagination) ctx.pagination?.restore(state.pagination.page, state.pagination.pageSize);
+}
+
 /** Concrete GridApi implementation — thin delegation over the context. */
 export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
   let destroyed = false;
@@ -116,9 +129,7 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
       return ctx.columnModel.applyColumnState(params);
     },
     resetColumnState() {
-      const defs = ctx.options.get('columnDefs');
-      if (defs) ctx.columnModel.setColumnDefs(defs);
-      ctx.rowModel.refreshModel?.('group');
+      ctx.columnModel.resetColumnState();
       ctx.renderer.markHeaderDirty();
       ctx.scheduleRender();
     },
@@ -135,7 +146,7 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
       ctx.renderer.markHeaderDirty();
     },
     setColumnWidths(widths, finished = true) {
-      ctx.columnModel.setColumnWidths(widths, finished);
+      ctx.columnModel.setColumnWidths(widths, finished, 'api');
       ctx.renderer.markHeaderDirty();
     },
     sizeColumnsToFit() {
@@ -305,17 +316,20 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
       return summarizeRanges(ctx, ranges ?? ctx.range?.getCellRanges() ?? []);
     },
     refreshCells(params) {
+      const onlyChanged = params?.force === false;
       if (params?.cells) {
-        ctx.renderer.refreshExactCells(params.cells);
+        ctx.renderer.refreshExactCells(params.cells, onlyChanged);
         return;
       }
       ctx.renderer.refreshCells({
         rowIds: params?.rowNodes ? new Set(params.rowNodes.map((n) => n.id)) : undefined,
         colIds: params?.colIds ? new Set(params.colIds) : undefined,
+        onlyChanged,
       });
     },
-    redrawRows() {
-      ctx.renderer.redrawAll();
+    redrawRows(params) {
+      if (params?.rowNodes) ctx.renderer.redrawRows(new Set(params.rowNodes.map((n) => n.id)));
+      else ctx.renderer.redrawAll();
     },
     refreshHeader() {
       ctx.renderer.markHeaderDirty();
@@ -405,7 +419,10 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
       const colId = params?.colId ?? focused?.colId;
       if (rowIndex == null || colId == null) return false;
       return (
-        ctx.contextMenu?.showMenuAtCell({ rowIndex, colId, rowPinned: null }, 'api') ?? false
+        ctx.contextMenu?.showMenuAtCell(
+          { rowIndex, colId, rowPinned: params?.rowIndex == null ? (focused?.rowPinned ?? null) : null },
+          'api',
+        ) ?? false
       );
     },
     hideContextMenu() {
@@ -450,24 +467,9 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
       return state;
     },
     applyState(state: GridState) {
-      if (state.pivotMode !== undefined) ctx.options.update({ pivotMode: state.pivotMode } as Partial<GridOptions<TData>>);
-      if (state.columns) ctx.columnModel.applyColumnState({ state: state.columns, applyOrder: true });
-      if (state.filter) ctx.filters.setModel(state.filter as FilterModelMap, 'state');
-      if (state.quickFilter !== undefined)
-        ctx.options.update({ quickFilterText: state.quickFilter } as Partial<GridOptions<TData>>);
-      if (state.expandedGroups) csm().setExpandedGroupPaths?.(state.expandedGroups);
-      if (state.pagination) {
-        ctx.pagination?.setPageSize(state.pagination.pageSize);
-        ctx.pagination?.goToPage(state.pagination.page);
-      }
+      applyGridState(ctx, state, 'state');
       ctx.renderer.markHeaderDirty();
       ctx.scheduleRender();
-      ctx.events.dispatch({
-        type: 'stateUpdated',
-        api: ctx.api,
-        context: ctx.options.get('context'),
-        sources: ['applyState'],
-      });
     },
 
     isPivotMode() {

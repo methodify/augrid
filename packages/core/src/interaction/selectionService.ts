@@ -114,7 +114,7 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
 
   handleRowClick(node: RowNode<TData>, e: MouseEvent): void {
     const cfg = this.config();
-    if (!cfg || !cfg.enableClickSelection) return;
+    if (!cfg || !cfg.enableClickSelection || node.detail) return;
 
     if (cfg.mode === 'singleRow') {
       if (cfg.enableDeselection && this.isSelected(node) === true) {
@@ -134,7 +134,7 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
       const range: RowNode<TData>[] = [];
       for (let i = lo; i <= hi; i++) {
         const row = this.ctx.rowModel.getRow(i);
-        if (row) range.push(row);
+        if (row && !row.detail) range.push(row);
       }
       this.setSelected(range, true, 'rowClicked');
       return;
@@ -185,16 +185,19 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
   }
 
   getHeaderState(): boolean | 'indeterminate' {
-    let total = 0;
-    let count = 0;
+    if (this.selected.size === 0) return false;
+    // Rows that can't be selected don't count: "all" is every row the header
+    // checkbox itself could select.
+    const selectable = this.config()?.isRowSelectable;
+    let any = false;
+    let missing = false;
     this.ctx.rowModel.forEachNodeAfterFilter?.((n) => {
-      if (!n.group) {
-        total++;
-        if (this.selected.has(n)) count++;
-      }
+      if (n.group || (any && missing)) return;
+      if (this.selected.has(n)) any = true;
+      else if (!missing && (!selectable || selectable(n))) missing = true;
     });
-    if (total === 0 || count === 0) return false;
-    return count === total ? true : 'indeterminate';
+    if (!any) return false;
+    return missing ? 'indeterminate' : true;
   }
 
   /**

@@ -245,21 +245,15 @@ describe('runGroupStage', () => {
     expect(root.childrenAfterGroup!.map((n) => n.key)).toEqual(['A', 'C']);
     expect(root.childrenAfterGroup![1].group).toBe(false); // C is a plain leaf
 
-    // parent aggregation shape: a data-backed group aggregates its descendants
+    // a data-backed group aggregates its own value and its descendants
     runFilterStage(root, null);
     runAggStage(ctx, root);
-    expect(a.aggData).toEqual({ value: 1 });
+    expect(a.aggData).toEqual({ value: 11 });
     expect(root.allChildrenCount).toBe(3); // B + A(self, data-backed) + C
   });
 
-  // KERNEL BUG: runAggStage.collectLeaves intentionally pushes data-backed group
-  // nodes into the parent's leaf list (so their own data contributes to ancestor
-  // aggregates), but ValueService.getValue prefers node.aggData for group nodes.
-  // By the time the parent aggregates, the child group's aggData is already set,
-  // so the parent reads the child's aggregate (double-counting its descendants)
-  // instead of the child's own data value. For data [A/B:1, A:10, C:5] with
-  // sum(value), root should be 1 + 10 + 5 = 16 but computes 1 + 1 + 5 = 7.
-  it.fails('tree data: root aggregation includes data-backed group nodes’ own values', () => {
+  // One rule: a parent's total is its own value plus its descendants', each once.
+  it('tree data: root aggregation includes data-backed group nodes’ own values', () => {
     const ctx = ctxWith({
       treeData: true,
       getDataPath: (d: Row) => d.path!,

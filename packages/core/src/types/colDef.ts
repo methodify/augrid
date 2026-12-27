@@ -95,8 +95,8 @@ export interface CellRendererParams<TData = unknown> extends CellParams<TData> {
   /** Displayed row index. */
   rowIndex: number;
   /**
-   * Schedule a render pass. It does not redraw an unchanged cell: to force a redraw, call
-   * `api.refreshCells()`.
+   * Draw this cell again. A class renderer with `refresh()` gets that call; any other renderer is
+   * created again.
    */
   refreshCell(): void;
 }
@@ -196,7 +196,9 @@ export interface CellEditorComp<TData = unknown> {
 
 /**
  * Built-in cell editors. `select` takes its choices from `cellEditorParams: { values: [...] }`.
- * `largeText` always opens in a popup.
+ * A stored
+ * value that is not among them is kept as an extra choice. `largeText` always opens in a popup, where
+ * Shift+Enter inserts a line break.
  */
 export type ProvidedCellEditor =
   | 'text'
@@ -261,7 +263,10 @@ export interface AutoGroupCellRendererParams<TData = unknown> {
 
 /** Params for a custom aggregation function. */
 export interface AggFuncParams<TData = unknown> {
-  /** Values of the filtered leaf rows under the group, and in the pivot bucket when pivoting. */
+  /**
+   * Values of the filtered leaf rows under the group, and in the pivot bucket when pivoting. With
+   * tree data, the values of the row itself and of all rows below it.
+   */
   values: unknown[];
   /** Id of the value column. */
   colId: string;
@@ -338,9 +343,9 @@ export interface ColDef<TData = unknown> {
    */
   lockPinned?: boolean;
   /**
-   * Block moving this column by dragging and with `api.moveColumns()`. Other columns can still move
-   * past it. `'left'` and `'right'` behave like `true`: holding the column at an edge is not
-   * implemented yet. Default: `false`.
+   * Block moving this column by dragging and with `api.moveColumns()`. `'left'` and `'right'` also
+   * hold it at the start or end of the columns, and no column can move past it. With `true`, other
+   * columns can. Default: `false`.
    */
   lockPosition?: boolean | 'left' | 'right';
   /**
@@ -416,8 +421,8 @@ export interface ColDef<TData = unknown> {
   /** Show the editor in a popup over the cell. Default: `false`. */
   cellEditorPopup?: boolean;
   /**
-   * Start editing this column on a single click. `false` does not override the grid option.
-   * Default: `false`.
+   * Start editing this column on a single click. `false` opts out of the grid option.
+   * Default: the `singleClickEdit` grid option.
    */
   singleClickEdit?: boolean;
 
@@ -462,8 +467,7 @@ export interface ColDef<TData = unknown> {
   /** Class names to add when their callback returns `true`. */
   cellClassRules?: Record<string, (params: CellClassParams<TData>) => boolean>;
   /**
-   * Inline styles for each cell. The grid does not clear a style that a later call leaves out, so
-   * return every property each time.
+   * Inline styles for each cell. A style that a later call leaves out is cleared.
    */
   cellStyle?:
     | Partial<CSSStyleDeclaration>
@@ -486,7 +490,7 @@ export interface ColDef<TData = unknown> {
   /** Vertical rule along the column, unbroken from the header to the last row. */
   columnRule?: ColumnRule | ((params: ColumnParams<TData>) => ColumnRule | null | undefined);
   /**
-   * Flash a cell when an edit changes its value. `false` opts out of the grid option. Default: the
+   * Flash a cell when an edit or a transaction changes its value. `false` opts out of the grid option. Default: the
    * `enableCellChangeFlash` grid option.
    */
   enableCellChangeFlash?: boolean;
@@ -504,8 +508,7 @@ export interface ColDef<TData = unknown> {
    */
   tooltipComponent?: (new () => TooltipComp<TData>) | { readonly __frameworkComponent: unknown };
   /**
-   * Grow the row to fit this column's content. Rows do not shrink again when the content gets
-   * shorter. `getRowHeight` takes precedence. Client-side row model only. Default: `false`.
+   * Fit the row height to this column's content, at least the default row height. `getRowHeight` takes precedence. Client-side row model only. Default: `false`.
    */
   autoHeight?: boolean;
   /**
@@ -521,8 +524,8 @@ export interface ColDef<TData = unknown> {
   /** Number of columns the cell covers, clipped to its pinned or center region. Default: `1`. */
   colSpan?: (params: CellClassParams<TData>) => number;
   /**
-   * Number of rows the cell covers. Partly implemented: the cell gets the full height, but its row
-   * clips it, so the rows below stay visible. Default: `1`.
+   * Number of rows the cell covers. It paints over the rows below, as long as its first row is at
+   * most 100 rows above the rendered rows. Default: `1`.
    */
   rowSpan?: (params: CellClassParams<TData>) => number;
 

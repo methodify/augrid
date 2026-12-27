@@ -21,7 +21,10 @@ import type { RangeSummary } from './statusBar.js';
  * Rows to add, update, and remove in one step. Removals apply first, then updates, then additions.
  */
 export interface RowDataTransaction<TData = unknown> {
-  /** Rows to add. */
+  /**
+   * Rows to add. With `getRowId`, a row whose id already exists updates that row in place, and is
+   * listed under `update` in the result.
+   */
   add?: TData[];
   /** Position for the added rows in the source data. Default: the end. */
   addIndex?: number;
@@ -60,7 +63,10 @@ export interface CsvExportParams {
   onlySelected?: boolean;
   /** Leave out the header row. Default: `false`. */
   skipHeaders?: boolean;
-  /** Export formatted values instead of raw values. Default: `true`. */
+  /**
+   * Export formatted values instead of raw values. Array values without a `valueFormatter` export as
+   * their numbers, separated by spaces. Default: `true`.
+   */
   useFormattedValues?: boolean;
   /**
    * Turn off protection against formula injection. By default, text that starts with `=`, `+`, `-`,
@@ -243,7 +249,7 @@ export interface GridApi<TData = unknown> {
   refreshClientSideRowModel(step?: 'group' | 'filter' | 'aggregate' | 'sort' | 'flatten'): void;
   /**
    * Fetch loaded blocks again. Rows stay visible until they are replaced. Pass a row range to
-   * refresh only the blocks it touches. Failed blocks are not retried. Infinite row model only.
+   * refresh only the blocks it touches. Failed blocks and running requests are requested again. Infinite row model only.
    */
   refreshInfiniteCache(params?: { fromRow?: number; toRow?: number }): void;
   /** Drop all loaded rows and load again from the first row. Infinite row model only. */
@@ -273,9 +279,10 @@ export interface GridApi<TData = unknown> {
    */
   getColumnState(): ColumnStateItem[];
   /**
-   * Apply column state. `defaultState` fills in missing properties, and applies to all columns when
-   * you omit `state`. Set `applyOrder` to reorder the columns. Returns `false` if a column id is
-   * unknown. Dispatches only `displayedColumnsChanged`, not the event for each change.
+   * Apply column state. `defaultState` applies to every column that `state` does not list, and
+   * fills in properties a listed column leaves out. Set `applyOrder` to reorder the columns. Returns
+   * `false` if a column id is unknown. Dispatches the event for each kind of change, such as
+   * `columnVisible` or `sortChanged`, once with all changed columns.
    */
   applyColumnState(params: {
     state?: ColumnStateItem[];
@@ -283,9 +290,8 @@ export interface GridApi<TData = unknown> {
     defaultState?: Partial<ColumnStateItem>;
   }): boolean;
   /**
-   * Restore the column order from `columnDefs`. Partly implemented: width, visibility, pinning,
-   * sort, grouping, and aggregation are not reset. With `maintainColumnOrder`, the order isn't
-   * either.
+   * Restore the order, width, visibility, pinning, sort, grouping, pivot, and aggregation of all
+   * columns from `columnDefs`. `initialState` is not applied again.
    */
   resetColumnState(): void;
   /** Show or hide columns. Skips columns with `lockVisible`. */
@@ -294,7 +300,8 @@ export interface GridApi<TData = unknown> {
   setColumnsPinned(colIds: string[], pinned: PinnedPosition): void;
   /**
    * Move columns to an index in the order of all columns, counted without the moved ones. Skips
-   * columns with `suppressMovable` or `lockPosition`.
+   * columns with `suppressMovable` or `lockPosition`, and never moves past a column locked to an
+   * edge.
    */
   moveColumns(colIds: string[], toIndex: number): void;
   /**
@@ -303,12 +310,13 @@ export interface GridApi<TData = unknown> {
    */
   setColumnWidths(widths: { colId: string; width: number }[], finished?: boolean): void;
   /**
-   * Scale all displayed columns to fit the width of the scrollable area. With pinned columns, the
-   * result is too narrow, because their width is not added to the available space.
+   * Scale all displayed columns, including pinned ones, so that together they fill the width of the
+   * grid.
    */
   sizeColumnsToFit(): void;
   /**
-   * Fit column widths to the text of the header and the rendered rows. Without `colIds`, all
+   * Fit column widths to the text of the header, with its sort indicator and menu button, and of the
+   * rendered rows. Without `colIds`, all
    * displayed columns are sized. Custom renderers are not measured. `skipHeader` defaults to
    * `false`.
    */
@@ -448,8 +456,8 @@ export interface GridApi<TData = unknown> {
   /* rendering */
   /**
    * Draw cells again. `rowNodes` and `colIds` combine as every listed row by every listed column.
-   * `cells` names exact cells instead, in scrolling rows only. `force` is not implemented yet:
-   * every matching cell is always redrawn.
+   * `cells` names exact cells instead, in scrolling rows only. `force: false` redraws only
+   * cells whose value changed. Default: `true`.
    */
   refreshCells(params?: {
     rowNodes?: IRowNode<TData>[];
@@ -464,8 +472,8 @@ export interface GridApi<TData = unknown> {
   getCellValue(node: IRowNode<TData>, colId: string): unknown;
 
   /**
-   * Remove and rebuild all rendered rows. `rowNodes` is not implemented yet: all rows are always
-   * redrawn.
+   * Remove and rebuild rendered rows, including their renderers. `rowNodes` limits it to those rows.
+   * Default: all rows.
    */
   redrawRows(params?: { rowNodes?: IRowNode<TData>[] }): void;
   /** Rebuild the column headers. */
@@ -530,7 +538,8 @@ export interface GridApi<TData = unknown> {
   /* find */
   /**
    * Find text in the displayed rows and highlight the matches. Matching ignores case and uses
-   * formatted values. `''` clears the search. With pagination, it searches the current page only.
+   * formatted values. `''` clears the search. With pagination, it searches the current page only. With the infinite and server-side row models,
+   * it searches loaded rows only and requests none.
    */
   setFindText(text: string): void;
   /**
@@ -553,7 +562,8 @@ export interface GridApi<TData = unknown> {
 
   /* context menu */
   /**
-   * Open the context menu at a cell, by default the focused one. Returns `false` when nothing
+   * Open the context menu at a cell, by default the focused one. Like a right-click, it focuses and
+   * selects the cell, unless the cell is in the selected range. Returns `false` when nothing
    * opened: no cell, a suppressed menu, or no items.
    */
   showContextMenu(params?: { rowIndex?: number; colId?: string }): boolean;
@@ -562,19 +572,18 @@ export interface GridApi<TData = unknown> {
 
   /* export */
   /**
-   * Download the filtered and sorted rows as a CSV file. Group and pinned rows are left out.
-   * Client-side row model only: with other row models, the file has only headers.
+   * Download the filtered and sorted rows as a CSV file. Group and pinned rows are left out. With
+   * pivot result columns, it exports the displayed group rows instead, without total rows. With the
+   * infinite and server-side row models, it exports loaded rows only.
    */
   exportDataAsCsv(params?: CsvExportParams): void;
   /**
-   * Return the CSV text that `exportDataAsCsv()` downloads. Client-side row model only: with other
-   * row models, the text has only headers.
+   * Return the CSV text that `exportDataAsCsv()` downloads.
    */
   getDataAsCsv(params?: CsvExportParams): string;
   /**
-   * Download the filtered and sorted rows as an Excel file. Group and pinned rows are left out.
-   * With other row models, it exports loaded rows, but also requests every block that is not
-   * loaded.
+   * Download the filtered and sorted rows as an Excel file. It exports the same rows as
+   * `exportDataAsCsv()`.
    */
   exportDataAsExcel(params?: ExcelExportParams<TData>): Promise<void>;
   /** Return the Excel file as bytes, for example to upload it. */
@@ -597,8 +606,8 @@ export interface GridApi<TData = unknown> {
    */
   getState(): GridState;
   /**
-   * Restore state from `getState()`. Parts you leave out are not changed. Dispatches
-   * `stateUpdated`.
+   * Restore state from `getState()`. Parts you leave out are not changed. Dispatches the event for
+   * each change, and `stateUpdated` if anything changed.
    */
   applyState(state: GridState): void;
 

@@ -1,7 +1,9 @@
 import type { GridContext, IFindService } from '../context.js';
 import type { Column } from '../columns/column.js';
+import { peekRow } from '../rows/rowModel.js';
 
 interface Match {
+  rowId: string;
   rowIndex: number;
   colId: string;
 }
@@ -23,18 +25,27 @@ export class FindService<TData = unknown> implements IFindService<TData> {
   private unsubs: (() => void)[] = [];
 
   constructor(private ctx: GridContext<TData>) {
-    const recompute = (): void => {
-      if (!this.isActive()) return;
-      this.computeMatches();
-      // Keep the active pointer in range but don't jump the viewport on data ticks.
-      if (this.activeIdx >= this.matches.length) this.activeIdx = this.matches.length - 1;
-      this.dispatch();
-      ctx.scheduleRender();
-    };
-    for (const type of ['modelUpdated', 'displayedColumnsChanged', 'newColumnsLoaded'] as const) {
+    const recompute = (): void => this.refresh();
+    for (const type of ['modelUpdated', 'paginationChanged', 'displayedColumnsChanged', 'newColumnsLoaded'] as const) {
       ctx.events.addEventListener(type, recompute);
       this.unsubs.push(() => ctx.events.removeEventListener(type, recompute));
     }
+  }
+
+  /** Search the displayed rows again. */
+  refresh(): void {
+    if (!this.isActive()) return;
+    const active = this.activeIdx >= 0 ? this.matches[this.activeIdx] : undefined;
+    this.computeMatches();
+    // Follow the active match to its new place, or stay in range when it is
+    // gone. Don't jump the viewport on data ticks.
+    const moved = active
+      ? this.matches.findIndex((m) => m.rowId === active.rowId && m.colId === active.colId)
+      : -1;
+    if (moved >= 0) this.activeIdx = moved;
+    else if (this.activeIdx >= this.matches.length) this.activeIdx = this.matches.length - 1;
+    this.dispatch();
+    this.ctx.scheduleRender();
   }
 
   isActive(): boolean {
@@ -102,14 +113,14 @@ export class FindService<TData = unknown> implements IFindService<TData> {
     const cols = ctx.columnModel.getDisplayedColumns() as Column<TData>[];
     const rowCount = ctx.rowModel.getRowCount();
     for (let i = 0; i < rowCount; i++) {
-      const node = ctx.rowModel.getRow(i);
-      if (!node) continue;
+      const node = peekRow(ctx.rowModel, i);
+      if (!node || node.__loading) continue;
       let set: Set<string> | null = null;
       for (const col of cols) {
         if (col.colId === 'au-selection-col') continue;
         const formatted = ctx.values.getFormattedValue(node, col);
         if (formatted === '' || !formatted.toLowerCase().includes(this.needle)) continue;
-        this.matches.push({ rowIndex: i, colId: col.colId });
+        this.matches.push({ rowId: node.id, rowIndex: i, colId: col.colId });
         if (!set) {
           set = new Set();
           this.byCell.set(i, set);

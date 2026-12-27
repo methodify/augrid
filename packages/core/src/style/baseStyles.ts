@@ -240,7 +240,8 @@ export const BASE_CSS = `
 .au-header-right, .au-floating-right, .au-pinned-row-right { z-index: 1; box-shadow: -1px 0 0 var(--au-pinned-column-border-color, transparent); }
 .au-pinned-container { position: absolute; top: 0; left: 0; right: 0; will-change: transform; }
 .au-body-center-vp { flex: 1 1 auto; overflow: auto; position: relative; min-width: 0; }
-.au-center-spacer { position: relative; }
+/* Isolated: rows with a rowSpan cell carry a z-index. */
+.au-center-spacer { position: relative; isolation: isolate; }
 .au-fullwidth-wrap {
   position: absolute; inset: 0; overflow: hidden;
   pointer-events: none; z-index: 2;
@@ -376,7 +377,7 @@ export const BASE_CSS = `
 }
 
 /* ---------- overlays ---------- */
-.au-overlay-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; pointer-events: none; }
+.au-overlay-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2000000000; pointer-events: none; }
 .au-range-frame {
   position: absolute;
   z-index: 1;
@@ -677,6 +678,7 @@ export const BASE_CSS = `
   pointer-events: none;
   padding: 4px 10px;
   border-radius: 4px;
+  color: var(--au-foreground-color, inherit);
   background: var(--au-background-color, #fff);
   border: 1px solid var(--au-border-color, #dde2eb);
   box-shadow: 0 4px 12px rgba(0,0,0,.18);

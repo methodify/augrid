@@ -87,8 +87,8 @@ export interface ColumnStateItem {
   /** Position among the pivot columns, lowest first. */
   pivotIndex?: number | null;
   /**
-   * Name of the aggregation function. A function passed directly in the column definition reads
-   * back as `null`.
+   * Name of the aggregation function. Left out when the column definition passes a function, so that
+   * applying the state keeps that function.
    */
   aggFunc?: string | null;
   /**
@@ -99,8 +99,8 @@ export interface ColumnStateItem {
 }
 
 /**
- * Serializable grid state, as returned by `api.getState()`. `api.applyState()` restores every part.
- * The `initialState` option restores only `columns`, `filter`, and `expandedGroups`.
+ * Serializable grid state, as returned by `api.getState()`. `api.applyState()` and the
+ * `initialState` option restore every part.
  */
 export interface GridState {
   /** State of each column, in order. */

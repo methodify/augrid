@@ -19,6 +19,8 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
   private groupsByPath = new Map<string, RowNode<TData>>();
   /** Expansion overrides: group path → expanded. (C34: unambiguous vs '!'-prefix Set.) */
   private expansionOverrides = new Map<string, boolean>();
+  /** Restored expansion waiting for the first group rows. */
+  private pendingExpansion: string[] | null = null;
   /** Effective grouping signature; overrides are cleared when it changes (C36). */
   private lastGroupSignature: string | null = null;
 
@@ -119,6 +121,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
 
   applyTransaction(tx: RowDataTransaction<TData>): RowDataTransactionResult<TData> | null {
     const result = this.applyDataChanges(tx);
+    this.ctx.renderer?.flashChangedCells?.(result.update);
     this.finalizeDataChanges();
     this.dispatchRowDataUpdated(result);
     return result;
@@ -164,11 +167,26 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
 
     if (tx.add && tx.add.length > 0) {
       const added: RowNode<TData>[] = [];
+      const fresh = new Set<RowNode<TData>>();
+      const changed = new Set(result.update);
       for (const item of tx.add) {
         const id = getRowId ? getRowId({ data: item, level: 0 }) : undefined;
+        const existing = id != null ? this.nodesById.get(id) : undefined;
+        if (existing) {
+          // Ids are unique: a second node would shadow the first and could never
+          // be updated or removed. Keep the row and take the newer data.
+          existing.data = item;
+          existing.__version++;
+          if (!changed.has(existing) && !fresh.has(existing)) {
+            changed.add(existing);
+            result.update.push(existing);
+          }
+          continue;
+        }
         const node = new RowNode<TData>(this.ctx, id);
         node.data = item;
         added.push(node);
+        fresh.add(node);
         this.nodesById.set(node.id, node);
       }
       insertArray(this.allLeafNodes, added, tx.addIndex);
@@ -215,6 +233,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
       merged.update.push(...r.update);
       merged.remove.push(...r.remove);
     }
+    this.ctx.renderer?.flashChangedCells?.(merged.update);
     this.finalizeDataChanges();
     this.dispatchRowDataUpdated(merged);
     // Each callback receives the result of ITS transaction.
@@ -264,11 +283,14 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
         this.expansionOverrides.clear();
       }
       this.lastGroupSignature = groupSignature;
+      // Columns defined after the data, or a grid that started out empty.
+      this.ctx.columnModel.inferCellDataTypes(this.allLeafNodes[0]?.data, true);
 
       const defaultExpanded = this.ctx.options.get('groupDefaultExpanded') ?? 0;
       const res = runGroupStage(this.ctx, this.allLeafNodes, this.expansionOverrides, defaultExpanded);
       this.root = res.root;
       this.groupsByPath = res.groupsByPath;
+      if (this.pendingExpansion && this.groupsByPath.size > 0) this.applyExpansion(this.pendingExpansion);
     }
     const root = this.root;
 
@@ -284,6 +306,12 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     }
     this.flatten();
     this.ctx.selection?.refresh();
+    this.dispatchModelUpdated(step, newData);
+    this.ctx.scheduleRender();
+  }
+
+  /** The displayed rows changed: pagination, find and others follow this event. */
+  private dispatchModelUpdated(step: PipelineStep, newData = false): void {
     this.ctx.events.dispatch({
       type: 'modelUpdated',
       api: this.ctx.api,
@@ -291,7 +319,6 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
       step,
       newData,
     });
-    this.ctx.scheduleRender();
   }
 
   private getSortSpecs(): SortSpec<TData>[] {
@@ -426,23 +453,27 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
   }
 
   /**
-   * Managed row drag: move a leaf to a display slot (flat, unsorted,
-   * ungrouped — the service guarantees the preconditions). Reorders the
-   * source leaf array so the order is durable across refreshes.
+   * Managed row drag: move a leaf to a display slot on the current page
+   * (unsorted, ungrouped — the service guarantees the preconditions). Reorders
+   * the source leaf array so the order is durable across refreshes. The slot is
+   * resolved to its neighboring rows, because filtered-out rows sit between
+   * displayed ones in the source order.
    */
   moveRowToIndex(node: RowNode<TData>, slot: number): void {
-    const from = this.allLeafNodes.indexOf(node);
-    if (from < 0) return;
-    // Display slots count detail rows too; map to leaf positions by walking
-    // displayed rows (flat view: displayed leaves are allLeafNodes order).
-    let to = 0;
+    if (this.allLeafNodes.indexOf(node) < 0) return;
     const displayed = this.displayedAll;
-    for (let i = 0; i < Math.min(slot, displayed.length); i++) {
-      if (!displayed[i]!.detail) to++;
-    }
-    this.allLeafNodes.splice(from, 1);
-    if (to > from) to--;
-    this.allLeafNodes.splice(Math.max(0, Math.min(to, this.allLeafNodes.length)), 0, node);
+    const at = slot + (this.pageWindow?.start ?? 0);
+    const isLeaf = (n: RowNode<TData>) => !n.detail && !n.footer && !n.group;
+    let next = at;
+    while (next < displayed.length && !isLeaf(displayed[next]!)) next++;
+    let prev = Math.min(at, displayed.length) - 1;
+    while (prev >= 0 && !isLeaf(displayed[prev]!)) prev--;
+    const nextNode = displayed[next];
+    const prevNode = displayed[prev];
+    if (nextNode === node || prevNode === node || (!nextNode && !prevNode)) return; // dropped in place
+    this.allLeafNodes.splice(this.allLeafNodes.indexOf(node), 1);
+    const to = nextNode ? this.allLeafNodes.indexOf(nextNode) : this.allLeafNodes.indexOf(prevNode!) + 1;
+    this.allLeafNodes.splice(to, 0, node);
     for (let i = 0; i < this.allLeafNodes.length; i++) this.allLeafNodes[i]!.__sourceIndex = i;
     this.refreshModel('group');
   }
@@ -457,6 +488,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
       this.detailNodes.set(master.id, d);
     }
     d.data = master.data;
+    d.__version = master.__version; // the panel is rebuilt when this changes
     d.parent = master;
     d.level = master.level + 1;
     const opt = this.ctx.options.get('detailRowHeight');
@@ -614,6 +646,10 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     return this.displayedAll.length;
   }
 
+  forEachDisplayedRow(fn: (node: RowNode<TData>) => void): void {
+    this.displayedAll.forEach((n) => fn(n));
+  }
+
   forEachNode(fn: (node: RowNode<TData>, index: number) => void): void {
     let i = 0;
     const visit = (node: RowNode<TData>): void => {
@@ -662,16 +698,19 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
       this.expansionOverrides.set(node.getGroupPath(), node.expanded);
     }
     this.flatten();
+    this.dispatchModelUpdated('flatten');
     this.ctx.scheduleRender();
   }
 
   expandAll(expand: boolean): void {
+    this.pendingExpansion = null;
     this.expansionOverrides.clear();
     for (const [path, g] of this.groupsByPath) {
       g.expanded = expand;
       this.expansionOverrides.set(path, expand);
     }
     this.flatten();
+    this.dispatchModelUpdated('flatten');
     this.ctx.events.dispatch({
       type: 'expandOrCollapseAll',
       api: this.ctx.api,
@@ -681,20 +720,34 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
   }
 
   getExpandedGroupPaths(): string[] {
+    if (this.pendingExpansion) return [...this.pendingExpansion];
     const out: string[] = [];
     for (const [path, g] of this.groupsByPath) if (g.expanded) out.push(path);
     return out;
   }
 
   setExpandedGroupPaths(paths: string[]): void {
+    if (this.groupsByPath.size === 0) {
+      this.pendingExpansion = [...paths];
+      return;
+    }
+    this.applyExpansion(paths);
+    this.flatten();
+    this.dispatchModelUpdated('flatten');
+    this.ctx.scheduleRender();
+  }
+
+  /** Listed groups open, all others closed. */
+  private applyExpansion(paths: string[]): void {
+    this.pendingExpansion = null;
     this.expansionOverrides.clear();
     const set = new Set(paths);
     for (const [path, g] of this.groupsByPath) {
       g.expanded = set.has(path);
       this.expansionOverrides.set(path, g.expanded);
     }
-    this.flatten();
-    this.ctx.scheduleRender();
+    // Groups that don't exist yet open when their rows arrive.
+    for (const path of set) this.expansionOverrides.set(path, true);
   }
 
   onRowDataPatched(nodes: RowNode<TData>[]): void {

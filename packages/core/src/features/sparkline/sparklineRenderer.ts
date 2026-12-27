@@ -1,5 +1,6 @@
 import type { SparklineOptions } from '../../types/sparkline.js';
 import {
+  deltaChange,
   areaPath,
   bandPaths,
   barShape,
@@ -245,8 +246,11 @@ export class SparklineCell {
     }
 
     if (type === 'delta') {
-      const base = draw.baseline;
-      const change = base == null ? value : value - base;
+      const change = deltaChange(value, draw.baseline ?? null, options.deltaAsPercent);
+      if (change === null) {
+        this.setRects([], ''); // no baseline to take a percentage of
+        return;
+      }
       const magnitudeExtent = draw.shared ?? { min: -Math.abs(change) || -1, max: Math.abs(change) || 1 };
       const s = barShape(change, magnitudeExtent, box);
       this.setRects(
@@ -409,7 +413,9 @@ export class SparklineCell {
       }
       if (type === 'delta' && draw.baseline != null) {
         const change = scalarValue - draw.baseline;
-        return `${fmt(scalarValue)}, ${change >= 0 ? 'up' : 'down'} ${fmt(Math.abs(change))} from ${fmt(draw.baseline)}`;
+        const percent = options.deltaAsPercent ? deltaChange(scalarValue, draw.baseline, true) : null;
+        const by = percent === null ? fmt(Math.abs(change)) : `${Number(Math.abs(percent).toFixed(1))}%`;
+        return `${fmt(scalarValue)}, ${change >= 0 ? 'up' : 'down'} ${by} from ${fmt(draw.baseline)}`;
       }
       return fmt(scalarValue);
     }

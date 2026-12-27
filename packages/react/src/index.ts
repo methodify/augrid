@@ -1,3 +1,5 @@
+'use client';
+
 /* @augrid/react — public API surface. */
 
 export { AuGrid } from './AuGrid.js';

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { applyTheme, toCssVar } from './theme.js';
-import { DARK_PARAMS, LIGHT_PARAMS } from './themes.js';
+import { DARK_PARAMS, LIGHT_PARAMS, THEME_CSS } from './themes.js';
 
 // jsdom gap shim: in browsers CSSStyleDeclaration is a WebIDL value iterator
 // (indexed getter + length), so `[...el.style]` — used by applyTheme — works.
@@ -53,11 +53,16 @@ describe('applyTheme', () => {
     expect(el.style.getPropertyValue('--au-foreground-color')).toBe(DARK_PARAMS.foregroundColor);
   });
 
-  it('auto scheme sets the attribute but keeps light base params inline', () => {
+  it('auto scheme leaves the base colors to CSS, so the media query can switch them', () => {
     const el = document.createElement('div');
     applyTheme(el, { colorScheme: 'auto' });
     expect(el.getAttribute('data-au-color-scheme')).toBe('auto');
-    expect(el.style.getPropertyValue('--au-background-color')).toBe(LIGHT_PARAMS.backgroundColor);
+    expect(el.style.getPropertyValue('--au-background-color')).toBe('');
+    for (const key of Object.keys(DARK_PARAMS)) expect(THEME_CSS.split(toCssVar(key) + ':').length).toBe(3); // light and dark
+    // The app's own params apply in both schemes.
+    applyTheme(el, { colorScheme: 'auto', density: 'compact', params: { accentColor: 'red' } });
+    expect(el.style.getPropertyValue('--au-accent-color')).toBe('red');
+    expect(el.style.getPropertyValue('--au-cell-horizontal-padding')).toBe('10px');
   });
 
   it('density scales the sizing variables', () => {

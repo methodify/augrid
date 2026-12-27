@@ -109,6 +109,11 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
     return false;
   }
 
+  /** Is this element part of an open cell editor? */
+  ownsElement(target: Node): boolean {
+    return this.cells.some((c) => c.popupEl?.contains(target) || c.comp.getGui().contains(target));
+  }
+
   getEditingCells(): CellPosition[] {
     if (!this.validateEditingNode()) return [];
     return this.cells.map((c) => ({ rowIndex: c.node.rowIndex, colId: c.colId, rowPinned: null }));
@@ -197,7 +202,7 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
       column: column as unknown as IColumn<TData>,
       colDef,
       // Open on what the cell shows, so a previewed value can be adjusted.
-      value: (this.ctx.pending?.get(node.id, column.colId) ?? { value: this.ctx.values.getValue(node, column) }).value,
+      value: (this.ctx.pending?.get(node.id, column.colId) ?? { value: this.ctx.values.getStoredValue(node, column) }).value,
       eventKey: key,
       stopEditing: (cancel?: boolean) => {
         this.stopEditing(cancel);

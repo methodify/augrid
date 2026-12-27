@@ -252,8 +252,16 @@ describe('ColumnDragService', () => {
     document.dispatchEvent(mouse('mousemove', { clientX: 260, clientY: 5 }));
     document.dispatchEvent(mouse('mouseup', { clientX: 260, clientY: 5 }));
 
-    expect(move).toHaveBeenCalledWith(['a'], 3, 'ui');
+    expect(move).toHaveBeenCalledWith(['a'], 2, 'ui');
     expect(ctx.columnModel.getPrimaryColumns().map((col) => col.colId)).toEqual(['b', 'c', 'a']);
+  });
+
+  it('a drag to the right lands at the drop indicator', () => {
+    const { ctx, headers } = setupDrag(centerDefs);
+    headers.get('a')!.dispatchEvent(mouse('mousedown', { clientX: 50, clientY: 5 }));
+    document.dispatchEvent(mouse('mousemove', { clientX: 210, clientY: 5 })); // between b and c
+    document.dispatchEvent(mouse('mouseup', { clientX: 210, clientY: 5 }));
+    expect(ctx.columnModel.getPrimaryColumns().map((col) => col.colId)).toEqual(['b', 'a', 'c']);
   });
 
   it('cross-region drop pins the column and moves it', () => {

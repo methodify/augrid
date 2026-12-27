@@ -1,9 +1,11 @@
 import type { CellEditorComp, CellEditorParams, ProvidedCellEditor } from '../types/colDef.js';
+import { toIsoDay } from '../utils/general.js';
 
 /**
  * Provided cell editors. All are plain DOM components with no event listeners:
  * Enter/Escape/Tab bubble up to the grid root where the focus service handles
- * commit/cancel/navigation — editors never call stopPropagation.
+ * commit/cancel/navigation — editors never call stopPropagation. (Shift+Enter in
+ * a textarea is left to the browser: a line break.)
  */
 
 function toEditString(value: unknown): string {
@@ -85,10 +87,7 @@ export class DateCellEditor<TData = unknown> implements CellEditorComp<TData> {
     this.eInput.className = 'au-editor-input';
     const v = params.value;
     if (v instanceof Date && !Number.isNaN(v.getTime())) {
-      // Format with UTC accessors: 'yyyy-mm-dd' strings are UTC-parsed on
-      // commit, so local-time formatting would shift the date a day back in
-      // negative-offset timezones.
-      this.initialValue = v.toISOString().slice(0, 10);
+      this.initialValue = toIsoDay(v);
     } else if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) {
       this.initialValue = v.slice(0, 10);
     }
@@ -122,13 +121,16 @@ export class DateCellEditor<TData = unknown> implements CellEditorComp<TData> {
 
 export class SelectCellEditor<TData = unknown> implements CellEditorComp<TData> {
   private eSelect!: HTMLSelectElement;
+  /** The current value is not in the list; it leads the options so nothing replaces it unasked. */
+  private unlisted = false;
 
   init(params: CellEditorParams<TData>): void {
     this.eSelect = document.createElement('select');
     this.eSelect.className = 'au-editor-select';
     const values = (params.colParams as { values?: unknown[] } | undefined)?.values ?? [];
     const current = toEditString(params.value);
-    for (const v of values) {
+    this.unlisted = !values.some((v) => toEditString(v) === current);
+    for (const v of this.unlisted ? [current, ...values] : values) {
       const opt = document.createElement('option');
       const s = toEditString(v);
       opt.value = s;
@@ -144,6 +146,11 @@ export class SelectCellEditor<TData = unknown> implements CellEditorComp<TData> 
 
   getValue(): unknown {
     return this.eSelect.value;
+  }
+
+  /** The unlisted value is still selected: leave the cell as it is. */
+  isCancelAfterEnd(): boolean {
+    return this.unlisted && this.eSelect.selectedIndex === 0;
   }
 
   afterGuiAttached(): void {

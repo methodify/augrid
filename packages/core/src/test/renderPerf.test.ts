@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Grid } from '../grid.js';
 import type { ColDef } from '../types/colDef.js';
-import { budget } from './perfBudget.js';
+import { budget, medianPass } from './perfBudget.js';
 
 interface Row {
   id: number; a: string; b: string; c: number; d: number; e: number; f: string; g: number;
@@ -41,13 +41,10 @@ it('scroll render passes stay cheap at 100k rows', () => {
   // 600px viewport / 32px rows ≈ 19 rows + 2×3 buffer ≈ 25; ×2 regions (left+center)
   expect(rendered).toBeLessThan(80);
 
-  const passes = 60;
-  const t0 = performance.now();
-  for (let i = 0; i < passes; i++) {
+  const perPass = medianPass(60, (i) => {
     ctx.renderer.ensureIndexVisible((i * 1637) % 99_000, 'top');
     ctx.renderer.renderNow();
-  }
-  const perPass = (performance.now() - t0) / passes;
+  });
   console.log("render pass:", perPass.toFixed(2), "ms (jsdom)");
   // Real browsers run this in ~1-3ms; jsdom is ~5-10x slower. 25ms = regression.
   expect(perPass).toBeLessThan(budget(25));

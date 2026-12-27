@@ -130,7 +130,10 @@ export interface SparklineOptions {
    * baseline. `delta` only.
    */
   baseline?: number | ((params: SparklineScalarParams) => number | null | undefined);
-  /** Show the change as a percentage of the baseline. Not implemented yet. */
+  /**
+   * Show the change as a percentage of the baseline. There is no mark when the baseline is missing or
+   * 0. `delta` only. Default: `false`.
+   */
   deltaAsPercent?: boolean;
   /** Fill for positive scalar marks. Default: a translucent blue from the theme variables. */
   positiveColor?: string;

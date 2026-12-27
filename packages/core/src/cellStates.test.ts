@@ -98,6 +98,17 @@ describe('cell states', () => {
 });
 
 describe('pending values', () => {
+  it("an app-defined 'pending-up' foreground wins over the built-in pending color", () => {
+    const m = mount({ cellStates: { 'pending-up': { foreground: 'green' } } });
+    m.api.setPendingValues([
+      { rowId: 'bags', colId: 'aug', value: 990, from: 900 },
+      { rowId: 'belts', colId: 'aug', value: 110, from: 200 },
+    ]);
+    m.render();
+    expect(m.cell('bags', 'aug').style.getPropertyValue('--au-i-fg')).toBe('green');
+    expect(m.cell('belts', 'aug').style.getPropertyValue('--au-i-fg')).toContain('--au-pending-color');
+  });
+
   it('shows previews without touching stored values, then restores them', () => {
     const m = mount({
       columnDefs: cols({

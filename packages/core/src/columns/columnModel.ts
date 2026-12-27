@@ -28,6 +28,10 @@ export class ColumnModel<TData = unknown> {
   /** Pivot-generated columns (display order), when pivot result exists. */
   private secondaryColumns: Column<TData>[] | null = null;
   private secondaryHeaderTree: HeaderNode<TData>[] | null = null;
+  /** Primary colIds in column definition order (resetColumnState). */
+  private definitionOrder: string[] = [];
+  /** colIds resized with finished=false whose final event is still owed. */
+  private unfinishedResizes = new Set<string>();
   /** Primary header group tree (from ColGroupDefs). */
   private primaryHeaderTree: HeaderNode<TData>[] = [];
   /**
@@ -42,6 +46,8 @@ export class ColumnModel<TData = unknown> {
   private autoGroupSourceIds = new Map<string, string | null>();
   /** Identity of the current auto column set; rebuild only when it changes. */
   private autoGroupSignature = '';
+  /** The autoGroupColumnDef the current auto columns were built from. */
+  private autoGroupDef: ColDef<TData> | undefined;
   private warnedAutoGroupRenderer = false;
   private selectionColumn: Column<TData> | null = null;
   private viewportWidth = 0;
@@ -71,6 +77,7 @@ export class ColumnModel<TData = unknown> {
     this.colsById = new Map();
     this.primaryColumns = [];
     this.primaryHeaderTree = this.buildTree(defs, prevById, keepState);
+    this.definitionOrder = this.primaryColumns.map((c) => c.colId);
     if (prevOrder && prevOrder.size > 0) {
       // maintainColumnOrder: surviving columns keep the PREVIOUS display order;
       // brand-new columns are appended at the end in def order.
@@ -83,6 +90,7 @@ export class ColumnModel<TData = unknown> {
       this.primaryColumns = [...surviving, ...added];
       this.rebuildFlatTreeAfterReorder();
     }
+    this.primaryColumns = withLockedEdges(this.primaryColumns);
     this.syncAutoGroupColumn();
     this.invalidate();
     this.ctx.events.dispatch(this.baseEvent('newColumnsLoaded'));
@@ -136,7 +144,10 @@ export class ColumnModel<TData = unknown> {
       col.pivotActive = prev.pivotActive;
       col.pivotIndex = prev.pivotIndex;
       col.aggFunc = prev.aggFunc ?? col.aggFunc;
-      col.cellDataType = prev.cellDataType;
+      if (merged.cellDataType === undefined) {
+        col.cellDataType = prev.cellDataType;
+        col.typeInferred = prev.typeInferred;
+      }
     }
     this.colsById.set(colId, col);
     this.primaryColumns.push(col);
@@ -155,15 +166,19 @@ export class ColumnModel<TData = unknown> {
     return { ...merged, ...def };
   }
 
-  /** Infer cellDataType for columns that did not declare one, from a sample row. */
-  inferCellDataTypes(sample: TData | undefined): void {
+  /**
+   * Infer cellDataType for columns that did not declare one, from a sample row.
+   * `onlyNew` leaves columns that were already inferred alone.
+   */
+  inferCellDataTypes(sample: TData | undefined, onlyNew = false): void {
     if (sample == null) return;
+    let changed = false;
     for (const col of this.primaryColumns) {
+      if (onlyNew && col.typeInferred) continue;
       const declared = col.colDef.cellDataType;
-      if (declared !== undefined) {
-        col.cellDataType = declared === false ? 'object' : declared;
-        continue;
-      }
+      if (declared !== undefined) continue; // applied by the Column constructor
+      col.typeInferred = true;
+      const before = col.cellDataType;
       const v = this.ctx.values.getValue(this.sampleNode(sample), col);
       col.cellDataType =
         typeof v === 'number'
@@ -175,7 +190,9 @@ export class ColumnModel<TData = unknown> {
               : v != null && typeof v === 'object'
                 ? 'object'
                 : 'text';
+      if (col.cellDataType !== before) changed = true;
     }
+    if (changed) this.ctx.renderer?.markHeaderDirty(); // header alignment follows the type
   }
 
   private sampleNodeCache: { data: TData } | null = null;
@@ -188,6 +205,7 @@ export class ColumnModel<TData = unknown> {
   /* --------------------------------------------------------------- lookups */
 
   getColumn(colId: string): Column<TData> | undefined {
+    if (this.selectionColumn?.colId === colId) return this.selectionColumn;
     for (const auto of this.autoGroupColumns) {
       if (auto.colId === colId) return auto;
     }
@@ -331,9 +349,9 @@ export class ColumnModel<TData = unknown> {
     const flexed = center.filter((c) => c.flex != null);
     for (const c of fixed) c.actualWidth = c.width;
     if (flexed.length > 0) {
-      const pinnedW = [...left, ...right].reduce((s, c) => s + c.actualWidth, 0);
+      // viewportWidth is the center viewport: it already excludes pinned columns.
       const fixedW = fixed.reduce((s, c) => s + c.width, 0);
-      let free = Math.max(0, this.viewportWidth - pinnedW - fixedW);
+      let free = Math.max(0, this.viewportWidth - fixedW);
       let remaining = [...flexed];
       // Iteratively satisfy min/max constraints.
       for (let iter = 0; iter < 4 && remaining.length > 0; iter++) {
@@ -402,7 +420,9 @@ export class ColumnModel<TData = unknown> {
     const rest = this.primaryColumns.filter((c) => !moving.includes(c));
     const idx = clamp(toIndex, 0, rest.length);
     rest.splice(idx, 0, ...moving);
-    this.primaryColumns = rest;
+    const next = withLockedEdges(rest);
+    if (next.every((c, i) => c === this.primaryColumns[i])) return;
+    this.primaryColumns = next;
     this.rebuildFlatTreeAfterReorder();
     this.afterColumnsChanged('columnMoved', moving, source);
   }
@@ -434,6 +454,10 @@ export class ColumnModel<TData = unknown> {
         c.actualWidth = w;
         c.flex = null; // manual size overrides flex
         changed.push(c);
+        if (finished) this.unfinishedResizes.delete(colId);
+        else this.unfinishedResizes.add(colId);
+      } else if (finished && this.unfinishedResizes.delete(colId)) {
+        changed.push(c); // the drag's last move already set this width
       }
     }
     if (changed.length) {
@@ -450,8 +474,10 @@ export class ColumnModel<TData = unknown> {
 
   sizeColumnsToFit(): void {
     const d = this.getDisplayed();
-    const total = this.viewportWidth;
-    if (total <= 0 || d.all.length === 0) return;
+    if (this.viewportWidth <= 0 || d.all.length === 0) return;
+    // The center viewport plus the pinned regions beside it.
+    const pinned = this.getRegionWidths();
+    const total = this.viewportWidth + pinned.left + pinned.right;
     const current = d.all.reduce((s, c) => s + c.actualWidth, 0);
     if (current <= 0) return;
     const scale = total / current;
@@ -522,6 +548,7 @@ export class ColumnModel<TData = unknown> {
       if (col) col.colDef = def;
     }
     this.invalidate();
+    this.ctx.renderer?.markHeaderDirty();
   }
 
   /**
@@ -536,6 +563,7 @@ export class ColumnModel<TData = unknown> {
       this.secondaryColumns = null;
       this.secondaryHeaderTree = null;
       this.invalidate();
+      this.ctx.renderer?.markHeaderDirty();
       this.emitDisplayedChanged();
       return;
     }
@@ -582,6 +610,7 @@ export class ColumnModel<TData = unknown> {
     this.secondaryColumns = cols;
     this.secondaryHeaderTree = rootChildren;
     this.invalidate();
+    this.ctx.renderer?.markHeaderDirty();
     this.emitDisplayedChanged();
   }
 
@@ -652,15 +681,18 @@ export class ColumnModel<TData = unknown> {
       }
     }
 
+    const userDefOption = this.ctx.options.get('autoGroupColumnDef');
     const signature =
       String(displayType) + '|' + specs.map((s) => `${s.colId}:${s.headerName ?? ''}`).join(',');
-    if (signature === this.autoGroupSignature) return; // identity stable: keep columns
+    // Identity stable: keep columns.
+    if (signature === this.autoGroupSignature && userDefOption === this.autoGroupDef) return;
     this.autoGroupSignature = signature;
+    this.autoGroupDef = userDefOption;
 
     const prevById = new Map(this.autoGroupColumns.map((c) => [c.colId, c]));
     this.autoGroupLevels.clear();
     this.autoGroupSourceIds.clear();
-    const userDef = this.ctx.options.get('autoGroupColumnDef') ?? {};
+    const userDef = userDefOption ?? {};
     if (userDef.cellRenderer && !this.warnedAutoGroupRenderer) {
       // Accepted-and-ignored config is worse than a loud one: a consumer
       // shipped believing this rendered (consumer report). Warn once.
@@ -686,13 +718,19 @@ export class ColumnModel<TData = unknown> {
         def.pinned === true || def.pinned === 'left' ? 'left' : def.pinned === 'right' ? 'right' : null;
       const prev = prevById.get(spec.colId);
       if (prev) {
-        // Surviving auto columns keep their user state across rebuilds.
-        col.width = prev.width;
-        col.actualWidth = prev.actualWidth;
-        col.flex = prev.flex;
-        col.sort = prev.sort;
-        col.sortIndex = prev.sortIndex;
-        col.pinned = prev.pinned;
+        // Surviving auto columns keep their user state across rebuilds, except
+        // for what the new definition itself changes.
+        const same = (key: 'width' | 'flex' | 'sort' | 'pinned'): boolean => def[key] === prev.colDef[key];
+        if (same('width')) {
+          col.width = prev.width;
+          col.actualWidth = prev.actualWidth;
+        }
+        if (same('flex')) col.flex = prev.flex;
+        if (same('sort')) {
+          col.sort = prev.sort;
+          col.sortIndex = prev.sortIndex;
+        }
+        if (same('pinned')) col.pinned = prev.pinned;
       }
       this.autoGroupLevels.set(spec.colId, spec.level);
       this.autoGroupSourceIds.set(spec.colId, spec.sourceColId);
@@ -713,49 +751,35 @@ export class ColumnModel<TData = unknown> {
     const tree =
       this.isPivotMode() && this.secondaryHeaderTree ? this.secondaryHeaderTree : this.primaryHeaderTree;
 
-    const build = (region: Column<TData>[]): HeaderNode<TData>[] => {
-      const inRegion = new Set(region);
-      const autoSet = new Set(this.autoGroupColumns);
-      const auto: HeaderNode<TData>[] = [];
-      for (const c of this.autoGroupColumns) {
-        if (inRegion.has(c)) auto.push({ kind: 'col', column: c });
+    // Auto group and other generated columns are not in the tree: no groups.
+    const pathOf = new Map<Column<TData>, HeaderGroupNode<TData>[]>();
+    const walk = (nodes: HeaderNode<TData>[], path: HeaderGroupNode<TData>[]): void => {
+      for (const n of nodes) {
+        if (n.kind === 'col') pathOf.set(n.column, path);
+        else walk(n.children, [...path, n]);
       }
-      const prune = (nodes: HeaderNode<TData>[]): HeaderNode<TData>[] => {
-        const out: HeaderNode<TData>[] = [];
-        for (const n of nodes) {
-          if (n.kind === 'col') {
-            if (inRegion.has(n.column)) out.push(n);
-          } else {
-            const kids = prune(n.children);
-            if (kids.length > 0) {
-              const leafColumns = collectLeaves(kids);
-              out.push({ ...n, children: kids, leafColumns });
-            }
-          }
+    };
+    walk(tree, []);
+
+    // Follow the display order. A group whose columns are apart gets one heading
+    // per contiguous run, so each heading spans only its own columns.
+    const build = (region: Column<TData>[]): HeaderNode<TData>[] => {
+      const out: HeaderNode<TData>[] = [];
+      let open: { source: HeaderGroupNode<TData>; run: HeaderGroupNode<TData> }[] = [];
+      for (const column of region) {
+        const path = pathOf.get(column) ?? [];
+        let shared = 0;
+        while (shared < path.length && open[shared]?.source === path[shared]) shared++;
+        open = open.slice(0, shared);
+        for (const source of path.slice(shared)) {
+          const run: HeaderGroupNode<TData> = { ...source, children: [], leafColumns: [] };
+          (open.length > 0 ? open[open.length - 1].run.children : out).push(run);
+          open.push({ source, run });
         }
-        return out;
-      };
-      // Columns displayed but absent from the def tree (secondary w/o groups etc.)
-      const covered = new Set<Column<TData>>();
-      const markCovered = (nodes: HeaderNode<TData>[]) => {
-        for (const n of nodes) {
-          if (n.kind === 'col') covered.add(n.column);
-          else markCovered(n.children);
-        }
-      };
-      markCovered(tree);
-      const pruned = prune(tree);
-      const extras: HeaderNode<TData>[] = region
-        .filter((c) => !covered.has(c) && !autoSet.has(c))
-        .map((column) => ({ kind: 'col' as const, column }));
-      // Order top-level nodes by first-leaf display order.
-      const all = [...auto, ...pruned, ...extras];
-      const firstLeafIdx = (n: HeaderNode<TData>): number => {
-        const leaf = n.kind === 'col' ? n.column : collectLeaves(n.children)[0];
-        return region.indexOf(leaf as Column<TData>);
-      };
-      all.sort((a, b) => firstLeafIdx(a) - firstLeafIdx(b));
-      return all;
+        for (const o of open) o.run.leafColumns.push(column);
+        (open.length > 0 ? open[open.length - 1].run.children : out).push({ kind: 'col', column });
+      }
+      return out;
     };
 
     const depthOf = (nodes: HeaderNode<TData>[]): number => {
@@ -788,19 +812,102 @@ export class ColumnModel<TData = unknown> {
       rowGroupIndex: c.rowGroupIndex,
       pivot: c.pivotActive,
       pivotIndex: c.pivotIndex,
-      aggFunc: typeof c.aggFunc === 'string' ? c.aggFunc : null,
+      // A function can't be saved. Left out, applying the state keeps it.
+      ...(typeof c.aggFunc !== 'function' && { aggFunc: c.aggFunc ?? null }),
       orderIndex: i,
     }));
   }
 
-  applyColumnState(params: {
-    state?: ColumnStateItem[];
-    applyOrder?: boolean;
-    defaultState?: Partial<ColumnStateItem>;
-  }): boolean {
+  /** Put every column back to what its definition says, including the order. */
+  resetColumnState(): void {
+    const before = this.captureState();
+    const state = this.definitionOrder.map((colId): ColumnStateItem => {
+      const d = new Column<TData>(colId, this.colsById.get(colId)!.colDef);
+      return {
+        colId,
+        width: d.width,
+        flex: d.flex,
+        hide: !d.visible,
+        pinned: d.pinned,
+        sort: d.sort,
+        sortIndex: d.sortIndex,
+        rowGroup: d.rowGroupActive,
+        rowGroupIndex: d.rowGroupIndex,
+        pivot: d.pivotActive,
+        pivotIndex: d.pivotIndex,
+        aggFunc: d.aggFunc as string | null, // may be a function; applied as is
+      };
+    });
+    // Group and pivot result columns are generated: rebuild or reset them.
+    this.autoGroupColumns = [];
+    this.autoGroupSignature = '';
+    for (const c of this.secondaryColumns ?? []) {
+      const d = new Column<TData>(c.colId, c.colDef);
+      c.width = d.width;
+      c.actualWidth = d.width;
+      c.flex = d.flex;
+      c.sort = d.sort;
+      c.sortIndex = d.sortIndex;
+    }
+    this.applyColumnState({ state, applyOrder: true }, 'api', before);
+  }
+
+  /** What the per-change events of applyColumnState compare against. */
+  private captureState() {
+    return {
+      columns: this.primaryColumns,
+      state: new Map(
+        this.primaryColumns.map((c) => [
+          c,
+          {
+            width: c.width, flex: c.flex, visible: c.visible, pinned: c.pinned,
+            rowGroupActive: c.rowGroupActive, rowGroupIndex: c.rowGroupIndex,
+            pivotActive: c.pivotActive, pivotIndex: c.pivotIndex, aggFunc: c.aggFunc,
+          },
+        ]),
+      ),
+      sort: JSON.stringify(this.ctx.sort.getSortModel()),
+    };
+  }
+
+  /** One typed event per kind of change, listing the columns it happened to. */
+  private dispatchStateChanges(
+    before: ReturnType<ColumnModel<TData>['captureState']>,
+    source: string,
+  ): void {
+    type Snapshot = typeof before.state extends Map<unknown, infer S> ? S : never;
+    const changed = (...keys: (keyof Snapshot)[]): Column<TData>[] =>
+      this.primaryColumns.filter((c) => {
+        const old = before.state.get(c);
+        return !!old && keys.some((k) => old[k] !== c[k]);
+      });
+    // Collected first: a listener may change the columns again.
+    const events = [
+      { type: 'columnRowGroupChanged', columns: changed('rowGroupActive', 'rowGroupIndex') },
+      { type: 'columnPivotChanged', columns: changed('pivotActive', 'pivotIndex') },
+      { type: 'columnValueChanged', columns: changed('aggFunc') },
+      { type: 'columnVisible', columns: changed('visible') },
+      { type: 'columnPinned', columns: changed('pinned') },
+      { type: 'columnMoved', columns: this.primaryColumns.filter((c, i) => before.columns[i] !== c) },
+      { type: 'columnResized', columns: changed('width', 'flex'), finished: true },
+    ];
+    for (const e of events) {
+      if (e.columns.length === 0) continue;
+      this.ctx.events.dispatch({ ...this.baseEvent(e.type), ...e, source } as never);
+    }
+  }
+
+  applyColumnState(
+    params: {
+      state?: ColumnStateItem[];
+      applyOrder?: boolean;
+      defaultState?: Partial<ColumnStateItem>;
+    },
+    source = 'api',
+    before = this.captureState(),
+  ): boolean {
     const { state, applyOrder, defaultState } = params;
     let ok = true;
-    const touched: Column<TData>[] = [];
     const apply = (c: Column<TData>, s: Partial<ColumnStateItem>) => {
       if (s.width !== undefined) {
         c.width = clamp(s.width, c.minWidth, c.maxWidth);
@@ -820,8 +927,11 @@ export class ColumnModel<TData = unknown> {
         c.pivotIndex = s.pivotIndex ?? (s.pivot ? (c.pivotIndex ?? 0) : null);
       } else if (s.pivotIndex !== undefined) c.pivotIndex = s.pivotIndex;
       if (s.aggFunc !== undefined) c.aggFunc = s.aggFunc;
-      touched.push(c);
     };
+    if (defaultState) {
+      const listed = new Set(state?.map((s) => s.colId));
+      for (const c of this.primaryColumns) if (!listed.has(c.colId)) apply(c, defaultState);
+    }
     if (state) {
       for (const item of state) {
         const c = this.colsById.get(item.colId);
@@ -833,22 +943,28 @@ export class ColumnModel<TData = unknown> {
       }
       if (applyOrder) {
         const order = new Map(state.map((s, i) => [s.colId, s.orderIndex ?? i]));
-        this.primaryColumns.sort((a, b) => {
+        const sorted = [...this.primaryColumns].sort((a, b) => {
           const ai = order.has(a.colId) ? order.get(a.colId)! : Number.MAX_SAFE_INTEGER;
           const bi = order.has(b.colId) ? order.get(b.colId)! : Number.MAX_SAFE_INTEGER;
           return ai - bi;
         });
+        this.primaryColumns = withLockedEdges(sorted);
         this.rebuildFlatTreeAfterReorder();
       }
-    } else if (defaultState) {
-      for (const c of this.primaryColumns) apply(c, defaultState);
     }
     this.syncAutoGroupColumn();
     this.invalidate();
-    this.ctx.events.dispatch({ ...this.baseEvent('columnStateChanged' as never), columns: touched, source: 'applyColumnState' } as never);
+    this.ctx.renderer?.markHeaderDirty();
+    this.dispatchStateChanges(before, source);
     this.emitDisplayedChanged();
-    this.ctx.rowModel.refreshModel?.('group');
-    this.ctx.rowModel.onSortChanged();
+    // The client pipeline sorts as part of 'group'; the other models reload.
+    if (this.ctx.rowModel.type === 'clientSide') this.ctx.rowModel.refreshModel?.('group');
+    else this.ctx.rowModel.onSortChanged();
+    // Model first, so sortChanged listeners observe the new order.
+    const sortModel = this.ctx.sort.getSortModel();
+    if (JSON.stringify(sortModel) !== before.sort) {
+      this.ctx.events.dispatch({ ...this.baseEvent('sortChanged'), sortModel, source } as never);
+    }
     return ok;
   }
 
@@ -879,11 +995,15 @@ export class ColumnModel<TData = unknown> {
   }
 }
 
-function collectLeaves<TData>(nodes: HeaderNode<TData>[]): Column<TData>[] {
-  const out: Column<TData>[] = [];
-  for (const n of nodes) {
-    if (n.kind === 'col') out.push(n.column);
-    else out.push(...collectLeaves(n.children));
-  }
-  return out;
+/**
+ * Hold `lockPosition: 'left' | 'right'` columns at the ends of the order. Each
+ * pinned region shows its columns in this order, so they lead or end their region.
+ */
+function withLockedEdges<TData>(columns: Column<TData>[]): Column<TData>[] {
+  const at = (edge: 'left' | 'right') => columns.filter((c) => c.colDef.lockPosition === edge);
+  const left = at('left');
+  const right = at('right');
+  if (left.length === 0 && right.length === 0) return columns;
+  const free = columns.filter((c) => c.colDef.lockPosition !== 'left' && c.colDef.lockPosition !== 'right');
+  return [...left, ...free, ...right];
 }

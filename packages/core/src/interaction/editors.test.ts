@@ -90,17 +90,15 @@ describe('NumberCellEditor', () => {
 describe('DateCellEditor', () => {
   it('initialises from a Date and returns yyyy-mm-dd', () => {
     const ed = new DateCellEditor();
-    ed.init(makeParams({ value: new Date('2024-01-15T12:00:00Z') }));
+    ed.init(makeParams({ value: new Date(2024, 0, 15, 12) }));
     const gui = ed.getGui() as HTMLInputElement;
     expect(gui.type).toBe('date');
     expect(ed.getValue()).toBe('2024-01-15');
   });
 
-  it('formats Date values with UTC accessors — no day-shift in negative-offset timezones (C13)', () => {
-    // A yyyy-mm-dd commit is UTC-parsed downstream; formatting the incoming
-    // Date with local accessors shifted UTC midnight a day back west of UTC.
+  it('formats Date values as the local day, which is the day the cell shows', () => {
     const ed = new DateCellEditor();
-    ed.init(makeParams({ value: new Date('2024-03-05T00:00:00Z') }));
+    ed.init(makeParams({ value: new Date(2024, 2, 5) }));
     expect(ed.getValue()).toBe('2024-03-05'); // regardless of local TZ
   });
 
@@ -118,7 +116,7 @@ describe('DateCellEditor', () => {
 
   it('isCancelAfterEnd: unchanged value is a no-op edit; changed value commits (C13)', () => {
     const ed = new DateCellEditor();
-    ed.init(makeParams({ value: new Date('2024-03-05T00:00:00Z') }));
+    ed.init(makeParams({ value: new Date(2024, 2, 5) }));
     expect(ed.isCancelAfterEnd()).toBe(true); // untouched → skip commit
 
     (ed.getGui() as HTMLInputElement).value = '2024-03-06';
@@ -146,7 +144,8 @@ describe('SelectCellEditor', () => {
   it('tolerates missing colParams', () => {
     const ed = new SelectCellEditor();
     ed.init(makeParams({ value: 'x' }));
-    expect((ed.getGui() as HTMLSelectElement).options.length).toBe(0);
+    const options = [...(ed.getGui() as HTMLSelectElement).options];
+    expect(options.map((o) => o.value)).toEqual(['x']); // just the current value
   });
 });
 

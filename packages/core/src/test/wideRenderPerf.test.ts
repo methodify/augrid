@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Grid } from '../grid.js';
 import type { ColDefOrGroup } from '../types/colDef.js';
-import { budget } from './perfBudget.js';
+import { budget, medianPass } from './perfBudget.js';
 
 /**
  * Column-axis stress guard (a real consumer's shape): ~30+ destination column
@@ -80,30 +80,24 @@ it(`render stays O(viewport) at ${GROUPS * MEASURES} columns in ${GROUPS} groups
   expect(groupHeaderCells).toBeLessThanOrEqual(GROUPS);
 
   // Vertical scroll passes (constant column window).
-  let t = performance.now();
-  const V_PASSES = 40;
-  for (let i = 0; i < V_PASSES; i++) {
+  const vertical = medianPass(40, (i) => {
     ctx.renderer.ensureIndexVisible((i * 517) % (ROWS - 100), 'top');
     ctx.renderer.renderNow();
-  }
-  const vertical = (performance.now() - t) / V_PASSES;
+  });
   console.log('vertical scroll pass:', vertical.toFixed(2), 'ms (jsdom)');
   expect(vertical).toBeLessThan(budget(35));
 
   // Horizontal scroll passes — the wide axis: columns AND grouped header
   // cells cycle through the virtualization window.
-  t = performance.now();
-  const H_PASSES = 40;
-  for (let i = 0; i < H_PASSES; i++) {
+  const horizontal = medianPass(40, (i) => {
     ctx.renderer.ensureColumnVisible(`g${(i * 7) % GROUPS}m${i % MEASURES}`);
     ctx.renderer.renderNow();
-  }
-  const horizontal = (performance.now() - t) / H_PASSES;
+  });
   console.log('horizontal scroll pass:', horizontal.toFixed(2), 'ms (jsdom)');
   expect(horizontal).toBeLessThan(budget(35));
 
   // Full-width sweep left→far-right→left (worst case: every column cycles).
-  t = performance.now();
+  const t = performance.now();
   ctx.renderer.ensureColumnVisible(`g${GROUPS - 1}m${MEASURES - 1}`);
   ctx.renderer.renderNow();
   ctx.renderer.ensureColumnVisible('g0m0');

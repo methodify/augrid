@@ -50,10 +50,10 @@ export class CellStates<TData = unknown> {
     this.source = source;
     this.cache.clear();
     this.defs = new Map();
-    // Built-ins the consumer didn't mention rank first; a listed one takes
-    // the consumer's position and definition.
-    for (const k in BUILT_IN) if (!source || !(k in source)) this.defs.set(k, BUILT_IN[k]!);
+    // Built-ins are defaults: they rank after everything the consumer defines,
+    // and a listed one takes the consumer's position and definition.
     for (const k in source) this.defs.set(k, source[k]!);
+    for (const k in BUILT_IN) if (!this.defs.has(k)) this.defs.set(k, BUILT_IN[k]!);
   }
 
   resolve(names: readonly string[]): ResolvedCellStates {

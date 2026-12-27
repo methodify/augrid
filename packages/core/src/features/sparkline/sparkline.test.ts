@@ -470,6 +470,21 @@ describe('scalar marks in the grid (DOM)', () => {
     grid.destroy();
   });
 
+  it('deltaAsPercent compares relative changes', () => {
+    const { grid, host } = mountScalar({
+      type: 'delta',
+      baseline: (p) => (p.data as SRow | undefined)?.ly,
+      deltaAsPercent: true,
+    });
+    const labels = [...host.querySelectorAll('.au-sparkline')].map((s) => s.getAttribute('aria-label'));
+    expect(labels[0]).toContain('up 33.3%'); // 80 vs 60
+    expect(labels[1]).toContain('down 20%'); // 120 vs 150
+    const width = (i: number) =>
+      Number(host.querySelectorAll('.au-sparkline')[i]!.querySelector('rect')!.getAttribute('width'));
+    expect(width(1) / width(0)).toBeCloseTo(0.6, 1); // 20% against 33.3%; the raw changes are 30 and 20
+    grid.destroy();
+  });
+
   it('showValue composes the number with the mark using the column formatter', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
