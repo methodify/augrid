@@ -1,6 +1,6 @@
 /**
- * Type-checks every ts/tsx code block in the documentation against the real
- * packages, so a sample that would not compile fails the build.
+ * Type-checks every ts/tsx code block in the documentation and the package READMEs
+ * against the real packages, so a sample that would not compile fails the build.
  *
  * Fence options:
  *   ```ts                 statements; the names in PRELUDE are already in scope
@@ -30,8 +30,11 @@ declare global {
 `;
 const files = new Map();
 const where = new Map();
-for (const f of readdirSync(docs, { recursive: true }).filter((f) => f.endsWith('.mdx')).sort()) {
-  const text = readFileSync(join(docs, f), 'utf8');
+const sources = readdirSync(docs, { recursive: true }).filter((f) => f.endsWith('.mdx')).sort().map((f) => join(docs, f));
+for (const pkg of ['core', 'react']) sources.push(join(root, '../../packages', pkg, 'README.md'));
+for (const path of sources) {
+  const f = relative(root, path);
+  const text = readFileSync(path, 'utf8');
   const re = /^([ \t]*)```(tsx?)\b([^\n]*)\n([\s\S]*?)^[ \t]*```/gm;
   for (let m, n = 0; (m = re.exec(text)); n++) {
     const meta = m[3].trim().split(/\s+/);
@@ -51,7 +54,7 @@ for (const f of readdirSync(docs, { recursive: true }).filter((f) => f.endsWith(
     const out = `${imports.join(' ').replace(/\n/g, ' ')} ${wrap[0]}\n${code}\n${wrap[1]}\nexport {};`;
     const name = join(root, 'src/__snippets__', `${f.replace(/[/.]/g, '_')}_${n}.tsx`);
     files.set(name, out);
-    where.set(name, { file: relative(root, join(docs, f)), line });
+    where.set(name, { file: f, line });
   }
 }
 const prelude = join(root, 'src/__snippets__/prelude.ts');

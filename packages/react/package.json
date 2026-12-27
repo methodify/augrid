@@ -1,7 +1,7 @@
 {
   "name": "@augrid/react",
   "version": "0.14.2",
-  "description": "React wrapper for AuGrid.",
+  "description": "React component for AuGrid, a free, MIT-licensed data grid with grouping, pivoting, range selection, editing, and Excel export.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
