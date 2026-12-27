@@ -1,7 +1,8 @@
 # AuGrid
 
 Free, MIT, framework-agnostic high-performance data grid (enterprise-grid class). Monorepo:
-`packages/core` (@augrid/core, zero deps), `packages/react` (@augrid/react), `apps/demo`.
+`packages/core` (@augrid/core, zero deps), `packages/react` (@augrid/react), `apps/demo`,
+`apps/site` (augrid.dev).
 
 Read `docs/PRODUCT.md` (scope) and `docs/ARCHITECTURE.md` (module map, interfaces,
 performance rules) before changing core.
@@ -11,12 +12,16 @@ performance rules) before changing core.
 - `pnpm test` — vitest run (jsdom). `pnpm test:watch` to iterate.
 - `pnpm typecheck` — tsc across packages. Run before considering any change done.
 - `pnpm build` — build packages. `pnpm demo` — vite demo app.
+- `pnpm --filter site dev` — augrid.dev (`apps/site`). `pnpm --filter site build` also
+  checks every link. Read `apps/site/WRITING.md` and `apps/site/DESIGN.md` before
+  changing it. A push to main deploys it.
 
 ## Hard rules
 
 - Push to origin after landing a feature/fix. External consumers
   track the remote and file issues against what they can see — unpushed work
-  doesn't exist for them. Keep README/PRODUCT.md scope claims in sync with what
+  doesn't exist for them. Update the pages in `apps/site` with every change to public
+  behavior. Keep README/PRODUCT.md scope claims in sync with what
   actually shipped (a consumer read "not built now" and filed for an existing feature).
 - Releases: bump versions, CHANGELOG section, tag `vX.Y.Z`, build, `pnpm pack`
   both packages, GitHub Release with the tarballs attached, then

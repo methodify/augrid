@@ -5,7 +5,7 @@ the free, MIT-licensed, high-performance data grid. Typed component props for
 every grid option and event, plus `reactComponent()` to use React components
 as cell renderers, editors, headers, and tooltips.
 
-### ▶ [Live demo](https://augrid.dev/) · [Repository & docs](https://github.com/methodify/augrid)
+### [Documentation](https://augrid.dev/docs/start/introduction/) · [Live demos](https://augrid.dev/demos/) · [Repository](https://github.com/methodify/augrid)
 
 ```
 npm add @augrid/core @augrid/react

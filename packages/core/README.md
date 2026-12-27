@@ -6,7 +6,7 @@ grids charge per-developer prices for — row grouping, aggregation, pivoting
 (editable, with write-back), cell range selection, fill handle, clipboard,
 tree data, set filters, undo/redo, Excel export, sparklines — free.
 
-### ▶ [Live demo](https://augrid.dev/) · [Repository & docs](https://github.com/methodify/augrid)
+### [Documentation](https://augrid.dev/docs/start/introduction/) · [Live demos](https://augrid.dev/demos/) · [Repository](https://github.com/methodify/augrid)
 
 ```ts
 import { createGrid } from '@augrid/core';

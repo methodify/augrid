@@ -6,7 +6,7 @@ grids charge per-developer prices for — row grouping, aggregation, **pivoting*
 **range selection**, **fill handle**, **clipboard**, tree data, set filters, undo/redo —
 free, in one small, zero-dependency package.
 
-### ▶ [Try it live — augrid.dev](https://augrid.dev/)
+### [Documentation](https://augrid.dev/docs/start/introduction/) · [Live demos](https://augrid.dev/demos/) · [API reference](https://augrid.dev/docs/reference/grid-options/)
 
 1M rows, editable pivots, server-side trees, sparklines, Excel export — the real grid
 running in your browser, no install.
@@ -105,6 +105,7 @@ onCellEditRequest: async (e) => {
 ```
 packages/core    @augrid/core   — the grid (TypeScript, zero deps)
 packages/react   @augrid/react  — React wrapper (portal-based custom components)
+apps/site        augrid.dev: documentation, API reference, demos (pnpm --filter site dev)
 apps/demo        kitchen sink + write-back demo + benchmarks (pnpm demo)
 docs/            product plan, architecture, ADRs
 ```
