@@ -4,6 +4,14 @@ import type { SortDirection, SortModelItem } from '../types/base.js';
 
 const DEFAULT_SORTING_ORDER: SortDirection[] = ['asc', 'desc', null];
 
+/** Whether the modifier that `multiSortKey` names is held. */
+export function isMultiSortEvent(
+  ctx: GridContext<any>,
+  e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean },
+): boolean {
+  return ctx.options.get('multiSortKey') === 'ctrl' ? e.ctrlKey || e.metaKey : e.shiftKey;
+}
+
 /**
  * Owns the active sort model: reads/writes Column.sort/sortIndex over the
  * auto-group + primary + secondary column set, and drives the sort stage.

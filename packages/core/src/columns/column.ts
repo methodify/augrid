@@ -35,6 +35,8 @@ export class Column<TData = unknown> implements IColumn<TData> {
   pivotValueColId: string | null = null;
   /** Inferred or declared cell data type. */
   cellDataType: CellDataType = 'text';
+  /** cellDataType came from sampling a row (never set for declared types). */
+  typeInferred = false;
   /** The synthetic auto-group column flag. */
   isAutoGroupCol = false;
 

@@ -28,6 +28,8 @@ export class PaginationService<TData = unknown> implements IPaginationService<TD
   private pageSize: number;
   private total = 0;
   private totalPages = 1;
+  /** Restored page that is waiting for rows to arrive. */
+  private awaitedPage: number | null = null;
   private panel: PanelRefs | null = null;
 
   private readonly onModelUpdated = (): void => {
@@ -60,7 +62,7 @@ export class PaginationService<TData = unknown> implements IPaginationService<TD
   }
 
   getCurrentPage(): number {
-    return this.page;
+    return this.awaitedPage ?? this.page;
   }
 
   getTotalPages(): number {
@@ -71,7 +73,15 @@ export class PaginationService<TData = unknown> implements IPaginationService<TD
     return this.pageSize;
   }
 
+  restore(page: number, pageSize: number): void {
+    if (pageSize > 0) this.pageSize = Math.floor(pageSize);
+    this.recomputeTotals();
+    this.goToPage(page);
+    if (this.total === 0) this.awaitedPage = page;
+  }
+
   goToPage(page: number): void {
+    this.awaitedPage = null;
     this.page = clamp(page, 0, this.totalPages - 1);
     this.applyWindow();
     this.dispatchChanged();
@@ -104,13 +114,20 @@ export class PaginationService<TData = unknown> implements IPaginationService<TD
   private recomputeTotals(): void {
     this.total = this.pagingModel().getDisplayedRowCountAllPages?.() ?? this.ctx.rowModel.getRowCount();
     this.totalPages = Math.max(1, Math.ceil(this.total / this.pageSize));
+    if (this.awaitedPage !== null && this.total > 0) {
+      this.page = this.awaitedPage;
+      this.awaitedPage = null;
+    }
     this.page = clamp(this.page, 0, this.totalPages - 1);
   }
 
   private recompute(): void {
+    const page = this.page;
     this.recomputeTotals();
     this.applyWindow();
     this.updatePanel();
+    // Fewer rows can move the grid to an earlier page, after find saw the model.
+    if (this.page !== page) this.ctx.find?.refresh();
   }
 
   private applyWindow(): void {

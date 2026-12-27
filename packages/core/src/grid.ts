@@ -10,7 +10,7 @@ import { ClientSideRowModel } from './rows/clientSideRowModel.js';
 import { InfiniteRowModel } from './rows/infiniteRowModel.js';
 import { ServerSideRowModel } from './rows/serverSideRowModel.js';
 import { GridRenderer } from './render/renderer.js';
-import { createGridApi } from './gridApi.js';
+import { applyGridState, createGridApi } from './gridApi.js';
 import { injectStyles, applyTheme } from './style/theme.js';
 import { nextId } from './utils/general.js';
 
@@ -35,6 +35,7 @@ import { TooltipService } from './features/tooltips.js';
 import { CellStates } from './features/cellStates.js';
 import { PendingService } from './features/pendingService.js';
 import { StatusBar } from './features/statusBar.js';
+import { StateWatcher } from './features/stateWatcher.js';
 
 /**
  * Composition root. Boot order matters: options/events → value/column/row
@@ -115,7 +116,7 @@ export class Grid<TData = unknown> {
 
     // enableCellChangeFlash: flash a cell when its value changes, when enabled
     // grid-wide or on the changed column's colDef (colDef `false` opts out of
-    // the grid-wide setting).
+    // the grid-wide setting). Transactions call renderer.flashChangedCells().
     ctx.events.addEventListener('cellValueChanged', (e) => {
       const colFlash = e.colDef?.enableCellChangeFlash;
       const enabled = colFlash === true || (ctx.options.is('enableCellChangeFlash') && colFlash !== false);
@@ -128,21 +129,21 @@ export class Grid<TData = unknown> {
     this.lastHeaderHeight = ctx.options.get('headerHeight') ?? 36;
     this.wireOptionChanges();
 
-    // Apply initial state before first data.
+    // Apply initial state before first data; expansion and page need the rows.
     const initialState = ctx.options.get('initialState');
-    if (initialState?.columns) ctx.columnModel.applyColumnState({ state: initialState.columns, applyOrder: true });
-    if (initialState?.filter) ctx.filters.setModel(initialState.filter as never, 'initialState');
+    if (initialState) applyGridState(ctx, { ...initialState, expandedGroups: undefined, pagination: undefined }, 'initialState');
 
     ctx.rowModel.start();
+    if (initialState) {
+      const { expandedGroups, pagination } = initialState;
+      applyGridState(ctx, { expandedGroups, pagination }, 'initialState');
+    }
     ctx.pagination?.mountPanel(ctx.renderer.getPagingContainer());
     if (ctx.options.get('statusBar')) ctx.statusBar = new StatusBar(ctx, ctx.renderer.getStatusBarHost());
     ctx.renderer.markHeaderDirty();
     ctx.renderer.renderNow();
 
-    if (initialState?.expandedGroups && ctx.rowModel instanceof ClientSideRowModel) {
-      ctx.rowModel.setExpandedGroupPaths(initialState.expandedGroups);
-    }
-
+    this.stateWatcher = new StateWatcher(ctx);
     ctx.events.dispatch({
       type: 'gridReady',
       api: ctx.api,
@@ -158,6 +159,7 @@ export class Grid<TData = unknown> {
   private lastHeaderHeight = 36;
   private stopOptionsEffect: (() => void) | null = null;
   private sparklineInteraction: SparklineInteraction<TData> | null = null;
+  private stateWatcher: StateWatcher<TData> | null = null;
 
   private wireOptionChanges(): void {
     const ctx = this.ctx;
@@ -182,6 +184,13 @@ export class Grid<TData = unknown> {
       // (formatters/renderers/classes may all have changed).
       ctx.renderer.refreshCells();
     }
+    if (has('autoGroupColumnDef')) {
+      ctx.columnModel.invalidate();
+      // The definition can carry a comparator, which matters while sorted.
+      if (ctx.columnModel.getAutoGroupColumns().some((c) => c.sort != null)) ctx.rowModel.refreshModel?.('sort');
+      ctx.renderer.markHeaderDirty();
+      ctx.renderer.refreshCells();
+    }
     if (has('rowData')) {
       const data = ctx.options.get('rowData');
       if (data && ctx.rowModel.setRowData) ctx.rowModel.setRowData(data);
@@ -191,6 +200,7 @@ export class Grid<TData = unknown> {
     }
     if (has('quickFilterText')) {
       ctx.rowModel.onFilterChanged();
+      this.stateWatcher?.mark('quickFilter');
     }
     if (has('pivotMode')) {
       ctx.columnModel.invalidate();
@@ -235,6 +245,7 @@ export class Grid<TData = unknown> {
     if (has('paginationPageSize')) {
       ctx.pagination?.setPageSize(ctx.options.get('paginationPageSize') ?? 100);
     }
+    if (has('pagination')) this.stateWatcher?.mark('pagination');
     if (has('cellSelection')) {
       const want = !!ctx.options.get('cellSelection');
       if (want && !ctx.range) ctx.range = new RangeService(ctx);
@@ -247,9 +258,7 @@ export class Grid<TData = unknown> {
       ctx.columnModel.invalidate();
       ctx.renderer.markHeaderDirty();
     }
-    if (has('datasource') && ctx.rowModel.type === 'infinite') {
-      ctx.rowModel.purgeCache?.();
-    }
+    if (has('datasource') || has('serverSideDatasource')) ctx.rowModel.onDatasourceChanged?.();
     if (has('loading')) {
       ctx.renderer.showOverlay(null);
     }
@@ -277,6 +286,8 @@ export class Grid<TData = unknown> {
   destroy(): void {
     const ctx = this.ctx;
     if (ctx.destroyed) return;
+    this.stateWatcher?.flush(); // a change made just before teardown still reports
+    this.stateWatcher?.destroy();
     ctx.destroyed = true;
     this.stopOptionsEffect?.();
     ctx.events.dispatch({
