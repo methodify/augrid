@@ -310,6 +310,11 @@ export interface RowDragEvent<TData = unknown> extends AuEvent<TData> {
   overIndex: number;
   /** Row at `overIndex`. */
   overNode?: IRowNode<TData>;
+  /**
+   * Side of `overNode` the row would land on: `'after'` only below the last row, or `null` when the
+   * drag is canceled.
+   */
+  dropPosition: 'before' | 'after' | null;
   /** Vertical pointer position in px, relative to the browser viewport. */
   y: number;
   /** Pointer position relative to where the drag started, or `null` when level with it. */

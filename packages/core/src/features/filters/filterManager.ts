@@ -135,9 +135,13 @@ export class FilterManager<TData = unknown> implements IFilterManager<TData> {
     if (quick !== '') {
       const tokens = quick.toLowerCase().split(/\s+/).filter((t) => t.length > 0);
       const useFormatted = this.ctx.options.get('quickFilterMatchesFormatted') !== false;
-      const cols = this.ctx.columnModel
-        .getDisplayedColumns()
-        .filter((c) => c.colId !== 'au-selection-col' && c.getColDef().suppressQuickFilter !== true);
+      const cm = this.ctx.columnModel;
+      // Grouping replaces its columns with the group column, and pivoting replaces
+      // all of them, but the user still sees their values.
+      const searched = new Set([...cm.getDisplayedColumns(), ...cm.getRowGroupColumns()]);
+      if (cm.isPivotMode()) for (const c of [...cm.getPivotColumns(), ...cm.getValueColumns()]) searched.add(c);
+      const cols = [...searched]
+        .filter((c) => !c.secondary && c.colId !== 'au-selection-col' && c.getColDef().suppressQuickFilter !== true);
       quickPred = (node) => {
         for (const token of tokens) {
           let matched = false;

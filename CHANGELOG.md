@@ -64,6 +64,12 @@ Entries marked **Behaviour change** can affect code that relied on the old resul
 - **Behaviour change:** in the infinite row model, a block shorter than requested,
   without `lastRow`, ends the data. `refreshInfiniteCache()` also requests failed
   blocks again.
+- **Behaviour change:** the quick filter also searches the columns that rows are
+  grouped or pivoted by, and works in pivot mode.
+- `ensureNodeVisible()` and `ensureIndexVisible()` reach rows that a group opened in
+  the same call added.
+- Row drag events have `dropPosition`, which tells a drop below the last row from one
+  above it.
 - Find searches loaded rows only, and its marks follow data, page and column changes.
 - **Behaviour change:** changing the row groups or value columns of a server-side
   grid reloads it. Child counts repaint when they change.
@@ -87,6 +93,10 @@ Entries marked **Behaviour change** can affect code that relied on the old resul
   is implemented.
 - `colorScheme: 'auto'` follows the system, also while the grid is open. Tooltips
   and drag labels use the grid's theme.
+
+- Detail panels and other full-width rows cover the pinned columns' width too.
+- The automatic scale of bullet sparklines includes their targets, and
+  `domain: 'group'` works for bars, bullets and deltas.
 
 ### Mouse and keyboard
 

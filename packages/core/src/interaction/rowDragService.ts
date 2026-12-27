@@ -64,7 +64,9 @@ export class RowDragService<TData = unknown> {
     let lastSlot = -1;
     const startY = startEvent.clientY;
 
-    const dispatch = (type: string, e: MouseEvent, overIndex: number): void => {
+    /** `slot`: where the row would land, 0..rowCount; -1 when canceled. */
+    const dispatch = (type: string, e: MouseEvent, slot: number): void => {
+      const overIndex = Math.min(slot, ctx.rowModel.getRowCount() - 1);
       ctx.events.dispatch({
         type,
         api: ctx.api,
@@ -73,6 +75,7 @@ export class RowDragService<TData = unknown> {
         data: node.data,
         overIndex,
         overNode: overIndex >= 0 ? ctx.rowModel.getRow(overIndex) : undefined,
+        dropPosition: slot < 0 ? null : slot > overIndex ? 'after' : 'before',
         y: e.clientY,
         vDirection: e.clientY > startY ? 'down' : e.clientY < startY ? 'up' : null,
         event: e,
@@ -126,7 +129,7 @@ export class RowDragService<TData = unknown> {
           indicator.style.top = `${this.bodyTop() + yTop - ctx.renderer.getScroll().top}px`;
         }
       }
-      dispatch('rowDragMove', e, Math.min(lastSlot, ctx.rowModel.getRowCount() - 1));
+      dispatch('rowDragMove', e, lastSlot);
     };
 
     const finish = (e: MouseEvent | null, cancelled: boolean): void => {
@@ -143,7 +146,7 @@ export class RowDragService<TData = unknown> {
         (this.ctx.rowModel as { moveRowToIndex?: (n: RowNode<TData>, slot: number) => void })
           .moveRowToIndex?.(node, slot);
       }
-      dispatch('rowDragEnd', e, Math.min(slot, ctx.rowModel.getRowCount() - 1));
+      dispatch('rowDragEnd', e, slot);
     };
 
     const onUp = (e: MouseEvent): void => finish(e, false);

@@ -789,7 +789,8 @@ export class GridRenderer<TData = unknown> {
     }
 
     this.bodyBand.render(regionNodes, displayed.left, centerCols, displayed.right, widths, bodyAriaOffset, allColIndex);
-    const fwWidth = this.viewportWidth > 0 ? this.viewportWidth : widths.left + widths.center + widths.right;
+    // The viewport is the center region only; full-width rows also cover the pinned ones.
+    const fwWidth = widths.left + (this.viewportWidth > 0 ? this.viewportWidth : widths.center) + widths.right;
     this.fullWidthBand.render(fwNodes ?? EMPTY_NODES, fwWidth, bodyAriaOffset, groupRowsMode);
 
     // pinned rows
@@ -1176,6 +1177,9 @@ export class GridRenderer<TData = unknown> {
     newTop = clamp(newTop, 0, Math.max(0, model.getTotalHeight() - this.viewportHeight));
     if (newTop !== this.scrollTop) {
       this.scrollTop = newTop;
+      // Rows added since the last render (an expanded group) are not in the
+      // scroll height yet, and the browser would stop at the old end.
+      this.eCenterSpacer.style.height = `${Math.max(model.getTotalHeight(), 1)}px`;
       this.eBodyCenterVp.scrollTop = newTop;
       this.schedule();
     }
@@ -1191,6 +1195,7 @@ export class GridRenderer<TData = unknown> {
     else if (right > this.scrollLeft + this.viewportWidth) newLeft = right - this.viewportWidth;
     if (newLeft !== this.scrollLeft) {
       this.scrollLeft = newLeft;
+      this.eCenterSpacer.style.width = `${this.ctx.columnModel.getRegionWidths().center}px`; // as in ensureIndexVisible()
       this.eBodyCenterVp.scrollLeft = newLeft;
       this.schedule();
     }

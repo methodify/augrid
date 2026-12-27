@@ -584,7 +584,8 @@ createGrid(el, {
 client-side model with no active sort, group or tree data (the handle hides otherwise,
 because a managed drop couldn't be honest about where the row lands).
 Unmanaged: drive your own reorder from `rowDragEnter/Move/Leave/End`
-(payload: `{node, overIndex, overNode, y, vDirection}`). Escape cancels.
+(payload: `{node, overIndex, overNode, dropPosition, y, vDirection}`; `dropPosition` is
+`'after'` only below the last row). Escape cancels.
 
 **Cell spanning**:
 

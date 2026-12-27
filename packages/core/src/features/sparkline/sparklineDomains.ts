@@ -1,5 +1,7 @@
 import type { GridContext } from '../../context.js';
+import type { Column } from '../../columns/column.js';
 import type { RowNode } from '../../rows/rowNode.js';
+import type { SparklineOptions } from '../../types/sparkline.js';
 import { deltaChange, mergeExtents, seriesExtent, toSeries, type Extent } from './sparkline.js';
 
 /**
@@ -51,15 +53,7 @@ export class SparklineDomains<TData = unknown> {
     if (!column) return null;
     const extents: Extent[] = [];
     const visit = (n: RowNode<TData>): void => {
-      if (n.data !== undefined) {
-        const series = toSeries(this.ctx.values.getValue(n, column));
-        const extent = seriesExtent(
-          series.lows || series.highs
-            ? [...series.values, ...(series.lows ?? []), ...(series.highs ?? [])]
-            : series.values,
-        );
-        if (extent) extents.push(extent);
-      }
+      if (n.data !== undefined) this.collect(n, column, extents);
       for (const child of n.childrenAfterFilter ?? []) visit(child);
     };
     visit(group);
@@ -71,51 +65,52 @@ export class SparklineDomains<TData = unknown> {
   private compute(colId: string): Extent | null {
     const column = this.ctx.columnModel.getColumn(colId);
     if (!column) return null;
-    const spark = column.getColDef().sparkline;
-    const type = spark?.type ?? 'line';
     const extents: Extent[] = [];
-
-    const visit = (node: RowNode<TData>): void => {
-      const raw = this.ctx.values.getValue(node, column);
-
-      // Scalar marks hold a single number, not a series. Their whole point is
-      // cross-row comparison, so the column extent is what gives them meaning.
-      if (typeof raw === 'number' && Number.isFinite(raw)) {
-        if (type === 'delta') {
-          // Delta compares CHANGES, so the scale must span changes, not raw
-          // values — otherwise every bar reads against the wrong magnitude.
-          const baseline =
-            typeof spark?.baseline === 'function'
-              ? spark.baseline({ value: raw, data: node.data, colId })
-              : spark?.baseline;
-          const change = deltaChange(
-            raw,
-            typeof baseline === 'number' && Number.isFinite(baseline) ? baseline : null,
-            spark?.deltaAsPercent,
-          );
-          if (change === null) return;
-          const mag = Math.abs(change);
-          extents.push({ min: -mag, max: mag });
-        } else {
-          // Include zero so bars share a common origin across the column.
-          extents.push({ min: Math.min(0, raw), max: Math.max(0, raw) });
-        }
-        return;
-      }
-
-      const series = toSeries(raw);
-      const extent = seriesExtent(
-        series.lows || series.highs
-          ? [...series.values, ...(series.lows ?? []), ...(series.highs ?? [])]
-          : series.values,
-      );
-      if (extent) extents.push(extent);
-    };
+    const visit = (node: RowNode<TData>): void => this.collect(node, column, extents);
     // Prefer the filtered view: the scale should describe what is on screen,
     // not rows the user has filtered away.
     const walk = this.ctx.rowModel.forEachNodeAfterFilter ?? this.ctx.rowModel.forEachNode;
     walk.call(this.ctx.rowModel, visit);
     return mergeExtents(extents);
+  }
+
+  /** Add what this row's cell needs the scale to cover. */
+  private collect(node: RowNode<TData>, column: Column<TData>, extents: Extent[]): void {
+    const { colId } = column;
+    const spark = column.getColDef().sparkline;
+    const type = spark?.type ?? 'line';
+    const raw = this.ctx.values.getValue(node, column);
+
+    // Scalar marks hold a single number, not a series. Their whole point is
+    // cross-row comparison, so the shared extent is what gives them meaning.
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      const resolve = (opt: SparklineOptions['target']): number | null => {
+        const v = typeof opt === 'function' ? opt({ value: raw, data: node.data, colId }) : opt;
+        return typeof v === 'number' && Number.isFinite(v) ? v : null;
+      };
+      if (type === 'delta') {
+        // Delta compares CHANGES, so the scale must span changes, not raw
+        // values — otherwise every bar reads against the wrong magnitude.
+        const change = deltaChange(raw, resolve(spark?.baseline), spark?.deltaAsPercent);
+        if (change === null) return;
+        const mag = Math.abs(change);
+        extents.push({ min: -mag, max: mag });
+      } else {
+        // Include zero so bars share a common origin, and the bullet's target:
+        // off the scale, its tick would sit at the edge, at the wrong value.
+        const target = type === 'bullet' ? (resolve(spark?.target) ?? 0) : 0;
+        extents.push({ min: Math.min(0, raw, target), max: Math.max(0, raw, target) });
+      }
+      return;
+    }
+
+    const series = toSeries(raw);
+    const extent = seriesExtent(
+      series.lows || series.highs
+        ? [...series.values, ...(series.lows ?? []), ...(series.highs ?? [])]
+        : series.values,
+    );
+    if (extent) extents.push(extent);
   }
 
   destroy(): void {

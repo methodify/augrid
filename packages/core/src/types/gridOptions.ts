@@ -347,7 +347,8 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
 
   /* filtering */
   /**
-   * Show rows that contain every word in this text, in any displayed column. Matching ignores case.
+   * Show rows that contain every word in this text, in any displayed column or in one the rows are
+   * grouped or pivoted by. Matching ignores case.
    * Client-side row model only.
    */
   quickFilterText?: string;
