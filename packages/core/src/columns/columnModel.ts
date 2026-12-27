@@ -1,6 +1,7 @@
 import type { ColDef, ColDefOrGroup, ColGroupDef } from '../types/colDef.js';
 import { isColGroupDef } from '../types/colDef.js';
 import type { ColumnGroupStateItem, ColumnStateItem, PinnedPosition } from '../types/base.js';
+import type { ColumnGroupPlace } from '../types/cellStates.js';
 import type { GridContext } from '../context.js';
 import { Column, type CellDataType } from './column.js';
 import { clamp, humanize, nextId } from '../utils/general.js';
@@ -26,6 +27,32 @@ export interface HeaderGroupNode<TData = unknown> {
 export type HeaderNode<TData = unknown> =
   | HeaderGroupNode<TData>
   | { kind: 'col'; column: Column<TData> };
+
+/** For each displayed column under a heading: the groups around it, outermost first. */
+export function groupPlaces<TData>(layout: {
+  left: HeaderNode<TData>[];
+  center: HeaderNode<TData>[];
+  right: HeaderNode<TData>[];
+}): Map<Column<TData>, ColumnGroupPlace[]> {
+  const out = new Map<Column<TData>, ColumnGroupPlace[]>();
+  const walk = (nodes: HeaderNode<TData>[]): void => {
+    for (const n of nodes) {
+      if (n.kind === 'col') continue;
+      const { groupId, open = true, leafColumns } = n;
+      leafColumns.forEach((column, i) => {
+        const place = { groupId, open, first: i === 0, last: i === leafColumns.length - 1 };
+        const list = out.get(column);
+        if (list) list.push(place);
+        else out.set(column, [place]);
+      });
+      walk(n.children);
+    }
+  };
+  walk(layout.left);
+  walk(layout.center);
+  walk(layout.right);
+  return out;
+}
 
 export class ColumnModel<TData = unknown> {
   private ctx: GridContext<TData>;

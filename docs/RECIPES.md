@@ -682,7 +682,11 @@ supersede each other.
 }
 ```
 
-Each can be a callback; `api.refreshHeader()` runs them again. The leaf header
+Each can be a callback. Callbacks run again when the displayed columns change, when a
+column group opens or closes, and on `api.refreshHeader()`. `p.columnGroups` lists the
+groups around the column, outermost first, as `{ groupId, open, first, last }`, so
+`(p) => (p.columnGroups[0]?.first ? { style: 'solid' } : null)` draws a line at the start
+of each outer group, whichever columns are showing. The leaf header
 level grows once by `headerOverlineHeight` (12px) if any displayed column has an
 over-line. Rules run from the leaf header to the last row, through pinned rows.
 

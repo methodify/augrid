@@ -490,9 +490,17 @@ export interface ColDef<TData = unknown> {
    * `--au-cell-meter-color` and `--au-cell-meter-height` style it.
    */
   cellMeter?: (params: CellClassParams<TData>) => number | null | undefined;
-  /** Background for the column's header and cells. Row and range tints paint over it. */
+  /**
+   * Background for the column's header and cells. Row and range tints paint over it. A callback
+   * runs again when the displayed columns change, when a column group opens or closes, and on
+   * `api.refreshHeader()`.
+   */
   columnGround?: string | ((params: ColumnParams<TData>) => string | null | undefined);
-  /** Vertical rule along the column, unbroken from the header to the last row. */
+  /**
+   * Vertical rule along the column, unbroken from the header to the last row. A callback runs
+   * again when the displayed columns change, when a column group opens or closes, and on
+   * `api.refreshHeader()`.
+   */
   columnRule?: ColumnRule | ((params: ColumnParams<TData>) => ColumnRule | null | undefined);
   /**
    * Flash a cell when an edit or a transaction changes its value. `false` opts out of the grid option. Default: the
@@ -543,7 +551,8 @@ export interface ColDef<TData = unknown> {
   headerClass?: string | string[];
   /**
    * Small line above the header label. If any displayed column sets it, the column header row grows
-   * by `headerOverlineHeight`. Callbacks run again on `api.refreshHeader()`.
+   * by `headerOverlineHeight`. A callback runs again when the displayed columns change, when a
+   * column group opens or closes, and on `api.refreshHeader()`.
    */
   headerOverline?: string | ((params: ColumnParams<TData>) => string | null | undefined);
 

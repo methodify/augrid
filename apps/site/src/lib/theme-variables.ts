@@ -40,6 +40,7 @@ export const THEME_VARIABLE_DOCS: Record<string, string> = {
   '--au-focus-border-width': 'Width of the ring inside the focused cell.',
 
   // Cell states
+  '--au-cell-mark-gap': 'Space between the mark gutter and the text, when it differs from `cellPaddingLeft`. Group headings and the grid’s own columns have no gutter, so they keep `cellPaddingLeft`.',
   '--au-cell-mark-gutter': 'Space kept at the start of every cell and header for state marks. At 0, marks are not visible.',
   '--au-cell-mark-color': 'Color of a state mark whose state sets no `markColor`.',
   '--au-cell-mark-size': 'Width and height of a state mark.',
@@ -120,6 +121,7 @@ export const THEME_VARIABLE_DOCS: Record<string, string> = {
   '--au-i-rule': 'Border that draws a `columnRule`.',
   '--au-i-underline': 'Color of the underline from the cell’s states.',
   '--au-i-underline-width': 'Thickness of the underline from the cell’s states.',
+  '--au-i-foot': 'How far the underline and meter move up to clear a range frame or the focus border.',
   '--au-i-underline-on': 'Length of one dot or dash of the underline.',
   '--au-i-underline-period': 'Distance from the start of one dot or dash to the next.',
   '--au-i-weight': 'Text weight from the cell’s states.',
@@ -157,7 +159,7 @@ export const THEME_VARIABLE_GROUPS: { title: string; note?: string; names: strin
   {
     title: 'Cell states and highlights',
     names: [
-      'cell-mark-gutter', 'cell-mark-color', 'cell-mark-size', 'cell-mark-inset', 'cell-hatch-color',
+      'cell-mark-gutter', 'cell-mark-gap', 'cell-mark-color', 'cell-mark-size', 'cell-mark-inset', 'cell-hatch-color',
       'cell-hatch-width', 'cell-hatch-pitch',
       'cell-underline-color', 'cell-underline-width', 'cell-flag-color', 'cell-flag-size',
       'cell-meter-color', 'cell-meter-height', 'pending-color', 'value-change-flash-color', 'cell-flash-duration',
@@ -196,7 +198,7 @@ export const THEME_VARIABLE_GROUPS: { title: string; note?: string; names: strin
     title: 'Set by the grid',
     note: 'The grid writes these on its own elements to carry a cell’s states from the column definition to the stylesheet. You may meet them in the browser’s developer tools. Do not set them.',
     names: [
-      'i-cell-tint', 'i-column-ground', 'i-fg', 'i-flag', 'i-ground', 'i-hatch', 'i-mark', 'i-mark-color',
+      'i-cell-tint', 'i-column-ground', 'i-fg', 'i-flag', 'i-foot', 'i-ground', 'i-hatch', 'i-mark', 'i-mark-color',
       'i-meter', 'i-range-tint', 'i-row-tint', 'i-rule', 'i-underline', 'i-underline-width',
       'i-underline-on', 'i-underline-period', 'i-weight',
     ],

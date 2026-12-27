@@ -94,7 +94,24 @@ columnRule: { style: 'double', side: 'left' },
 - **`columnGround`** is a background color for the header and the cells. Row hover, selection, and range tints still show on top of it. Use a translucent color if you want one value to work in light and dark themes.
 - **`columnRule`** is a vertical line from the column's header to the last row. `style` is `solid`, `double`, `dashed`, or `dotted`. You can also set `side`, `width`, and `color`. The line doesn't cross group headings.
 
-Each one also accepts a callback. The grid runs the callbacks when it builds the header. If your own state changes the answer, tell the grid:
+Each one also accepts a callback. The grid runs the callbacks when it builds the header, which includes each time the displayed columns change and each time a column group opens or closes. You don't need to set new column definitions.
+
+To place a mark by column group, read `columnGroups` from the params. It lists the groups around the column, outermost first. Each has its `groupId`, whether it's `open`, and whether the column is the `first` or `last` one showing under the heading. This draws a line at the start of every outer group, whichever columns are showing:
+
+```ts options
+defaultColDef: {
+  columnRule: ({ columnGroups }) => (columnGroups[0]?.first ? { style: 'solid' } : null),
+},
+```
+
+This one labels a month's total while its weeks are hidden:
+
+```ts column
+colId: 'mar',
+headerOverline: ({ columnGroups }) => (columnGroups.at(-1)?.open ? null : 'now'),
+```
+
+If your own state changes the answer, tell the grid:
 
 ```ts
 let currentMonth = 7;

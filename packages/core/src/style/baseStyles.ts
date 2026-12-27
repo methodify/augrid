@@ -298,7 +298,7 @@ export const BASE_CSS = `
    whether or not a cell has a mark. The grid's own columns don't need it. */
 .au-cell:not([data-au-col^="au-"]),
 .au-header-cell:not(.au-header-group-cell):not([data-au-header-col^="au-"]) {
-  padding-left: calc(var(--au-cell-padding-left, var(--au-cell-horizontal-padding, 12px)) + var(--au-cell-mark-gutter, 0px));
+  padding-left: calc(var(--au-cell-mark-gap, var(--au-cell-padding-left, var(--au-cell-horizontal-padding, 12px))) + var(--au-cell-mark-gutter, 0px));
 }
 .au-cell-value { overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; }
 .au-cell.au-cell-number, .au-header-cell.au-cell-number .au-header-cell-label { justify-content: flex-end; }
@@ -356,6 +356,10 @@ export const BASE_CSS = `
 /* Cells without a ground of their own already show the row's color. */
 .au-cell-ground { --au-i-cell-tint: var(--au-i-row-tint, transparent); }
 .au-range-selected { --au-i-range-tint: var(--au-range-selection-background-color, rgba(37,99,235,.12)); }
+/* The underline and meter stand clear of a line along the cell's bottom edge. */
+.au-cell-focus { --au-i-foot: var(--au-focus-border-width, 2px); }
+.au-range-bottom { --au-i-foot: var(--au-range-selection-border-width, 2px); }
+.au-cell-focus.au-range-bottom { --au-i-foot: max(var(--au-focus-border-width, 2px), var(--au-range-selection-border-width, 2px)); }
 .au-cell-decor::after {
   content: '';
   position: absolute;
@@ -363,9 +367,9 @@ export const BASE_CSS = `
   pointer-events: none;
   background:
     linear-gradient(var(--au-cell-meter-color, var(--au-accent-color, #2563eb)) 0 0)
-      left bottom / var(--au-i-meter, 0%) var(--au-cell-meter-height, 2px) no-repeat,
+      left bottom var(--au-i-foot, 0px) / var(--au-i-meter, 0%) var(--au-cell-meter-height, 2px) no-repeat,
     linear-gradient(90deg, var(--au-i-underline, transparent) var(--au-i-underline-on, 100%), transparent 0)
-      left bottom / var(--au-i-underline-period, 100%) var(--au-i-underline-width, var(--au-cell-underline-width, 2px)) repeat-x,
+      left bottom var(--au-i-foot, 0px) / var(--au-i-underline-period, 100%) var(--au-i-underline-width, var(--au-cell-underline-width, 2px)) repeat-x,
     linear-gradient(to top right, transparent 50%, var(--au-i-flag, transparent) 50%)
       right top / var(--au-cell-flag-size, 6px) var(--au-cell-flag-size, 6px) no-repeat;
 }

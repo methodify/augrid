@@ -44,7 +44,7 @@ api.updateGridOptions({
 `cellState` returns one name, an array of names, or `null`.
 
 <Note kind="warning" title="Marks need a gutter">
-The gutter is 0 wide by default, so a `mark` doesn't show until you set `cellMarkGutter`. The gutter applies to every cell and header in the grid. That keeps figures aligned whether or not a cell has a mark. It adds to the padding: to take the space from the padding, lower `cellPaddingLeft`.
+The gutter is 0 wide by default, so a `mark` doesn't show until you set `cellMarkGutter`. The gutter applies to every column of yours, cells and header alike. That keeps figures aligned whether or not a cell has a mark. It adds to the padding: to bring the text closer to the mark, set `cellMarkGap`. Group headings and the grid's own columns, such as the row group column, have no gutter and keep their padding.
 </Note>
 
 ## Choose a property for each meaning
@@ -109,7 +109,7 @@ The grid redraws those cells and nothing else. To change how states look, set a 
 
 ## Layers and accessibility
 
-From back to front, a cell paints: the column ground, the state's ground, the hatch, the hover or selection tint, the value and mark, then the underline, meter, and flag. Range frames sit above all of them. Selecting a cell never hides its state.
+From back to front, a cell paints: the column ground, the state's ground, the hatch, the hover or selection tint, the value and mark, then the underline, meter, and flag. Range frames sit above all of them. On the bottom row of a range, and in the focused cell, the underline and meter move up to clear the border. Selecting a cell never hides its state.
 
 Set `label` on every state that has a mark. Screen readers announce it with the cell. The other decorations are visual only, so put their meaning in the value or somewhere else that everyone can reach.
 

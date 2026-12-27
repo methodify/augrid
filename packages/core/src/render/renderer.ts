@@ -6,7 +6,8 @@ import type { RowNode } from '../rows/rowNode.js';
 import { RowBand, FullWidthBand, type CellCtrl } from './rowRenderer.js';
 import { HeaderRenderer } from './headerRenderer.js';
 import { Overlays } from './overlays.js';
-import type { ColumnRule } from '../types/cellStates.js';
+import type { ColumnGroupPlace, ColumnRule } from '../types/cellStates.js';
+import { groupPlaces } from '../columns/columnModel.js';
 import { isMultiSortEvent } from '../features/sortController.js';
 import { peekRow } from '../rows/rowModel.js';
 import { RANGE_IN } from '../context.js';
@@ -887,11 +888,14 @@ export class GridRenderer<TData = unknown> {
     this.columnGrounds = new Map();
     this.columnRules.clear();
     let changed: Set<string> | null = null;
+    let places: Map<Column<TData>, ColumnGroupPlace[]> | null = null;
     for (const column of columns) {
       const colDef = column.getColDef();
       const { columnGround: g, columnRule: r } = colDef;
       if (g || r) {
-        const params = { api, context, column: column as unknown as IColumn<TData>, colDef };
+        if (typeof g === 'function' || typeof r === 'function') places ??= groupPlaces(this.ctx.columnModel.getHeaderLayout());
+        const columnGroups = places?.get(column) ?? [];
+        const params = { api, context, column: column as unknown as IColumn<TData>, colDef, columnGroups };
         const ground = typeof g === 'function' ? g(params) : g;
         const rule = typeof r === 'function' ? r(params) : r;
         if (ground) this.columnGrounds.set(column.colId, ground);
@@ -1385,11 +1389,11 @@ export class GridRenderer<TData = unknown> {
       return Number.isFinite(v) ? v : fallback;
     };
     const both = px('--au-cell-horizontal-padding', 12);
+    const left = px('--au-cell-padding-left', both);
     // What a cell needs around its text: the padding, the mark gutter, and a little slack.
     const pad =
-      px('--au-cell-padding-left', both) +
       px('--au-cell-padding-right', both) +
-      (col.colId.startsWith('au-') ? 0 : px('--au-cell-mark-gutter', 0));
+      (col.colId.startsWith('au-') ? left : px('--au-cell-mark-gap', left) + px('--au-cell-mark-gutter', 0));
     let max = 20;
     if (!skipHeader) {
       measurer.textContent = col.getHeaderName();

@@ -98,12 +98,26 @@ export interface PendingSummary {
   unknown: number;
 }
 
+/** One column group around a displayed column. */
+export interface ColumnGroupPlace {
+  /** The group's `groupId`, or the one the grid gave it. */
+  groupId: string;
+  /** Whether the group is open. `true` for a group that has nothing to open. */
+  open: boolean;
+  /** The column is the first one showing under the group's heading. */
+  first: boolean;
+  /** The column is the last one showing under the group's heading. */
+  last: boolean;
+}
+
 /** Params for column-level callbacks. */
 export interface ColumnParams<TData = unknown> extends BaseParams<TData> {
   /** The column. */
   column: IColumn<TData>;
   /** The column's resolved definition. */
   colDef: ColDef<TData>;
+  /** The column groups around the column, outermost first. Empty if it has none. */
+  columnGroups: readonly ColumnGroupPlace[];
 }
 
 /** Vertical rule along one edge of a column, from its header to the last row. */

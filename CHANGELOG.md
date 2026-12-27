@@ -3,6 +3,17 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
+## Unreleased
+
+- Callbacks for `columnRule`, `headerOverline`, and `columnGround` receive `columnGroups`: the
+  groups around the column, whether each is open, and whether the column is the first or last
+  one showing in it. They run again when a group opens or closes, so a mark can follow the
+  group without new column definitions.
+- Theming: `cellMarkGap` sets the space between the mark gutter and the text. Group headings and
+  the grid's own columns, which have no gutter, keep `cellPaddingLeft`.
+- Fixed: the range frame covered a cell's underline or meter on the bottom row of the range.
+  Both now move up to clear the frame, and the focus border.
+
 ## 0.14.1 — 2026-12-26
 
 - `underline` in `cellStates` also takes `{ color, style, width }`, so that states can differ

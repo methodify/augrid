@@ -1,7 +1,8 @@
 import type { GridContext } from '../context.js';
 import type { Column } from '../columns/column.js';
 import { isMultiSortEvent } from '../features/sortController.js';
-import type { HeaderNode } from '../columns/columnModel.js';
+import { groupPlaces, type HeaderNode } from '../columns/columnModel.js';
+import type { ColumnGroupPlace } from '../types/cellStates.js';
 import { el } from '../utils/dom.js';
 import type { HeaderComp, HeaderParams } from '../types/colDef.js';
 
@@ -73,6 +74,8 @@ export class HeaderRenderer<TData> {
   totalHeight = 0;
   /** Px reserved above leaf labels; 0 unless a displayed column has an overline. */
   private overlineHeight = 0;
+  /** Groups around each column, for `headerOverline`. Empty when no column has one. */
+  private places = new Map<Column<TData>, ColumnGroupPlace[]>();
 
   refresh(): void {
     const focused = this.focusedCellKey();
@@ -109,6 +112,7 @@ export class HeaderRenderer<TData> {
     this.overlineHeight = this.ctx.columnModel.getDisplayed().all.some((c) => c.getColDef().headerOverline != null)
       ? (this.ctx.options.get('headerOverlineHeight') ?? 12)
       : 0;
+    this.places = this.overlineHeight > 0 ? groupPlaces(layout) : new Map();
     const totalH = layout.depth * headerHeight + this.overlineHeight;
     this.leafTop = (layout.depth - 1) * headerHeight;
     const widths = this.ctx.columnModel.getRegionWidths();
@@ -282,7 +286,7 @@ export class HeaderRenderer<TData> {
         const over = el('span', 'au-header-overline');
         const o = def.headerOverline;
         over.textContent =
-          (typeof o === 'function' ? o({ api: params.api, context: params.context, column: col, colDef: def }) : o) ?? '';
+          (typeof o === 'function' ? o({ api: params.api, context: params.context, column: col, colDef: def, columnGroups: this.places.get(col) ?? [] }) : o) ?? '';
         over.style.height = `${this.overlineHeight}px`;
         const stack = el('span', 'au-header-stack');
         stack.append(over, label);

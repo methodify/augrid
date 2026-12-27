@@ -196,3 +196,48 @@ describe('collapsible column groups', () => {
     expect(vp.scrollLeft).toBe(1000);
   });
 });
+
+describe('marks that follow a group', () => {
+  const rules = () => [...m.host.querySelectorAll<HTMLElement>('.au-center-spacer .au-column-rule')]
+    .filter((e) => e.style.display !== 'none').map((e) => e.style.left);
+  const overlines = () => [...m.host.querySelectorAll('.au-header-overline')].map((e) => e.textContent).join('|');
+
+  it('evaluates columnRule and headerOverline again on open and close, without new definitions', () => {
+    const defs: ColDefOrGroup<Row>[] = [
+      { field: 'name', width: 100 },
+      {
+        groupId: 'h1',
+        headerName: 'H1',
+        children: ['q1', 'q2'].map((q, i) => ({
+          groupId: q,
+          headerName: q,
+          children: [
+            { colId: `${q}t`, field: 't', width: 100 },
+            ...(i ? ['apr', 'may'] : ['jan', 'feb']).map((f) => ({ field: f, width: 100, columnGroupShow: 'open' as const })),
+          ],
+        })),
+      },
+    ];
+    mount({
+      columnDefs: defs,
+      defaultColDef: {
+        columnRule: ({ columnGroups: g }) => (g[1]?.last ? { side: 'right', width: 2 } : null),
+        headerOverline: ({ columnGroups: g }) => g.map((p) => `${p.groupId}${p.open ? '+' : '-'}${p.first ? 'f' : ''}${p.last ? 'l' : ''}`).join(' '),
+      },
+    });
+    expect(shown()).toBe('name q1t q2t');
+    expect(rules()).toEqual(['198px', '298px']);
+    expect(overlines()).toBe('|h1+f q1-fl|h1+l q2-fl');
+
+    m.api.setColumnGroupOpened('q1', true);
+    m.paint();
+    expect(shown()).toBe('name q1t jan feb q2t');
+    expect(rules()).toEqual(['398px', '498px']);
+    expect(overlines()).toBe('|h1+f q1+f|h1+ q1+|h1+ q1+l|h1+l q2-fl');
+
+    m.api.setColumnGroupOpened('q1', false);
+    m.paint();
+    expect(rules()).toEqual(['198px', '298px']);
+    expect(overlines()).toBe('|h1+f q1-fl|h1+l q2-fl');
+  });
+});
