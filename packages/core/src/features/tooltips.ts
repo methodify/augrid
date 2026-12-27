@@ -2,7 +2,10 @@ import type { GridContext, ITooltipService } from '../context.js';
 import type { Column } from '../columns/column.js';
 import type { IColumn } from '../types/column.js';
 import type { TooltipComp, TooltipCompParams } from '../types/colDef.js';
+import type { RowPinnedPosition } from '../types/base.js';
+import type { ClientSideRowModel } from '../rows/clientSideRowModel.js';
 import { getPath } from '../utils/general.js';
+import { carryTheme } from '../style/theme.js';
 
 /** Sparkline marks whose hover readout owns the cell's hover surface. */
 const SPARKLINE_SERIES_TYPES = new Set(['line', 'area', 'column', 'winLoss', 'band']);
@@ -32,7 +35,7 @@ export class TooltipService implements ITooltipService {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private el: HTMLDivElement | null = null;
-  /** "rowIndex:colId" of the cell currently pending or shown. */
+  /** "rowPinned:rowIndex:colId" of the cell currently pending or shown. */
   private currentKey: string | null = null;
   private shown = false;
   /** Pointer is currently over the tooltip element (tooltipInteraction). */
@@ -44,20 +47,20 @@ export class TooltipService implements ITooltipService {
     this.ctx = ctx;
   }
 
-  onCellMouseOver(cellEl: HTMLElement, rowIndex: number, colId: string): void {
-    const resolved = this.resolve(rowIndex, colId);
+  onCellMouseOver(cellEl: HTMLElement, rowIndex: number, colId: string, rowPinned: RowPinnedPosition = null): void {
+    const resolved = this.resolve(rowIndex, colId, rowPinned);
     if (!resolved) {
       this.hide();
       return;
     }
-    const key = `${rowIndex}:${colId}`;
+    const key = `${rowPinned}:${rowIndex}:${colId}`;
     if (key === this.currentKey) return; // same cell: keep pending timer / shown tooltip
     this.hide();
     this.currentKey = key;
     const delay = this.ctx.options.get('tooltipShowDelay') ?? 600;
     this.timer = setTimeout(() => {
       this.timer = null;
-      this.show(cellEl, rowIndex, colId, resolved);
+      this.show(cellEl, rowIndex, colId, rowPinned, resolved);
     }, delay);
   }
 
@@ -73,8 +76,11 @@ export class TooltipService implements ITooltipService {
 
   /* ------------------------------------------------------------- internals */
 
-  private resolve(rowIndex: number, colId: string): ResolvedTip<any> | null {
-    const node = this.ctx.rowModel.getRow(rowIndex);
+  private resolve(rowIndex: number, colId: string, rowPinned: RowPinnedPosition): ResolvedTip<any> | null {
+    // Pinned rows have their own indexes.
+    const node = rowPinned
+      ? (this.ctx.rowModel as ClientSideRowModel<any>).getPinnedRow?.(rowPinned, rowIndex)
+      : this.ctx.rowModel.getRow(rowIndex);
     const column = this.ctx.columnModel.getColumn(colId);
     if (!node || !column) return null;
     const colDef = column.getColDef();
@@ -126,6 +132,7 @@ export class TooltipService implements ITooltipService {
     cellEl: HTMLElement,
     rowIndex: number,
     colId: string,
+    rowPinned: RowPinnedPosition,
     resolved: ResolvedTip<any>,
   ): void {
     if (typeof document === 'undefined') return;
@@ -182,6 +189,8 @@ export class TooltipService implements ITooltipService {
     } else {
       this.el.textContent = resolved.tip!;
     }
+    carryTheme(this.ctx.renderer.eRoot, this.el);
+    this.el.style.pointerEvents = this.ctx.options.is('tooltipInteraction') ? 'auto' : '';
     if (!this.el.parentNode) document.body.appendChild(this.el);
 
     // Position below-left of the cell, clamped to the viewport.
@@ -201,7 +210,7 @@ export class TooltipService implements ITooltipService {
       api: this.ctx.api,
       context: this.ctx.options.get('context'),
       value: resolved.tip ?? '',
-      cell: { rowIndex, colId, rowPinned: null },
+      cell: { rowIndex, colId, rowPinned },
     });
   }
 

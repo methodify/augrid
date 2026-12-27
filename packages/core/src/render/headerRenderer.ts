@@ -1,5 +1,6 @@
 import type { GridContext } from '../context.js';
 import type { Column } from '../columns/column.js';
+import { isMultiSortEvent } from '../features/sortController.js';
 import type { HeaderNode } from '../columns/columnModel.js';
 import { el } from '../utils/dom.js';
 import type { HeaderComp, HeaderParams } from '../types/colDef.js';
@@ -175,7 +176,9 @@ export class HeaderRenderer<TData> {
     if (col.colId === 'au-selection-col') {
       const sel = this.ctx.options.get('rowSelection');
       const conf = typeof sel === 'string' ? { mode: sel } : sel;
-      if (conf && conf.mode === 'multiRow' && conf.headerCheckbox !== false) {
+      // Select all needs every row: the other models hold only part of them.
+      const canSelectAll = this.ctx.rowModel.type === 'clientSide';
+      if (conf && conf.mode === 'multiRow' && conf.headerCheckbox !== false && canSelectAll) {
         const cb = el('input', 'au-checkbox', {
           type: 'checkbox',
           'data-au-header-checkbox': '1',
@@ -261,19 +264,27 @@ export class HeaderRenderer<TData> {
     return cell;
   }
 
-  /** Delegated keyboard support: Enter/Space sort, ArrowLeft/Right roving focus. */
+  /** Delegated keyboard support: Enter/Space sort, ArrowLeft/Right roving focus, Alt+ArrowDown column menu. */
   private onHeaderKeyDown = (e: KeyboardEvent): void => {
     const target = e.target as Element | null;
     const cell = target?.closest?.('.au-header-cell') as HTMLElement | null;
     if (!cell || !this.els.header.contains(cell)) return;
-    if (e.key === 'Enter' || e.key === ' ') {
+    const menuKey =
+      e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey) || (e.key === 'ArrowDown' && e.altKey);
+    if (menuKey) {
+      const btn = cell.querySelector<HTMLElement>('[data-au-col-menu]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.ctx.columnMenu?.showForColumn(btn.getAttribute('data-au-col-menu')!, btn);
+    } else if (e.key === 'Enter' || e.key === ' ') {
       const colId = cell.getAttribute('data-au-sort-col');
       if (!colId) return;
       const col = this.ctx.columnModel.getColumn(colId);
       if (!col) return;
       e.preventDefault();
       e.stopPropagation();
-      this.ctx.sort.progressSort(col, e.shiftKey, 'header');
+      this.ctx.sort.progressSort(col, isMultiSortEvent(this.ctx, e), 'header');
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       const cells: HTMLElement[] = [];
       for (const c of this.headerCellMap.values()) cells.push(c);
@@ -329,8 +340,10 @@ export class HeaderRenderer<TData> {
     }
   }
 
-  updateHeaderCheckbox(): void {
+  /** `force`: the browser toggled the box itself, so write the real state again. */
+  updateHeaderCheckbox(force = false): void {
     if (!this.headerCheckbox) return;
+    if (force) this.lastHeaderCheckboxState = null;
     const state = this.ctx.selection?.getHeaderState() ?? false;
     if (state === this.lastHeaderCheckboxState) return;
     this.lastHeaderCheckboxState = state;

@@ -1,6 +1,8 @@
 import { BASE_CSS } from './baseStyles.js';
 import type { ThemeSpec } from '../types/gridOptions.js';
-import { THEME_CSS, DARK_PARAMS, LIGHT_PARAMS } from './themes.js';
+import { THEME_CSS, DARK_PARAMS, LIGHT_PARAMS, toCssVar } from './themes.js';
+
+export { toCssVar };
 
 const injectedDocs = new WeakSet<Document | ShadowRoot>();
 
@@ -63,7 +65,8 @@ export function applyTheme(rootEl: HTMLElement, spec: ThemeSpec | undefined): vo
   if (scheme === 'dark') rootEl.setAttribute('data-au-color-scheme', 'dark');
   else if (scheme === 'auto') rootEl.setAttribute('data-au-color-scheme', 'auto');
 
-  const base = scheme === 'dark' ? DARK_PARAMS : LIGHT_PARAMS;
+  // 'auto' takes its colors from THEME_CSS: inline ones would beat the media query.
+  const base = scheme === 'dark' ? DARK_PARAMS : scheme === 'auto' ? {} : LIGHT_PARAMS;
   const density = spec?.density ?? 'normal';
   const scale = DENSITY_SCALE[density];
   const merged: Record<string, string | number> = { ...base, ...(spec?.params ?? {}) };
@@ -85,7 +88,22 @@ export function applyTheme(rootEl: HTMLElement, spec: ThemeSpec | undefined): vo
   }
 }
 
-/** camelCase param name → --au-kebab-case custom property. */
-export function toCssVar(param: string): string {
-  return '--au-' + param.replace(/([a-z\d])([A-Z])/g, '$1-$2').toLowerCase();
+/**
+ * Give an element outside the grid root (tooltip, drag ghost) the grid's theme:
+ * the variables in effect on the root, whether they come from the theme option,
+ * the color scheme, or the app's CSS.
+ */
+export function carryTheme(rootEl: HTMLElement, host: HTMLElement): void {
+  const computed = getComputedStyle(rootEl);
+  const names = new Set(Object.keys(LIGHT_PARAMS).map(toCssVar));
+  for (let i = 0; i < rootEl.style.length; i++) {
+    const name = rootEl.style.item(i);
+    if (name.startsWith('--au-')) names.add(name);
+  }
+  for (const name of names) {
+    const value = computed.getPropertyValue(name);
+    if (value) host.style.setProperty(name, value);
+    else host.style.removeProperty(name);
+  }
+  host.style.colorScheme = computed.colorScheme || '';
 }

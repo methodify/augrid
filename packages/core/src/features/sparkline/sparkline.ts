@@ -596,3 +596,12 @@ export function slotIndexAt(
     ? clamped
     : null;
 }
+
+/**
+ * What a delta mark shows: the value minus its baseline, or with `asPercent`
+ * that difference in percent of the baseline (null when there is none).
+ */
+export function deltaChange(value: number, baseline: number | null, asPercent?: boolean): number | null {
+  if (asPercent) return baseline ? ((value - baseline) / Math.abs(baseline)) * 100 : null;
+  return baseline == null ? value : value - baseline;
+}

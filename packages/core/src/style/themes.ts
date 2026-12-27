@@ -52,30 +52,23 @@ export const DARK_PARAMS: Record<string, string> = {
 };
 
 /** Extra CSS beyond structural rules: auto color-scheme support. */
+const declare = (params: Record<string, string>): string =>
+  Object.entries(params)
+    .map(([key, value]) => `  ${toCssVar(key)}: ${value};`)
+    .join('\n');
+
+/** camelCase param name → --au-kebab-case custom property. */
+export function toCssVar(param: string): string {
+  return '--au-' + param.replace(/([a-z\d])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
 export const THEME_CSS = `
+.au-root[data-au-color-scheme="auto"] {
+${declare(LIGHT_PARAMS)}
+}
 @media (prefers-color-scheme: dark) {
   .au-root[data-au-color-scheme="auto"] {
-    --au-background-color: ${DARK_PARAMS.backgroundColor};
-    --au-foreground-color: ${DARK_PARAMS.foregroundColor};
-    --au-border-color: ${DARK_PARAMS.borderColor};
-    --au-row-border-color: ${DARK_PARAMS.rowBorderColor};
-    --au-header-background-color: ${DARK_PARAMS.headerBackgroundColor};
-    --au-odd-row-background-color: ${DARK_PARAMS.oddRowBackgroundColor};
-    --au-row-hover-color: ${DARK_PARAMS.rowHoverColor};
-    --au-selected-row-background-color: ${DARK_PARAMS.selectedRowBackgroundColor};
-    --au-footer-row-background-color: ${DARK_PARAMS.footerRowBackgroundColor};
-    --au-accent-color: ${DARK_PARAMS.accentColor};
-    --au-focus-border-color: ${DARK_PARAMS.focusBorderColor};
-    --au-row-hover-tint: ${DARK_PARAMS.rowHoverTint};
-    --au-selected-row-tint: ${DARK_PARAMS.selectedRowTint};
-    --au-range-selection-background-color: ${DARK_PARAMS.rangeSelectionBackgroundColor};
-    --au-range-selection-border-color: ${DARK_PARAMS.rangeSelectionBorderColor};
-    --au-value-change-flash-color: ${DARK_PARAMS.valueChangeFlashColor};
-    --au-input-border-color: ${DARK_PARAMS.inputBorderColor};
-    --au-input-background-color: ${DARK_PARAMS.inputBackgroundColor};
-    --au-overlay-background-color: ${DARK_PARAMS.overlayBackgroundColor};
-    --au-tooltip-background-color: ${DARK_PARAMS.tooltipBackgroundColor};
-    --au-tooltip-foreground-color: ${DARK_PARAMS.tooltipForegroundColor};
+${declare(DARK_PARAMS)}
     color-scheme: dark;
   }
 }

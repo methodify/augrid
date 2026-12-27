@@ -1,11 +1,15 @@
 import type { IColumn } from '../types/column.js';
+import type { ColDef } from '../types/colDef.js';
 import type { GridContext } from '../context.js';
 import type { Column } from '../columns/column.js';
 import type { RowNode } from '../rows/rowNode.js';
-import { RowBand, FullWidthBand } from './rowRenderer.js';
+import { RowBand, FullWidthBand, type CellCtrl } from './rowRenderer.js';
 import { HeaderRenderer } from './headerRenderer.js';
 import { Overlays } from './overlays.js';
 import type { ColumnRule } from '../types/cellStates.js';
+import { isMultiSortEvent } from '../features/sortController.js';
+import { peekRow } from '../rows/rowModel.js';
+import { RANGE_IN } from '../context.js';
 import { el, closestWithAttr } from '../utils/dom.js';
 import { clamp } from '../utils/general.js';
 import type { CellPosition } from '../types/base.js';
@@ -21,8 +25,20 @@ interface CellHit<TData> {
   cellEl: HTMLElement;
 }
 
+type RowSpanParams<TData> = Parameters<NonNullable<ColDef<TData>['rowSpan']>>[0];
+
 /** Shared immutable empty list (avoids a per-frame allocation). */
 const EMPTY_NODES: never[] = [];
+
+/** How far above the window a rowSpan cell that reaches into it is looked for. */
+const MAX_ROW_SPAN = 100;
+
+/** Controls that Enter or Space activates. */
+const ACTIVATABLE =
+  'button, a[href], summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="tab"]';
+
+/** Detail panels kept alive outside the window, so nested grids keep their state. */
+const MAX_KEPT_DETAILS = 10;
 
 export class GridRenderer<TData = unknown> {
   private ctx: GridContext<TData>;
@@ -90,6 +106,7 @@ export class GridRenderer<TData = unknown> {
   private destroyed = false;
   /** Header row depth, refreshed with the header (aria-rowcount and offsets). */
   private overlays!: Overlays<TData>;
+  private footerLabelColId = '';
   private columnGrounds = new Map<string, string>();
   private columnRules = new Map<string, ColumnRule>();
   private pinnedTopHeight = 0;
@@ -101,6 +118,12 @@ export class GridRenderer<TData = unknown> {
   private measuredVersions = new Map<string, number>();
   private lastDisplayedRef: unknown = null;
   private autoHeightCols: Column<TData>[] = [];
+  /** Widths autoHeight was measured at. */
+  private autoHeightWidths: number[] = [];
+  private rowSpanCols: Column<TData>[] = [];
+  private lastScrollEventLeft = 0;
+  private scrollDirection: 'horizontal' | 'vertical' = 'vertical';
+  private flashSeq = 0;
   private lastRootRole = '';
   private lastMultiselect: boolean | null = null;
   private lastAriaRowCount = -1;
@@ -256,6 +279,11 @@ export class GridRenderer<TData = unknown> {
     return node ? this.sparklineDomains.getForGroup(colId, node) : this.sparklineDomains.get(colId);
   }
 
+  /** Moves whenever shared extents may have changed; cells compare theirs then. */
+  getSparklineRevision(): number {
+    return this.sparklineDomains?.revision ?? 0;
+  }
+
   /* ------------------------------------------------------------- observers */
 
   private observeSize(): void {
@@ -296,8 +324,10 @@ export class GridRenderer<TData = unknown> {
       'scroll',
       () => {
         this.scrollTop = this.eBodyCenterVp.scrollTop;
-        const prevLeft = this.scrollLeft;
         this.scrollLeft = this.eBodyCenterVp.scrollLeft;
+        // Against the last event, not this.scrollLeft: ensureColumnVisible() has updated that.
+        this.scrollDirection = this.lastScrollEventLeft !== this.scrollLeft ? 'horizontal' : 'vertical';
+        this.lastScrollEventLeft = this.scrollLeft;
         this.schedule();
         this.ctx.events.dispatch({
           type: 'bodyScroll',
@@ -305,7 +335,7 @@ export class GridRenderer<TData = unknown> {
           context: this.ctx.options.get('context'),
           left: this.scrollLeft,
           top: this.scrollTop,
-          direction: prevLeft !== this.scrollLeft ? 'horizontal' : 'vertical',
+          direction: this.scrollDirection,
         });
         if (this.scrollEndTimer) clearTimeout(this.scrollEndTimer);
         this.scrollEndTimer = setTimeout(() => {
@@ -315,7 +345,7 @@ export class GridRenderer<TData = unknown> {
             context: this.ctx.options.get('context'),
             left: this.scrollLeft,
             top: this.scrollTop,
-            direction: 'vertical',
+            direction: this.scrollDirection,
           });
         }, 150);
       },
@@ -323,6 +353,7 @@ export class GridRenderer<TData = unknown> {
     );
 
     this.eRoot.addEventListener('keydown', (e) => {
+      if (this.isFromNestedGrid(e) || this.belongsToControl(e)) return;
       this.ctx.focus?.onKeyDown(e);
     });
 
@@ -337,6 +368,24 @@ export class GridRenderer<TData = unknown> {
       this.setHoveredCell(null, e);
       this.ctx.tooltips?.onLeaveGrid();
     });
+  }
+
+  /** A grid inside a detail panel or cell handles its own events; they only bubble through here. */
+  private isFromNestedGrid(e: Event): boolean {
+    const root = (e.target as Element | null)?.closest?.('.au-root');
+    return !!root && root !== this.eRoot;
+  }
+
+  /**
+   * Keys typed into a floating filter, filter popup, side bar, or an input the
+   * app put in the grid belong to that input, never to the focused cell. So do
+   * Enter and Space on a button or link, which they activate.
+   */
+  private belongsToControl(e: KeyboardEvent): boolean {
+    const target = (e.composedPath()[0] ?? e.target) as HTMLElement | null;
+    if (!target?.closest || this.ctx.editing?.ownsElement(target)) return false;
+    if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return true;
+    return (e.key === 'Enter' || e.key === ' ') && !!target.closest(ACTIVATABLE);
   }
 
   private cellFromEvent(e: Event): CellHit<TData> | null {
@@ -387,6 +436,7 @@ export class GridRenderer<TData = unknown> {
   }
 
   private onMouseDown(e: MouseEvent): void {
+    if (this.isFromNestedGrid(e)) return;
     const target = e.target as Element;
     if ((target as HTMLElement).getAttribute?.('data-au-fill-handle')) {
       this.ctx.range?.onFillHandleMouseDown(e);
@@ -400,6 +450,11 @@ export class GridRenderer<TData = unknown> {
       this.ctx.rowDragService?.beginDrag(hit.node, e);
       e.preventDefault();
       return;
+    }
+    if ((target as HTMLElement).hasAttribute?.('data-au-row-checkbox')) {
+      // It still toggles, but the focus stays in the grid for keyboard navigation.
+      e.preventDefault();
+      if (!this.eRoot.contains(document.activeElement)) this.eRoot.focus({ preventScroll: true });
     }
     // Focus the cell (unless clicking checkbox/expand controls)
     const isControl =
@@ -419,6 +474,7 @@ export class GridRenderer<TData = unknown> {
   }
 
   private onClick(e: MouseEvent): void {
+    if (this.isFromNestedGrid(e)) return;
     const target = e.target as HTMLElement;
     // Resize and reorder drags end with a browser-synthesized click
     // (mousedown + mouseup share the header cell as ancestor) that would
@@ -442,13 +498,13 @@ export class GridRenderer<TData = unknown> {
       const colId = headerSort.getAttribute('data-au-sort-col')!;
       const col = this.ctx.columnModel.getColumn(colId);
       if (col) {
-        const multiKey = this.ctx.options.get('multiSortKey') === 'ctrl' ? e.ctrlKey || e.metaKey : e.shiftKey;
-        this.ctx.sort.progressSort(col, multiKey, 'header');
+        this.ctx.sort.progressSort(col, isMultiSortEvent(this.ctx, e), 'header');
       }
       return;
     }
     if (target.hasAttribute('data-au-header-checkbox')) {
       this.ctx.selection?.handleHeaderCheckbox((target as HTMLInputElement).checked);
+      this.headerRenderer.updateHeaderCheckbox(true);
       return;
     }
     const hit = this.cellFromEvent(e);
@@ -460,6 +516,10 @@ export class GridRenderer<TData = unknown> {
     if (target.hasAttribute('data-au-row-checkbox')) {
       const checked = (target as HTMLInputElement).checked;
       this.ctx.selection?.setSelected([hit.node], checked, 'checkbox');
+      // The browser ticked the box; the row may have refused (isRowSelectable).
+      const selected = hit.node.isSelected();
+      (target as HTMLInputElement).checked = selected === true;
+      (target as HTMLInputElement).indeterminate = selected === undefined;
       return;
     }
     if (hit.column) this.ctx.events.dispatch({ ...this.cellEventPayload(hit, e), type: 'cellClicked' });
@@ -476,13 +536,14 @@ export class GridRenderer<TData = unknown> {
     // single-click editing
     const single =
       hit.column != null &&
-      (this.ctx.options.is('singleClickEdit') || hit.column.getColDef().singleClickEdit === true);
+      (hit.column.getColDef().singleClickEdit ?? this.ctx.options.is('singleClickEdit')) === true;
     if (single && hit.rowPinned == null && hit.column) {
       this.ctx.editing?.startEditing({ rowIndex: hit.rowIndex, colId: hit.column.colId, event: e });
     }
   }
 
   private onDblClick(e: MouseEvent): void {
+    if (this.isFromNestedGrid(e)) return;
     const hit = this.cellFromEvent(e);
     if (!hit) return;
     if (hit.column) this.ctx.events.dispatch({ ...this.cellEventPayload(hit, e), type: 'cellDoubleClicked' });
@@ -501,17 +562,37 @@ export class GridRenderer<TData = unknown> {
   }
 
   private onContextMenu(e: MouseEvent): void {
+    if (this.isFromNestedGrid(e)) return;
     const hit = this.cellFromEvent(e);
     if (!hit || !hit.column) return;
+    const pos: CellPosition = { rowIndex: hit.rowIndex, colId: hit.column.colId, rowPinned: hit.rowPinned };
+    // Before the event, so an app's own menu acts on this cell as well. Inside
+    // an open editor, the right-click belongs to the editor.
+    if (hit.rowPinned != null || !this.ctx.editing?.isEditingCell(pos.rowIndex, pos.colId)) this.selectForMenu(pos);
     this.ctx.events.dispatch({ ...this.cellEventPayload(hit, e), type: 'cellContextMenu' });
-    const shown = this.ctx.contextMenu?.showMenuForEvent(
-      { rowIndex: hit.rowIndex, colId: hit.column.colId, rowPinned: hit.rowPinned },
-      e,
-    );
+    const shown = this.ctx.contextMenu?.showMenuForEvent(pos, e);
     if (shown) e.preventDefault(); // suppressed/empty menus fall through to the browser menu
   }
 
+  /**
+   * Make a menu act on the cell it opens for: a cell inside the selected range
+   * keeps the range, any other cell gets the focus and becomes the selection.
+   */
+  selectForMenu(pos: CellPosition): void {
+    const { focus, range, editing } = this.ctx;
+    if (editing?.isEditing()) editing.stopEditing();
+    if (range && pos.rowPinned == null && range.getCellFlags(pos.rowIndex, pos.colId) & RANGE_IN) return;
+    const f = focus.getFocusedCell();
+    if (f?.rowIndex !== pos.rowIndex || f.colId !== pos.colId || f.rowPinned !== pos.rowPinned)
+      focus.setFocusedCell(pos.rowIndex, pos.colId, pos.rowPinned);
+    if (!range) return;
+    // Pinned rows and the checkbox column are never part of a range.
+    if (pos.rowPinned != null || pos.colId === 'au-selection-col') range.clearCellSelection();
+    else range.setRangeToCell(pos);
+  }
+
   private onMouseOver(e: MouseEvent): void {
+    if (this.isFromNestedGrid(e)) return;
     const target = e.target as Element;
     const rowEl = closestWithAttr(target, 'data-au-row-id', this.eRoot);
     this.setHoveredRow(rowEl ? rowEl.getAttribute('data-au-row-id') : null);
@@ -521,7 +602,7 @@ export class GridRenderer<TData = unknown> {
       const cellEl = closestWithAttr(target, 'data-au-col', this.eRoot);
       const rowIdx = rowEl ? Number(rowEl.getAttribute('data-au-row-index')) : -1;
       if (cellEl && rowIdx >= 0) {
-        this.ctx.tooltips.onCellMouseOver(cellEl, rowIdx, cellEl.getAttribute('data-au-col')!);
+        this.ctx.tooltips.onCellMouseOver(cellEl, rowIdx, cellEl.getAttribute('data-au-col')!, hit?.rowPinned ?? null);
       }
     }
   }
@@ -583,7 +664,9 @@ export class GridRenderer<TData = unknown> {
     if (displayed !== this.lastDisplayedRef) {
       this.lastDisplayedRef = displayed;
       this.autoHeightCols = displayed.all.filter((c) => c.getColDef().autoHeight === true);
+      this.rowSpanCols = displayed.all.filter((c) => c.getColDef().rowSpan !== undefined);
       this.resolveColumnDecor(displayed.all);
+      this.resolveFooterLabel(displayed.all);
     } else if (this.headerDirty) this.resolveColumnDecor(displayed.all);
 
     if (this.headerDirty) {
@@ -640,6 +723,8 @@ export class GridRenderer<TData = unknown> {
       if (n) visibleNodes.push(n);
     }
 
+    if (first > 0 && this.rowSpanCols.length > 0) this.addSpanningRows(visibleNodes, first);
+
     // Keep the row being edited alive even outside the window: its DOM (and
     // the editor state living in it) survives; it is positioned at its real
     // rowTop and simply scrolls out of view.
@@ -649,6 +734,18 @@ export class GridRenderer<TData = unknown> {
       if (pos.rowIndex >= first && pos.rowIndex <= last) continue;
       const n = model.getRow(pos.rowIndex);
       if (n && !visibleNodes.includes(n)) visibleNodes.push(n);
+    }
+
+    // Likewise for the last few detail panels scrolled out of the window.
+    if (ctx.options.is('masterDetail')) {
+      let kept = 0;
+      for (const n of this.fullWidthBand.getDetailNodes()) {
+        if (n.rowIndex >= first && n.rowIndex <= last) continue;
+        if (kept === MAX_KEPT_DETAILS) break;
+        if (peekRow(model, n.rowIndex) !== n) continue; // closed or on another page
+        visibleNodes.push(n);
+        kept++;
+      }
     }
 
     // visible center columns
@@ -739,6 +836,28 @@ export class GridRenderer<TData = unknown> {
     }
   }
 
+  /** Rows above the window with a rowSpan cell that reaches into it. */
+  private addSpanningRows(nodes: RowNode<TData>[], first: number): void {
+    const { api, options, rowModel, values } = this.ctx;
+    const params = { api, context: options.get('context') } as RowSpanParams<TData>;
+    for (let i = first - 1; i >= Math.max(0, first - MAX_ROW_SPAN); i--) {
+      const node = peekRow(rowModel, i);
+      if (!node || node.__loading) continue;
+      params.node = node;
+      params.data = node.data;
+      params.rowIndex = i;
+      for (const column of this.rowSpanCols) {
+        params.column = column as unknown as IColumn<TData>;
+        params.colDef = column.getColDef();
+        params.value = values.getValue(node, column);
+        if (params.colDef.rowSpan!(params) > first - i) {
+          nodes.push(node);
+          break;
+        }
+      }
+    }
+  }
+
   /** Column grounds and rules; re-read when columns or the header change. */
   private resolveColumnDecor(columns: Column<TData>[]): void {
     const api = this.ctx.api;
@@ -760,6 +879,19 @@ export class GridRenderer<TData = unknown> {
       if (old.get(column.colId) !== this.columnGrounds.get(column.colId)) (changed ??= new Set()).add(column.colId);
     }
     if (changed) for (const b of [this.bodyBand, this.topBand, this.bottomBand]) b.invalidateAll(changed);
+  }
+
+  /** Column that names total rows when there is no group column; keeps its painted cells current. */
+  private resolveFooterLabel(columns: Column<TData>[]): void {
+    const cols = columns.filter((c) => c.colId !== 'au-selection-col');
+    const next = (cols.find((c) => !c.secondary && c.aggFunc == null) ?? cols[0])?.colId ?? '';
+    if (next === this.footerLabelColId) return;
+    this.bodyBand.invalidateAll(new Set([this.footerLabelColId, next]));
+    this.footerLabelColId = next;
+  }
+
+  getFooterLabelColId(): string {
+    return this.footerLabelColId;
   }
 
   getColumnGround(colId: string): string | undefined {
@@ -937,25 +1069,45 @@ export class GridRenderer<TData = unknown> {
 
   /**
    * Single batched READ phase (the only intentional layout read in the render
-   * path): measure scrollHeight of autoHeight cells for rows whose content
+   * path): measure the natural height of autoHeight cells for rows whose content
    * version changed since their last measurement, then hand differing heights
    * (>1px) to the row model, which recomputes tops and schedules a new pass.
+   * Cells fill their row, so they are released to `height: auto` for the read;
+   * otherwise a row could only ever grow.
    */
   private measureAutoHeights(nodes: RowNode<TData>[]): void {
     const model = this.ctx.rowModel as ClientSideRowModel<TData>;
     if (typeof model.setRowHeight !== 'function') return;
+    // Text wraps at the column width: another width means another height.
+    for (let i = 0; i < this.autoHeightCols.length; i++) {
+      const width = this.autoHeightCols[i].actualWidth;
+      if (this.autoHeightWidths[i] !== width) this.measuredVersions.clear();
+      this.autoHeightWidths[i] = width;
+    }
+    const stale: { node: RowNode<TData>; cells: HTMLElement[] }[] = [];
     for (const node of nodes) {
       if (this.measuredVersions.get(node.id) === node.__version) continue;
-      let h = 0;
+      this.measuredVersions.set(node.id, node.__version);
+      const cells: HTMLElement[] = [];
       for (const col of this.autoHeightCols) {
         const cell = this.bodyBand.getCellElement(node.id, col.colId);
-        if (cell) h = Math.max(h, cell.scrollHeight);
+        // An inline height is a rowSpan or the app's own.
+        if (cell && !cell.style.height) cells.push(cell);
       }
-      this.measuredVersions.set(node.id, node.__version);
-      if (h > 0 && Math.abs(h - node.rowHeight) > 1) {
-        model.setRowHeight(node, h);
-      }
+      if (cells.length > 0) stale.push({ node, cells });
     }
+    if (stale.length === 0) return;
+    for (const { cells } of stale) for (const c of cells) c.style.height = 'auto';
+    const heights = stale.map(({ cells }) => Math.max(...cells.map((c) => c.scrollHeight)));
+    for (const { cells } of stale) for (const c of cells) c.style.height = '';
+    const min = this.ctx.options.get('rowHeight') ?? 32;
+    stale.forEach(({ node, cells }, i) => {
+      if (heights[i] <= 0) return;
+      let h = Math.max(min, heights[i]);
+      // A column scrolled out of view may be the one that needs the height.
+      if (cells.length < this.autoHeightCols.length) h = Math.max(h, node.rowHeight);
+      if (Math.abs(h - node.rowHeight) > 1) model.setRowHeight(node, h);
+    });
   }
 
   private updateOverlay(rowCount: number): void {
@@ -1063,23 +1215,29 @@ export class GridRenderer<TData = unknown> {
     else this.eRoot.focus({ preventScroll: true });
   }
 
-  refreshCells(params?: { rowIds?: Set<string>; colIds?: Set<string> }): void {
-    if (params?.rowIds) {
-      this.bodyBand.invalidateRows(params.rowIds, params.colIds);
-      this.topBand.invalidateRows(params.rowIds, params.colIds);
-      this.bottomBand.invalidateRows(params.rowIds, params.colIds);
-    } else {
-      this.bodyBand.invalidateAll(params?.colIds);
-      this.topBand.invalidateAll(params?.colIds);
-      this.bottomBand.invalidateAll(params?.colIds);
+  /** `onlyChanged`: leave cells alone whose value is the one they show. */
+  refreshCells(params?: { rowIds?: Set<string>; colIds?: Set<string>; onlyChanged?: boolean }): void {
+    for (const band of [this.bodyBand, this.topBand, this.bottomBand]) {
+      if (params?.rowIds) band.invalidateRows(params.rowIds, params.colIds, params.onlyChanged);
+      else band.invalidateAll(params?.colIds, params?.onlyChanged);
     }
     this.fullWidthBand.invalidateAll();
     this.schedule();
   }
 
   /** Re-render exactly these cells; those not currently rendered cost a lookup. */
-  refreshExactCells(cells: Iterable<{ rowId: string; colId: string }>): void {
-    for (const { rowId, colId } of cells) this.bodyBand.invalidateCell(rowId, colId);
+  refreshExactCells(cells: Iterable<{ rowId: string; colId: string }>, onlyChanged = false): void {
+    for (const { rowId, colId } of cells) {
+      const cell = this.bodyBand.getCell(rowId, colId);
+      if (cell && (!onlyChanged || cell.hasChanged())) cell.invalidate();
+    }
+    this.schedule();
+  }
+
+  /** Rebuild these rows' elements, renderers included. */
+  redrawRows(rowIds: Set<string>): void {
+    for (const band of [this.bodyBand, this.topBand, this.bottomBand, this.fullWidthBand]) band.removeRows(rowIds);
+    for (const id of rowIds) this.measuredVersions.delete(id);
     this.schedule();
   }
 
@@ -1099,15 +1257,11 @@ export class GridRenderer<TData = unknown> {
   }
 
   flashCells(rowIds: Set<string> | null, colIds: Set<string> | null): void {
-    const duration = this.ctx.options.get('cellFlashDuration') ?? 700;
-    // Two-pass write→read→write: collect all targets, strip the class from
-    // every one, do a SINGLE reflow read (restarts the CSS animation), then
-    // add the class to all — instead of a write-read-write per cell.
-    const targets: HTMLElement[] = [];
+    const targets: CellCtrl<TData>[] = [];
     const cols = colIds ?? new Set(this.ctx.columnModel.getDisplayedColumns().map((c) => c.colId));
     const collect = (rowId: string) => {
       for (const colId of cols) {
-        const cell = this.bodyBand.getCellElement(rowId, colId);
+        const cell = this.bodyBand.getCell(rowId, colId);
         if (cell) targets.push(cell);
       }
     };
@@ -1119,13 +1273,48 @@ export class GridRenderer<TData = unknown> {
         if (n) collect(n.id);
       }
     }
+    this.flash(targets);
+  }
+
+  /** enableCellChangeFlash for this column (the colDef wins over the grid option)? */
+  private flashesOnChange(column: Column<TData>): boolean {
+    return column.getColDef().enableCellChangeFlash ?? this.ctx.options.is('enableCellChangeFlash');
+  }
+
+  /** Rows got new data that is not painted yet: flash the cells whose value it changes. */
+  flashChangedCells(nodes: Iterable<{ id: string }>): void {
+    const cols = this.ctx.columnModel.getDisplayedColumns().filter((c) => this.flashesOnChange(c));
+    if (cols.length === 0) return;
+    const targets: CellCtrl<TData>[] = [];
+    for (const node of nodes) {
+      for (const col of cols) {
+        const cell = this.bodyBand.getCell(node.id, col.colId);
+        if (cell?.hasChanged()) targets.push(cell);
+      }
+    }
+    this.flash(targets);
+  }
+
+  private flash(targets: CellCtrl<TData>[]): void {
     if (targets.length === 0) return;
-    for (const cell of targets) cell.classList.remove('au-cell-flash');
-    void targets[0].offsetWidth; // one reflow for the whole batch
-    for (const cell of targets) cell.classList.add('au-cell-flash');
-    setTimeout(() => {
-      for (const cell of targets) cell.classList.remove('au-cell-flash');
-    }, duration + 50);
+    // An explicit duration also sets the animation length; without one the
+    // theme's --au-cell-flash-duration applies.
+    const explicit = this.ctx.options.raw().cellFlashDuration;
+    if (explicit != null) this.eMain.style.setProperty('--au-cell-flash-duration', `${explicit}ms`);
+    else this.eMain.style.removeProperty('--au-cell-flash-duration');
+    // Two-pass write→read→write: strip the class from every target, do a SINGLE
+    // reflow read (restarts the CSS animation), then add the class to all —
+    // instead of a write-read-write per cell.
+    for (const cell of targets) cell.elCell.classList.remove('au-cell-flash');
+    void targets[0].elCell.offsetWidth; // one reflow for the whole batch
+    const seq = ++this.flashSeq;
+    for (const cell of targets) cell.startFlash(seq);
+    setTimeout(
+      () => {
+        for (const cell of targets) cell.endFlash(seq);
+      },
+      (explicit ?? 700) + 50,
+    );
   }
 
   /** Measure content width for autosize. Uses a hidden measuring element. */
@@ -1140,7 +1329,7 @@ export class GridRenderer<TData = unknown> {
     let max = 20;
     if (!skipHeader) {
       measurer.textContent = col.getHeaderName();
-      max = Math.max(max, measurer.offsetWidth + 40 + gutter);
+      max = Math.max(max, measurer.offsetWidth + 40 + gutter, this.measureHeaderCell(col));
     }
     const { first, last } = this.lastVisible;
     const from = Math.max(0, first);
@@ -1153,6 +1342,20 @@ export class GridRenderer<TData = unknown> {
     }
     measurer.remove();
     return Math.min(max, col.maxWidth);
+  }
+
+  /** Natural width of the rendered header cell: label, padding, menu button and a sort arrow. */
+  private measureHeaderCell(col: Column<TData>): number {
+    const cell = this.headerRenderer.getHeaderCellMap().get(col.colId);
+    if (!cell) return 0;
+    const copy = cell.cloneNode(true) as HTMLElement;
+    copy.style.cssText += ';width:max-content;left:-9999px;visibility:hidden;';
+    const arrow = copy.querySelector('.au-sort-indicator');
+    if (arrow && !arrow.textContent) arrow.textContent = '↑';
+    cell.parentElement!.appendChild(copy);
+    const width = Math.ceil(copy.getBoundingClientRect().width);
+    copy.remove();
+    return width;
   }
 
   destroy(): void {

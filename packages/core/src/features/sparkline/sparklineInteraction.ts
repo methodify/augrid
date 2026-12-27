@@ -1,6 +1,8 @@
+import { carryTheme } from '../../style/theme.js';
 import type { GridContext } from '../../context.js';
 import type { Column } from '../../columns/column.js';
 import type { RowNode } from '../../rows/rowNode.js';
+import type { ClientSideRowModel } from '../../rows/clientSideRowModel.js';
 import { nearestPointIndex, slotIndexAt, toSeries } from './sparkline.js';
 import { el, closestWithAttr } from '../../utils/dom.js';
 
@@ -66,7 +68,11 @@ export class SparklineInteraction<TData = unknown> {
     const rowEl = closestWithAttr(cellEl, 'data-au-row-id', this.ctx.rootEl);
     if (!rowEl) return null;
     const rowIndex = Number(rowEl.getAttribute('data-au-row-index'));
-    const node = this.ctx.rowModel.getRow(rowIndex);
+    const rowId = rowEl.getAttribute('data-au-row-id')!;
+    const band = rowId.startsWith('pinned-top-') ? 'top' : rowId.startsWith('pinned-bottom-') ? 'bottom' : null;
+    const node = band
+      ? (this.ctx.rowModel as ClientSideRowModel<TData>).getPinnedRow?.(band, rowIndex)
+      : this.ctx.rowModel.getRow(rowIndex);
     if (!node) return null;
 
     const series = toSeries(this.ctx.values.getValue(node, column));
@@ -150,6 +156,7 @@ export class SparklineInteraction<TData = unknown> {
       this.tipEl = el('div', 'au-tooltip au-sparkline-tip');
       document.body.appendChild(this.tipEl);
     }
+    if (this.tipEl.style.display !== 'block') carryTheme(this.ctx.renderer.eRoot, this.tipEl);
     this.tipEl.textContent = text;
     this.tipEl.style.left = `${e.clientX + 12}px`;
     this.tipEl.style.top = `${e.clientY - 28}px`;

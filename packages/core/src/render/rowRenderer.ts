@@ -7,7 +7,7 @@ import { SparklineCell } from '../features/sparkline/sparklineRenderer.js';
 const SPARKLINE_INSET = 8;
 import { RANGE_BOTTOM, RANGE_IN, RANGE_LEFT, RANGE_RIGHT, RANGE_TOP } from '../context.js';
 import { el } from '../utils/dom.js';
-import { toDisplayString } from '../utils/general.js';
+import { sameValue, toDisplayString } from '../utils/general.js';
 import type { CellRendererComp, CellRendererParams } from '../types/colDef.js';
 import type { IColumn } from '../types/column.js';
 import type { PendingCellInfo } from '../types/cellStates.js';
@@ -15,8 +15,12 @@ import type { ResolvedCellStates } from '../features/cellStates.js';
 
 const INDENT_PX = 20;
 
+function footerLabel(node: { level: number; key: string | null }): string {
+  return node.level === -1 ? 'Grand Total' : `Total ${node.key ?? ''}`;
+}
+
 /** One rendered cell: element + caches to skip redundant DOM writes. */
-class CellCtrl<TData> {
+export class CellCtrl<TData> {
   readonly elCell: HTMLElement;
   private valueSpan: HTMLElement | null = null;
   private sparkline: SparklineCell | null = null;
@@ -48,6 +52,17 @@ class CellCtrl<TData> {
   private lastGround: string | null = null;
   private markEl: HTMLElement | null = null;
   private lastContentKey = '';
+  /** The value last painted (pending value included). */
+  private lastValue: unknown = undefined;
+  /** Inline style properties set by the column's cellStyle. */
+  private styleKeys: string[] | null = null;
+  /** Row this cell is flashing for; the class survives repaints until endFlash. */
+  private flashNode: RowNode<TData> | null = null;
+  private flashSeq = 0;
+  /** Shared sparkline scale the cell was drawn with, and when that was checked. */
+  private extentRevision = -1;
+  private extentMin = NaN;
+  private extentMax = NaN;
 
   constructor(private ctx: GridContext<TData>, readonly colId: string) {
     this.elCell = el('div', 'au-cell', { role: 'gridcell', 'data-au-col': colId, tabindex: '-1' });
@@ -92,23 +107,34 @@ class CellCtrl<TData> {
     // Checkbox cells must track selection changes even without a version bump.
     const selected = this.colId === 'au-selection-col' ? node.isSelected() : undefined;
 
-    // Skip all DOM writes when nothing observable changed.
-    if (
+    // Another row's data can move the scale this cell is drawn on.
+    if (this.sparkline && !this.dirty && ctx.renderer.getSparklineRevision() !== this.extentRevision) {
+      const [min, max] = [this.extentMin, this.extentMax];
+      this.sharedExtent(node, column);
+      if (!Object.is(min, this.extentMin) || !Object.is(max, this.extentMax)) this.dirty = true;
+    }
+
+    const sameContent =
       !this.dirty &&
       node === this.lastNode &&
       node.__version === this.lastVersion &&
       editing === this.lastEditing &&
-      focused === this.lastFocused &&
-      rangeFlags === this.lastRangeFlags &&
-      findFlags === this.lastFindFlags &&
       selected === this.lastSelected &&
       // Expansion toggles repaint chevrons (group cells AND master rows)
       // even though __version does not bump.
-      node.expanded === this.lastNodeExpanded
+      node.expanded === this.lastNodeExpanded;
+
+    // Skip all DOM writes when nothing observable changed.
+    if (
+      sameContent &&
+      focused === this.lastFocused &&
+      rangeFlags === this.lastRangeFlags &&
+      findFlags === this.lastFindFlags
     ) {
       return;
     }
     this.dirty = false;
+    if (this.flashNode !== node) this.flashNode = null;
     this.lastNode = node;
     this.lastVersion = node.__version;
     this.lastNodeExpanded = node.expanded;
@@ -133,11 +159,15 @@ class CellCtrl<TData> {
     if (findFlags === 1) cls += ' au-find-match';
     else if (findFlags === 2) cls += ' au-find-match au-find-active';
     if (node.__loading) cls += ' au-cell-loading';
+    if (this.flashNode) cls += ' au-cell-flash';
     const pending = node.rowPinned == null ? ctx.pending?.get(node.id, this.colId) : undefined;
     cls += this.userClasses(node, column, displayIndex, pending);
     cls += this.syncDecorations(node, column, displayIndex, pending);
     e.className = cls;
     this.applyUserStyle(node, column, displayIndex, pending);
+    // Focus, range and find only change the classes. Rebuilding the content would
+    // replace a button between its mousedown (which focuses the cell) and click.
+    if (sameContent) return;
 
     if (editing) {
       if (this.lastContentKey !== '__editor') {
@@ -261,12 +291,29 @@ class CellCtrl<TData> {
     pending: PendingCellInfo | undefined,
   ): void {
     const def = column.getColDef();
-    if (!def.cellStyle) return;
-    const style =
+    if (!def.cellStyle && !this.styleKeys) return;
+    const style = (
       typeof def.cellStyle === 'function'
         ? def.cellStyle(this.cellParams(node, column, rowIndex, pending))
-        : def.cellStyle;
-    if (style) Object.assign(this.elCell.style, style);
+        : def.cellStyle
+    ) as Record<string, unknown> | null | undefined;
+    const st = this.elCell.style;
+    if (this.styleKeys) {
+      let cleared = false;
+      for (const k of this.styleKeys) {
+        if (style?.[k] != null) continue;
+        (st as unknown as Record<string, string>)[k] = '';
+        cleared = true;
+      }
+      if (cleared) {
+        // The cleared property may have replaced the cell's own geometry.
+        st.left = `${this.lastLeft}px`;
+        st.width = `${this.lastWidth}px`;
+        st.height = this.lastSpanHeight != null ? `${this.lastSpanHeight}px` : '';
+      }
+    }
+    if (style) Object.assign(st, style);
+    this.styleKeys = style ? Object.keys(style) : null;
   }
 
   private cellParams(
@@ -324,6 +371,7 @@ class CellCtrl<TData> {
     // Row still being fetched (infinite/server-side block in flight): render
     // a skeleton bar so loading reads as "working", not "broken".
     if (node.__loading) {
+      this.lastValue = undefined;
       if (this.lastContentKey !== '__skeleton') {
         this.clearContent();
         const bar = el('span', 'au-skeleton');
@@ -336,6 +384,10 @@ class CellCtrl<TData> {
 
     // Selection checkbox column
     if (column.colId === 'au-selection-col') {
+      if (node.rowPinned != null || node.footer) {
+        this.setTextContent(''); // these rows can't be selected
+        return;
+      }
       if (this.lastContentKey !== '__checkbox') {
         this.clearContent();
         const cb = el('input', 'au-checkbox', {
@@ -356,14 +408,25 @@ class CellCtrl<TData> {
 
     // Auto group column
     if (column.isAutoGroupCol) {
+      this.lastValue = node.key;
       this.renderGroupCell(node, column, e);
       this.lastContentKey = '__group';
       return;
     }
 
     const value = pending ? pending.value : ctx.values.getValue(node, column);
+    this.lastValue = value;
     const formatted = ctx.values.formatValue(node, column, value, pending);
     const def = column.getColDef();
+
+    if (node.footer && ctx.options.get('groupDisplayType') === 'groupRows') {
+      // No group column to carry the label: use the first column without a total.
+      if (ctx.renderer.getFooterLabelColId() === this.colId) {
+        const label = footerLabel(node);
+        this.setTextContent(formatted === '' ? label : `${label}: ${formatted}`);
+        return;
+      }
+    }
 
     // Sparkline columns: an SVG mark drawn from the cell's series. Sized from
     // known geometry (never a layout read) and skipped entirely on group rows
@@ -376,16 +439,7 @@ class CellCtrl<TData> {
         this.lastContentKey = '__sparkline';
       }
       const spark = def.sparkline;
-      // Scalar marks (bar/bullet/delta) compare across rows, so they need the
-      // column-wide extent even without an explicit `domain: 'shared'`.
-      const scalarMark =
-        spark.type === 'bar' || spark.type === 'bullet' || spark.type === 'delta';
-      const shared =
-        spark.domain === 'group'
-          ? (ctx.renderer.getSparklineDomain?.(column.colId, node) ?? null)
-          : spark.domain === 'shared' || (scalarMark && !Array.isArray(spark.domain))
-            ? (ctx.renderer.getSparklineDomain?.(column.colId) ?? null)
-            : null;
+      const shared = this.sharedExtent(node, column);
       const scalarParams = { value: typeof value === 'number' ? value : null, data: node.data, colId: column.colId };
       const resolve = (
         opt: number | ((p: typeof scalarParams) => number | null | undefined) | undefined,
@@ -417,7 +471,7 @@ class CellCtrl<TData> {
         ...this.cellParams(node, column, rowIndex, pending),
         value,
         valueFormatted: formatted,
-        refreshCell: () => ctx.scheduleRender(),
+        refreshCell: () => this.redraw(node),
       };
       // Framework component
       if (typeof renderer === 'object' && renderer !== null && '__frameworkComponent' in renderer) {
@@ -474,6 +528,25 @@ class CellCtrl<TData> {
       return;
     }
     this.setTextContent(formatted);
+  }
+
+  /** The scale this sparkline shares with other rows; null when it has its own. */
+  private sharedExtent(node: RowNode<TData>, column: Column<TData>): { min: number; max: number } | null {
+    const { renderer } = this.ctx;
+    const spark = column.getColDef().sparkline;
+    // Scalar marks (bar/bullet/delta) compare across rows, so they need the
+    // column-wide extent even without an explicit `domain: 'shared'`.
+    const scalarMark = spark?.type === 'bar' || spark?.type === 'bullet' || spark?.type === 'delta';
+    const shared =
+      spark?.domain === 'group'
+        ? (renderer.getSparklineDomain?.(column.colId, node) ?? null)
+        : spark?.domain === 'shared' || (scalarMark && !Array.isArray(spark?.domain))
+          ? (renderer.getSparklineDomain?.(column.colId) ?? null)
+          : null;
+    this.extentRevision = renderer.getSparklineRevision?.() ?? 0;
+    this.extentMin = shared?.min ?? NaN;
+    this.extentMax = shared?.max ?? NaN;
+    return shared;
   }
 
   /**
@@ -566,7 +639,7 @@ class CellCtrl<TData> {
     const key = el('span', 'au-group-key');
     let keyText: string;
     if (node.footer) {
-      keyText = node.level === -1 ? 'Grand Total' : `Total ${node.key ?? ''}`;
+      keyText = footerLabel(node);
     } else if (node.group) {
       keyText = node.key ?? '';
     } else {
@@ -594,7 +667,7 @@ class CellCtrl<TData> {
         value: node.key,
         valueFormatted: keyText,
         rowIndex: node.rowIndex,
-        refreshCell: () => this.ctx.scheduleRender(),
+        refreshCell: () => this.redraw(node),
       });
     }
     if (rendered instanceof HTMLElement) key.appendChild(rendered);
@@ -629,6 +702,39 @@ class CellCtrl<TData> {
     }
   }
 
+  /** Renderer asked for a repaint; keeps the content key so comp.refresh() is used. */
+  private redraw(node: RowNode<TData>): void {
+    if (this.lastNode !== node) return; // the cell shows another row by now
+    this.dirty = true;
+    this.ctx.scheduleRender();
+  }
+
+  /** Does the painted value differ from the row's current one? */
+  hasChanged(): boolean {
+    const node = this.lastNode;
+    const column = this.ctx.columnModel.getColumn(this.colId);
+    if (!node || !column || this.lastEditing) return false;
+    const now = column.isAutoGroupCol
+      ? node.key
+      : node.rowPinned == null && this.ctx.pending?.get(node.id, this.colId)
+        ? this.ctx.pending.get(node.id, this.colId)!.value
+        : this.ctx.values.getValue(node, column);
+    return !sameValue(now, this.lastValue);
+  }
+
+  startFlash(seq: number): void {
+    this.flashNode = this.lastNode;
+    this.flashSeq = seq;
+    this.elCell.classList.add('au-cell-flash');
+  }
+
+  /** Ends the flash started with `seq`; a later flash keeps running. */
+  endFlash(seq: number): void {
+    if (this.flashSeq !== seq) return;
+    this.flashNode = null;
+    this.elCell.classList.remove('au-cell-flash');
+  }
+
   /** Force full re-render next update. */
   invalidate(): void {
     this.dirty = true;
@@ -661,6 +767,7 @@ class RegionRow<TData> {
   private lastClassName = '';
   private lastAriaIndex = -1;
   private lastRowId: string | null = null;
+  private lastZIndex = 0;
   private lastDisplayIndex: number | null = null;
   private lastAriaSelected: string | null = null;
   private lastAriaExpanded: string | null = null;
@@ -713,6 +820,7 @@ class RegionRow<TData> {
       }
     }
     let skip = 0;
+    let spansRows = false;
     for (let ci = 0; ci < columns.length; ci++) {
       const col = columns[ci]!;
       let cell = this.cells.get(col.colId);
@@ -757,6 +865,7 @@ class RegionRow<TData> {
         const rows = Math.max(1, Math.floor(def.rowSpan?.(params) ?? 1));
         if (rows > 1 && node.rowPinned == null) {
           spanHeight = node.rowHeight;
+          spansRows = true;
           for (let k = 1; k < rows; k++) {
             const below = this.ctx.rowModel.getRow(displayIndex + k);
             if (!below) break;
@@ -765,6 +874,14 @@ class RegionRow<TData> {
         }
       }
       cell.update(node, col, displayIndex, allColIndex.get(col.colId) ?? 0, spanWidth, spanHeight);
+    }
+    // A rowSpan cell paints below its own row: lift that row above the rows it
+    // covers (earlier rows on top) and drop its paint containment.
+    const zIndex = spansRows ? Math.max(1, this.ctx.rowModel.getRowCount() - displayIndex) : 0;
+    if (zIndex !== this.lastZIndex) {
+      e.style.zIndex = zIndex > 0 ? String(zIndex) : '';
+      e.style.contain = zIndex > 0 ? 'layout' : '';
+      this.lastZIndex = zIndex;
     }
   }
 
@@ -827,6 +944,7 @@ class RegionRow<TData> {
       this.lastRowTop = null;
       this.lastHeight = -1;
       this.lastWidth = -1;
+      this.lastZIndex = -1;
     }
     if (style) {
       Object.assign(st, style);
@@ -867,16 +985,14 @@ class RegionRow<TData> {
     this.lastDisplayIndex = null;
   }
 
-  invalidateCells(colIds?: Set<string>): void {
+  invalidateCells(colIds?: Set<string>, onlyChanged = false): void {
     for (const [colId, cell] of this.cells) {
-      if (!colIds || colIds.has(colId)) cell.invalidate();
+      if ((!colIds || colIds.has(colId)) && (!onlyChanged || cell.hasChanged())) cell.invalidate();
     }
   }
 
-  invalidateCell(colId: string): boolean {
-    const cell = this.cells.get(colId);
-    cell?.invalidate();
-    return !!cell;
+  getCell(colId: string): CellCtrl<TData> | undefined {
+    return this.cells.get(colId);
   }
 
   getCellElement(colId: string): HTMLElement | null {
@@ -1100,26 +1216,39 @@ export class RowBand<TData> {
     return [row.left.elRow, row.center.elRow, row.right.elRow];
   }
 
-  invalidateAll(colIds?: Set<string>): void {
+  invalidateAll(colIds?: Set<string>, onlyChanged = false): void {
     for (const row of this.rows.values()) {
-      row.left.invalidateCells(colIds);
-      row.center.invalidateCells(colIds);
-      row.right.invalidateCells(colIds);
+      row.left.invalidateCells(colIds, onlyChanged);
+      row.center.invalidateCells(colIds, onlyChanged);
+      row.right.invalidateCells(colIds, onlyChanged);
       row.clsNode = null;
     }
   }
 
-  invalidateCell(rowId: string, colId: string): void {
+  getCell(rowId: string, colId: string): CellCtrl<TData> | undefined {
     const row = this.rows.get(rowId);
-    if (row && !row.center.invalidateCell(colId) && !row.left.invalidateCell(colId)) row.right.invalidateCell(colId);
+    return row && (row.center.getCell(colId) ?? row.left.getCell(colId) ?? row.right.getCell(colId));
   }
 
-  invalidateRows(rowIds: Set<string>, colIds?: Set<string>): void {
+  /** Drop these rows' elements; the next render builds new ones. */
+  removeRows(rowIds: Set<string>): void {
+    for (const id of rowIds) {
+      const row = this.rows.get(id);
+      if (!row) continue;
+      this.releaseFocusIfInside(row);
+      row.left.destroy();
+      row.center.destroy();
+      row.right.destroy();
+      this.rows.delete(id);
+    }
+  }
+
+  invalidateRows(rowIds: Set<string>, colIds?: Set<string>, onlyChanged = false): void {
     for (const [id, row] of this.rows) {
       if (rowIds.has(id)) {
-        row.left.invalidateCells(colIds);
-        row.center.invalidateCells(colIds);
-        row.right.invalidateCells(colIds);
+        row.left.invalidateCells(colIds, onlyChanged);
+        row.center.invalidateCells(colIds, onlyChanged);
+        row.right.invalidateCells(colIds, onlyChanged);
         row.clsNode = null;
       }
     }
@@ -1300,8 +1429,8 @@ export class FullWidthBand<TData> {
     // Detail rows and isFullWidthRow leaves: user-rendered full-width content.
     const key = `fw|${node.__version}`;
     if (row.contentKey === key) return;
+    const repaint = row.contentKey !== '';
     row.contentKey = key;
-    this.clearRowContent(row);
     const renderer = node.detail
       ? this.ctx.options.get('detailCellRenderer')
       : this.ctx.options.get('fullWidthCellRenderer');
@@ -1315,10 +1444,15 @@ export class FullWidthBand<TData> {
       value: node.data,
       valueFormatted: '',
       rowIndex: displayIndex,
-      refreshCell: () => this.ctx.scheduleRender(),
+      refreshCell: () => {
+        row.contentKey = '';
+        this.ctx.scheduleRender();
+      },
       // Detail renderers additionally receive detailCellRendererParams.
       ...(node.detail ? { detailParams: this.ctx.options.get('detailCellRendererParams') } : {}),
     } as unknown as CellRendererParams<TData>;
+    if (repaint && row.rendererComp?.refresh?.(params)) return; // the component updated itself
+    this.clearRowContent(row);
     if (!renderer) {
       row.elCell.textContent = '';
       return;
@@ -1380,6 +1514,13 @@ export class FullWidthBand<TData> {
     row.elRow.remove();
   }
 
+  /** Detail rows with a live panel, most recently opened first. */
+  getDetailNodes(): RowNode<TData>[] {
+    const out: RowNode<TData>[] = [];
+    for (const row of this.rows.values()) if (row.node.detail) out.unshift(row.node);
+    return out;
+  }
+
   getRowElement(rowId: string): HTMLElement | null {
     return this.rows.get(rowId)?.elRow ?? null;
   }
@@ -1390,6 +1531,15 @@ export class FullWidthBand<TData> {
 
   invalidateAll(): void {
     for (const row of this.rows.values()) row.contentKey = '';
+  }
+
+  removeRows(rowIds: Set<string>): void {
+    for (const id of rowIds) {
+      const row = this.rows.get(id);
+      if (!row) continue;
+      this.destroyRow(row);
+      this.rows.delete(id);
+    }
   }
 
   clear(): void {
