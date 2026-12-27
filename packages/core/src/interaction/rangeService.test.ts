@@ -71,6 +71,10 @@ function setup(extra: Partial<GridOptions<Row>> = {}) {
     stopEditing: () => false,
     mountEditorInto: () => {},
     commitValue: (node, colId, newValue, source) => ctx.values.setValue(node, colId, newValue, source),
+    batch: (fn) => {
+      fn();
+      return 1;
+    },
     destroy: () => {},
   };
   ctx.renderer = {

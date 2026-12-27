@@ -65,6 +65,10 @@ export function createMockContext<TData = unknown>(
     stopEditing: () => false,
     mountEditorInto: () => {},
     commitValue: (node, colId, newValue, source) => ctx.values.setValue(node, colId, newValue, source),
+    batch: (fn) => {
+      fn();
+      return 1;
+    },
     destroy: () => {},
   };
   ctx.range = null;

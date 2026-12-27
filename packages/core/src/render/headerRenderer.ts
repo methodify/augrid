@@ -21,6 +21,11 @@ function placeOver<TData>(cell: HTMLElement, columns: Column<TData>[]): void {
   cell.style.width = `${width}px`;
 }
 
+/** Names a header cell across rebuilds. */
+function cellKey(cell: Element): string | null {
+  return cell.getAttribute('data-au-header-col') ?? cell.getAttribute('data-au-col-group');
+}
+
 /** Renders the column header rows (incl. group headers) and floating filters. */
 export class HeaderRenderer<TData> {
   private headerComps: HeaderComp<TData>[] = [];
@@ -70,6 +75,33 @@ export class HeaderRenderer<TData> {
   private overlineHeight = 0;
 
   refresh(): void {
+    const focused = this.focusedCellKey();
+    this.rebuild();
+    // A rebuild replaces the cell the keyboard user is on.
+    if (focused) {
+      for (const cell of this.els.header.querySelectorAll<HTMLElement>('.au-header-cell')) {
+        if (cellKey(cell) !== focused) continue;
+        cell.focus({ preventScroll: true });
+        break;
+      }
+    }
+  }
+
+  private focusedCellKey(): string | null {
+    const active = (this.els.header.getRootNode() as Document | ShadowRoot).activeElement;
+    return active?.classList.contains('au-header-cell') && this.els.header.contains(active)
+      ? cellKey(active)
+      : null;
+  }
+
+  /** Open or close the column group of a header cell. */
+  toggleGroup(cell: Element): void {
+    const groupId = cell.getAttribute('data-au-col-group')!;
+    const open = cell.getAttribute('aria-expanded') !== 'true';
+    this.ctx.columnModel.setGroupsOpened([{ groupId, open }], 'header');
+  }
+
+  private rebuild(): void {
     this.runCleanups();
 
     const layout = this.ctx.columnModel.getHeaderLayout();
@@ -120,6 +152,14 @@ export class HeaderRenderer<TData> {
             const label = el('span', 'au-header-cell-text');
             label.textContent = node.headerName;
             cell.appendChild(label);
+            if (node.collapsible) {
+              cell.setAttribute('data-au-col-group', node.groupId);
+              cell.setAttribute('aria-expanded', String(node.open));
+              cell.tabIndex = 0;
+              const chevron = el('span', 'au-header-group-toggle', { 'aria-hidden': 'true' });
+              chevron.textContent = node.open ? '‹' : '›';
+              cell.appendChild(chevron);
+            }
             rows[level].appendChild(cell);
           }
           for (const child of node.children) place(child, level + 1);
@@ -293,6 +333,10 @@ export class HeaderRenderer<TData> {
       e.preventDefault();
       e.stopPropagation();
       this.ctx.columnMenu?.showForColumn(btn.getAttribute('data-au-col-menu')!, btn);
+    } else if ((e.key === 'Enter' || e.key === ' ') && cell.hasAttribute('data-au-col-group')) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.toggleGroup(cell);
     } else if (e.key === 'Enter' || e.key === ' ') {
       const colId = cell.getAttribute('data-au-sort-col');
       if (!colId) return;
@@ -302,8 +346,9 @@ export class HeaderRenderer<TData> {
       e.stopPropagation();
       this.ctx.sort.progressSort(col, isMultiSortEvent(this.ctx, e), 'header');
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      const cells: HTMLElement[] = [];
-      for (const c of this.headerCellMap.values()) cells.push(c);
+      const cells = cell.hasAttribute('data-au-col-group')
+        ? [...this.els.header.querySelectorAll<HTMLElement>('[data-au-col-group]')]
+        : [...this.headerCellMap.values()];
       const idx = cells.indexOf(cell);
       if (idx < 0) return;
       const next = cells[idx + (e.key === 'ArrowRight' ? 1 : -1)];

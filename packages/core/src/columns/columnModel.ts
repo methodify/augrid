@@ -1,6 +1,6 @@
 import type { ColDef, ColDefOrGroup, ColGroupDef } from '../types/colDef.js';
 import { isColGroupDef } from '../types/colDef.js';
-import type { ColumnStateItem, PinnedPosition } from '../types/base.js';
+import type { ColumnGroupStateItem, ColumnStateItem, PinnedPosition } from '../types/base.js';
 import type { GridContext } from '../context.js';
 import { Column, type CellDataType } from './column.js';
 import { clamp, humanize, nextId } from '../utils/general.js';
@@ -13,6 +13,14 @@ export interface HeaderGroupNode<TData = unknown> {
   children: HeaderNode<TData>[];
   /** Leaf columns under this group currently displayed, per region computation. */
   leafColumns: Column<TData>[];
+  /** When the group shows inside its own parent; undefined: always. */
+  show?: 'open' | 'closed';
+  openByDefault?: boolean;
+  /** Some child depends on the group being open. */
+  dependent?: boolean;
+  /** The open and the closed form both have a visible column. Current after getDisplayed(). */
+  collapsible?: boolean;
+  open?: boolean;
 }
 
 export type HeaderNode<TData = unknown> =
@@ -50,6 +58,8 @@ export class ColumnModel<TData = unknown> {
   private autoGroupDef: ColDef<TData> | undefined;
   private warnedAutoGroupRenderer = false;
   private selectionColumn: Column<TData> | null = null;
+  /** groupId → open, for groups with `columnGroupShow` children. Outlives new definitions. */
+  private groupOpen = new Map<string, boolean>();
   private viewportWidth = 0;
   /** Cache of displayed split; invalidated on any column change. */
   private displayedCache: {
@@ -77,6 +87,9 @@ export class ColumnModel<TData = unknown> {
     this.colsById = new Map();
     this.primaryColumns = [];
     this.primaryHeaderTree = this.buildTree(defs, prevById, keepState);
+    this.eachDependentGroup((g) => {
+      if (!this.groupOpen.has(g.groupId)) this.groupOpen.set(g.groupId, g.openByDefault === true);
+    });
     this.definitionOrder = this.primaryColumns.map((c) => c.colId);
     if (prevOrder && prevOrder.size > 0) {
       // maintainColumnOrder: surviving columns keep the PREVIOUS display order;
@@ -101,18 +114,31 @@ export class ColumnModel<TData = unknown> {
     defs: ColDefOrGroup<TData>[],
     prevById: Map<string, Column<TData>>,
     keepState: boolean,
+    parentId = 'au-colgroup',
+    usedIds = new Map<string, number>(),
   ): HeaderNode<TData>[] {
     const nodes: HeaderNode<TData>[] = [];
     for (const def of defs) {
       if (isColGroupDef(def)) {
+        // Without an id, the labels name the group: they mean the same in a later session.
+        let groupId = def.groupId;
+        if (groupId === undefined) {
+          groupId = `${parentId}/${def.headerName ?? ''}`;
+          const n = (usedIds.get(groupId) ?? 0) + 1;
+          usedIds.set(groupId, n);
+          if (n > 1) groupId += `#${n}`;
+        }
         const group: HeaderGroupNode<TData> = {
           kind: 'group',
-          groupId: def.groupId ?? nextId('au-colgroup'),
+          groupId,
           headerName: def.headerName ?? '',
           headerClass: def.headerClass,
-          children: this.buildTree(def.children, prevById, keepState),
+          children: this.buildTree(def.children, prevById, keepState, groupId, usedIds),
           leafColumns: [],
+          show: def.columnGroupShow,
+          openByDefault: def.openByDefault,
         };
+        group.dependent = group.children.some((c) => showOf(c) !== undefined);
         nodes.push(group);
       } else {
         const col = this.createColumn(def, prevById, keepState);
@@ -279,6 +305,91 @@ export class ColumnModel<TData = unknown> {
     return this.autoGroupSourceIds.get(colId) ?? null;
   }
 
+  /* ----------------------------------------------------------- column groups */
+
+  private eachDependentGroup(
+    fn: (g: HeaderGroupNode<TData>) => void,
+    nodes: HeaderNode<TData>[] = this.primaryHeaderTree,
+  ): void {
+    for (const n of nodes) {
+      if (n.kind !== 'group') continue;
+      if (n.dependent) fn(n);
+      this.eachDependentGroup(fn, n.children);
+    }
+  }
+
+  /** A column that shows unless a column group leaves it out. */
+  private isOffered(c: Column<TData>): boolean {
+    // Grouped source columns are hidden in every groupDisplayType.
+    return c.visible && !c.rowGroupActive;
+  }
+
+  /**
+   * Columns left out by the state of the groups around them. Also settles which
+   * groups have something to open: a group never closes over its last column,
+   * because its header would go with it.
+   */
+  private resolveGroupShow(): Set<Column<TData>> {
+    const out = new Set<Column<TData>>();
+    const shown = (n: HeaderNode<TData>): boolean =>
+      n.kind === 'col' ? this.isOffered(n.column) : n.children.some(shown);
+    const leaveOut = (n: HeaderNode<TData>): void => {
+      if (n.kind === 'col') out.add(n.column);
+      else for (const c of n.children) leaveOut(c);
+    };
+    this.eachDependentGroup((g) => {
+      const has = (state: 'open' | 'closed'): boolean =>
+        g.children.some((c) => (showOf(c) ?? state) === state && shown(c));
+      const openHas = has('open');
+      const closedHas = has('closed');
+      g.collapsible = openHas && closedHas;
+      g.open = g.collapsible ? this.groupOpen.get(g.groupId) === true : openHas;
+      const off = g.open ? 'closed' : 'open';
+      for (const c of g.children) if (showOf(c) === off) leaveOut(c);
+    });
+    return out;
+  }
+
+  getGroupState(): ColumnGroupStateItem[] {
+    const out = new Map<string, boolean>();
+    this.eachDependentGroup((g) => out.set(g.groupId, this.groupOpen.get(g.groupId) === true));
+    return [...out].map(([groupId, open]) => ({ groupId, open }));
+  }
+
+  setGroupsOpened(items: readonly ColumnGroupStateItem[], source: string): void {
+    const known = new Map(this.getGroupState().map((g) => [g.groupId, g.open]));
+    const changed = items.filter((i) => known.has(i.groupId) && known.get(i.groupId) !== i.open);
+    if (changed.length === 0) return;
+    // An open editor may sit in a column that is about to go.
+    const { editing, renderer } = this.ctx;
+    if (editing?.isEditing() && !editing.stopEditing(false, 'pointer')) return;
+
+    // Hold one user's action still on screen; a restored state has nothing to hold on to.
+    const anchorId = changed.length === 1 ? changed[0]!.groupId : null;
+    const before = anchorId === null ? null : this.groupLeft(anchorId);
+    for (const { groupId, open } of changed) this.groupOpen.set(groupId, open);
+    this.invalidate();
+    const after = anchorId === null ? null : this.groupLeft(anchorId);
+    if (before !== null && after !== null) renderer?.holdColumnGroup(before, after);
+    for (const { groupId, open } of changed) {
+      this.ctx.events.dispatch({ ...this.baseEvent('columnGroupOpened'), groupId, open, source } as never);
+    }
+    this.emitDisplayedChanged();
+  }
+
+  /** Left edge of a group's first scrolling column. */
+  private groupLeft(groupId: string): number | null {
+    const leaves = new Set<Column<TData>>();
+    const collect = (nodes: HeaderNode<TData>[], inside: boolean): void => {
+      for (const n of nodes) {
+        if (n.kind === 'group') collect(n.children, inside || n.groupId === groupId);
+        else if (inside) leaves.add(n.column);
+      }
+    };
+    collect(this.primaryHeaderTree, false);
+    return this.getDisplayed().center.find((c) => leaves.has(c))?.left ?? null;
+  }
+
   /* ------------------------------------------------- displayed columns split */
 
   getDisplayed(): { left: Column<TData>[]; center: Column<TData>[]; right: Column<TData>[]; all: Column<TData>[] } {
@@ -288,7 +399,8 @@ export class ColumnModel<TData = unknown> {
     const pivotMode = this.isPivotMode();
 
     const cols: Column<TData>[] = [];
-    this.syncSelectionColumn();
+    const leftOut = this.resolveGroupShow();
+    this.syncSelectionColumn(leftOut);
     if (this.selectionColumn) cols.push(this.selectionColumn);
     // Auto group columns first, in level order. Empty when not grouping or
     // when groupDisplayType is 'groupRows' (group nodes render as full-width rows).
@@ -297,10 +409,8 @@ export class ColumnModel<TData = unknown> {
       cols.push(...this.secondaryColumns);
     } else {
       for (const c of this.primaryColumns) {
-        if (!c.visible) continue;
         if (pivotMode) continue; // pivot mode with no result yet: only group col
-        // Grouped source columns are hidden in every groupDisplayType.
-        if (c.rowGroupActive) continue;
+        if (!this.isOffered(c) || leftOut.has(c)) continue;
         cols.push(c);
       }
     }
@@ -616,7 +726,7 @@ export class ColumnModel<TData = unknown> {
 
   /* ------------------------------------------------------- selection column */
 
-  private syncSelectionColumn(): void {
+  private syncSelectionColumn(leftOut: ReadonlySet<Column<TData>>): void {
     const sel = this.ctx.options.get('rowSelection');
     const conf = typeof sel === 'string' ? { mode: sel } : sel;
     const wantCheckboxes =
@@ -636,7 +746,7 @@ export class ColumnModel<TData = unknown> {
           editable: false,
         });
       }
-      const anyLeft = this.primaryColumns.some((c) => c.visible && c.pinned === 'left');
+      const anyLeft = this.primaryColumns.some((c) => c.visible && c.pinned === 'left' && !leftOut.has(c));
       const autoLeft = this.autoGroupColumns.some((c) => c.pinned === 'left');
       this.selectionColumn.pinned = anyLeft || autoLeft ? 'left' : null;
     } else {
@@ -782,18 +892,15 @@ export class ColumnModel<TData = unknown> {
       return out;
     };
 
-    const depthOf = (nodes: HeaderNode<TData>[]): number => {
-      let d = 1;
-      for (const n of nodes) {
-        if (n.kind === 'group') d = Math.max(d, 1 + depthOf(n.children));
-      }
-      return d;
-    };
-
     const left = build(displayed.left);
     const center = build(displayed.center);
     const right = build(displayed.right);
-    const depth = Math.max(depthOf(left), depthOf(center), depthOf(right));
+    // Closed columns count too, so that the header keeps its height when a group opens.
+    let depth = 1;
+    for (const [column, path] of pathOf) {
+      const counts = tree === this.primaryHeaderTree ? this.isOffered(column) : true;
+      if (counts) depth = Math.max(depth, path.length + 1);
+    }
     return { depth, left, center, right };
   }
 
@@ -849,6 +956,9 @@ export class ColumnModel<TData = unknown> {
       c.sort = d.sort;
       c.sortIndex = d.sortIndex;
     }
+    const groups: ColumnGroupStateItem[] = [];
+    this.eachDependentGroup((g) => groups.push({ groupId: g.groupId, open: g.openByDefault === true }));
+    this.setGroupsOpened(groups, 'api');
     this.applyColumnState({ state, applyOrder: true }, 'api', before);
   }
 
@@ -993,6 +1103,10 @@ export class ColumnModel<TData = unknown> {
   invalidate(): void {
     this.displayedCache = null;
   }
+}
+
+function showOf<TData>(n: HeaderNode<TData>): 'open' | 'closed' | undefined {
+  return n.kind === 'col' ? n.column.colDef.columnGroupShow : n.show;
 }
 
 /**

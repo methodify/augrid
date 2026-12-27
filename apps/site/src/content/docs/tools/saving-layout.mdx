@@ -54,7 +54,8 @@ column definitions say, and keeps the filters.
 | `filter` | The [filter model](/docs/rows/filtering/) of every column |
 | `quickFilter` | The quick filter text |
 | `pivotMode` | Whether pivot mode is on |
-| `expandedGroups` | The groups that are open. Client-side row model only |
+| `columnGroups` | Which [column groups](/docs/columns/headers/) are open. Missing when no group can open |
+| `expandedGroups` | The row groups that are open. Client-side and server-side row models |
 | `pagination` | Page and page size, when pagination is on |
 
 These are not in it: your data, the row and cell selection, the focused cell, the scroll position, the find text, the open side bar
@@ -94,9 +95,12 @@ It restores every part in the table above.
 Open groups and the page number refer to rows. If the rows arrive after the grid is created, the grid holds these two parts and applies
 them with the first rows. `api.applyState()` waits in the same way.
 
+With the [server-side row model](/docs/server/server-side-rows/), each open group is requested when its parent's rows arrive. Groups under
+the same parent are requested together, so four levels take four round trips and a fifth for the rows. A group that no longer exists is skipped.
+
 ## When your columns change
 
-The state refers to columns by `colId`. After an update to your app, columns that no longer exist are skipped, and new ones appear after the
+The state refers to columns by `colId`, and to column groups by `groupId`. After an update to your app, columns that no longer exist are skipped, and new ones appear after the
 saved ones with the settings from their column definition. If you rename a `colId`, the old settings for it are lost.
 
 ## Next

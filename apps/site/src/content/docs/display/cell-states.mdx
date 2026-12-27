@@ -44,7 +44,7 @@ api.updateGridOptions({
 `cellState` returns one name, an array of names, or `null`.
 
 <Note kind="warning" title="Marks need a gutter">
-The gutter is 0 wide by default, so a `mark` doesn't show until you set `cellMarkGutter`. The gutter applies to every cell and header in the grid. That keeps figures aligned whether or not a cell has a mark.
+The gutter is 0 wide by default, so a `mark` doesn't show until you set `cellMarkGutter`. The gutter applies to every cell and header in the grid. That keeps figures aligned whether or not a cell has a mark. It adds to the padding: to take the space from the padding, lower `cellPaddingLeft`.
 </Note>
 
 ## Choose a property for each meaning
@@ -53,12 +53,13 @@ The gutter is 0 wide by default, so a `mark` doesn't show until you set `cellMar
 | --- | --- | --- |
 | `mark` | An icon in the gutter | The condition people scan for |
 | `foreground` | Text color | Emphasis on top of a mark |
+| `fontWeight` | Bold or light text | A total, or a value someone set by hand |
 | `ground` | Background | Ownership or phase: draft, locked, forecast |
 | `hatch` | Diagonal lines | No value here, or not applicable |
 | `underline` | Line along the foot | The value was changed |
 | `flag` | Corner triangle | More to read, such as a note |
 
-`hatch`, `underline`, and `flag` take `true` for the theme's color, or a color of their own.
+`hatch`, `underline`, and `flag` take `true` for the theme's color, or a color of their own. The theme params `cellHatchWidth` and `cellHatchPitch` set how wide the lines are and how far apart.
 
 A `mark` is SVG path data on a 16 by 16 grid, a complete `<svg>` string, or a CSS image such as `url(...)`. The grid uses its shape only and paints it with `markColor`, so a multicolored icon comes out in one color.
 

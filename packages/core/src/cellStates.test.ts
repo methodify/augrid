@@ -3,6 +3,7 @@ import { Grid } from './grid.js';
 import { markImage } from './features/cellStates.js';
 import type { GridOptions } from './types/gridOptions.js';
 import type { ColDef } from './types/colDef.js';
+import type { StatusBarOptions } from './types/statusBar.js';
 
 interface Row {
   id: string;
@@ -325,5 +326,89 @@ describe('range summary and status bar', () => {
     m.api.setGridOption('statusBar', false);
     expect(m.host.querySelector('.au-status-bar')).toBeNull();
     m.grid.destroy();
+  });
+
+  describe('aggregateFor', () => {
+    const summary = async (statusBar: StatusBarOptions<Row>, colIds = ['aug', 'sep'], last = 1) => {
+      const m = mount({ cellSelection: true, statusBar: { selection: false, ...statusBar } });
+      m.api.addCellRange({ startRowIndex: 0, endRowIndex: last, colIds });
+      let text = '';
+      await vi.waitFor(() => {
+        text = m.host.querySelector('.au-status-summary')!.textContent!;
+        expect(text).not.toBe('');
+      });
+      m.grid.destroy();
+      return text;
+    };
+
+    it('shows one figure under the rule the cells share', async () => {
+      // bags 900, 10; belts 200, 20
+      expect(await summary({ aggregateFor: () => 'avg' })).toBe('Average282.5Count4');
+      expect(await summary({ aggregateFor: () => 'first' })).toBe('First900Count4');
+      expect(await summary({ aggregateFor: () => 'last' })).toBe('Last20Count4');
+      expect(await summary({ aggregateFor: () => 'max', aggregates: ['sum'] })).toBe('Max900');
+      expect(await summary({ aggregateFor: () => 'none' })).toBe('Count4');
+    });
+
+    it('shows the count for mixed rules, or one figure for each', async () => {
+      const closing = {
+        label: 'Closing',
+        // The last selected month of each row, added up over the rows.
+        compute: (cells: { node: { id: string }; value: number }[]) =>
+          [...new Map(cells.map((c) => [c.node.id, c.value])).values()].reduce((a, b) => a + b, 0),
+      };
+      const aggregateFor: StatusBarOptions<Row>['aggregateFor'] = ({ colId }) => (colId === 'aug' ? 'sum' : closing);
+      expect(await summary({ aggregateFor })).toBe('Count4');
+      expect(await summary({ aggregateFor, mixedAggregates: 'each' })).toBe(`Sum${(1100).toLocaleString()}Closing30Count4`);
+      expect(await summary({ aggregateFor: ({ colId }) => (colId === 'aug' ? 'sum' : 'none') })).toBe('Count4');
+    });
+
+    it('gives formatValue the rows behind a figure', async () => {
+      const seen: [string, string[]][] = [];
+      const text = await summary({
+        aggregateFor: ({ node }) => (node.id === 'bags' ? 'sum' : 'avg'),
+        mixedAggregates: 'each',
+        formatValue: (p) => (seen.push([p.aggregate, p.nodes.map((n) => n.id)]), `<${p.value}>`),
+      });
+      expect(text).toBe('Sum<910>Average<110>Count<4>');
+      expect(seen.slice(0, 3)).toEqual([['sum', ['bags']], ['avg', ['belts']], ['count', ['bags', 'belts']]]);
+    });
+  });
+});
+
+describe('theming', () => {
+  it('applies fontWeight with the same priority as the other properties', () => {
+    const m = mount({
+      cellStates: { locked: { fontWeight: 700 }, edited: { fontWeight: 'normal', foreground: 'red' } },
+      columnDefs: cols({ cellState: () => ['edited', 'locked'] }),
+    });
+    const c = m.cell('bags', 'aug');
+    expect(c.className).toContain('au-state-weight');
+    expect(c.style.getPropertyValue('--au-i-weight')).toBe('700');
+    expect(c.style.getPropertyValue('--au-i-fg')).toBe('red');
+    m.grid.destroy();
+  });
+
+  it('takes the hatch pitch and width from the theme', () => {
+    const m = mount({ cellStates: { x: { hatch: 'red' } }, columnDefs: cols({ cellState: () => 'x' }) });
+    const hatch = m.cell('bags', 'aug').style.getPropertyValue('--au-i-hatch');
+    expect(hatch).toContain('--au-cell-hatch-pitch');
+    expect(hatch).toContain('--au-cell-hatch-width');
+    m.grid.destroy();
+  });
+
+  it('leaves the child count out of group cells and full-width group rows', () => {
+    for (const groupDisplayType of ['singleColumn', 'groupRows'] as const) {
+      for (const showChildCount of [undefined, false]) {
+        const m = mount({
+          columnDefs: [{ field: 'id', rowGroup: true }, ...cols({})],
+          groupDisplayType,
+          autoGroupColumnDef: { cellRendererParams: { showChildCount } },
+        });
+        expect(!!m.host.querySelector('.au-group-count')).toBe(showChildCount !== false);
+        expect(m.host.querySelector('.au-group-key')!.textContent).toBe('bags');
+        m.grid.destroy();
+      }
+    }
   });
 });

@@ -58,7 +58,27 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
 
   constructor(ctx: GridContext<TData>) {
     this.ctx = ctx;
+    ctx.events.addEventListener('displayedColumnsChanged', this.dropHiddenColumns);
   }
+
+  /** A column that is no longer shown is no longer selected: Delete must not clear what nobody sees. */
+  private dropHiddenColumns = (): void => {
+    if (this.ranges.length === 0) return;
+    const shown = new Set(this.displayedColIds());
+    if (this.ranges.every((r) => r.colIds.every((id) => shown.has(id)))) return;
+    const ranges: CellRange[] = [];
+    const anchors: typeof this.anchors = [];
+    this.ranges.forEach((r, i) => {
+      const colIds = r.colIds.filter((id) => shown.has(id));
+      if (colIds.length === 0) return;
+      const anchor = this.anchors[i]!;
+      ranges.push({ ...r, colIds });
+      anchors.push(shown.has(anchor.colId) ? anchor : { ...anchor, colId: colIds[0]! });
+    });
+    this.ranges = ranges;
+    this.anchors = anchors;
+    this.changed(true);
+  };
 
   /* ------------------------------------------------------------- accessors */
 
@@ -219,6 +239,7 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
 
   destroy(): void {
     this.removeDragListeners();
+    this.ctx.events.removeEventListener('displayedColumnsChanged', this.dropHiddenColumns);
     this.ranges = [];
     this.anchors = [];
     this.meta = [];
@@ -318,8 +339,15 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
       this.setLatestRange(initialRange, true);
       return;
     }
-    const finalRange = this._executeFill(source, fill.direction, fill.count);
+    let finalRange!: CellRange;
+    const batchId = this.ctx.editing.batch(() => {
+      finalRange = this._executeFill(source, fill.direction, fill.count);
+    });
     this.setLatestRange(finalRange, true);
+    this.dispatchFillEnd(initialRange, finalRange, batchId);
+  }
+
+  private dispatchFillEnd(initialRange: CellRange, finalRange: CellRange, batchId: number): void {
     this.ctx.events.dispatch({
       type: 'fillEnd',
       api: this.ctx.api,
@@ -330,7 +358,63 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
         endRowIndex: finalRange.endRowIndex,
         colIds: [...finalRange.colIds],
       },
+      batchId,
     });
+  }
+
+  /**
+   * Fill the selected ranges from their own first row or column. A range one
+   * cell deep fills from its neighbor, as spreadsheets do. False when there is
+   * nothing to fill, or no target column can be edited.
+   */
+  fill(direction: 'down' | 'right'): boolean {
+    const down = direction === 'down';
+    const displayed = this.displayedColIds();
+    const lastRow = this.ctx.rowModel.getRowCount() - 1;
+    const jobs: { source: FillSource; cols: string[]; count: number }[] = [];
+    for (const r of this.ranges) {
+      // Range columns are in the caller's order; the first one is the leftmost.
+      const cols = displayed.filter((id) => r.colIds.includes(id));
+      let minRow = Math.max(0, Math.min(r.startRowIndex, r.endRowIndex));
+      const maxRow = Math.min(lastRow, Math.max(r.startRowIndex, r.endRowIndex));
+      if (cols.length === 0 || maxRow < minRow) continue;
+      if (down) {
+        // A detail row has no cells to copy from.
+        while (minRow < maxRow && this.ctx.rowModel.getRow(minRow)?.detail) minRow++;
+        if (minRow === maxRow) while (--minRow >= 0 && this.ctx.rowModel.getRow(minRow)?.detail);
+        if (minRow < 0) continue;
+        jobs.push({ source: { minRow, maxRow: minRow, colIds: cols }, cols, count: maxRow - minRow });
+      } else {
+        if (cols.length === 1) {
+          const left = displayed[displayed.indexOf(cols[0]) - 1];
+          if (left === undefined) continue;
+          cols.unshift(left);
+        }
+        jobs.push({ source: { minRow, maxRow, colIds: [cols[0]] }, cols: cols.slice(1), count: 0 });
+      }
+    }
+    const editable = (id: string): boolean => this.ctx.columnModel.getColumn(id)?.isEditable() === true;
+    if (!jobs.some((j) => j.cols.some(editable))) return false;
+
+    const batchId = this.ctx.editing.batch(() => {
+      for (const { source, cols, count } of jobs) {
+        if (down) this._executeFill(source, 'down', count);
+        else this.fillAcross(source, 'right', cols);
+      }
+    });
+    for (const { source, cols, count } of jobs) {
+      this.dispatchFillEnd(
+        { startRowIndex: source.minRow, endRowIndex: source.maxRow, colIds: source.colIds },
+        {
+          startRowIndex: source.minRow,
+          endRowIndex: source.maxRow + count,
+          colIds: down ? cols : [...source.colIds, ...cols],
+        },
+        batchId,
+      );
+    }
+    this.ctx.scheduleRender();
+    return true;
   }
 
   /**
@@ -431,18 +515,22 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
           newCols.push(displayed[idx]);
         }
       }
-      for (let r = source.minRow; r <= source.maxRow; r++) {
-        const node = this.ctx.rowModel.getRow(r);
-        if (!node) continue;
-        const initialValues = this.rowValues(node, source.colIds, direction === 'left');
-        if (initialValues.length === 0) continue;
-        for (let i = 0; i < newCols.length; i++) {
-          const value = this.fillValue(initialValues, i, direction, newCols[i], node);
-          this.ctx.editing.commitValue(node, newCols[i], value, 'fill');
-        }
-      }
+      this.fillAcross(source, direction, newCols);
     }
     return this._fillExtent(source, direction, count);
+  }
+
+  private fillAcross(source: FillSource, direction: FillDirection, newCols: string[]): void {
+    for (let r = source.minRow; r <= source.maxRow; r++) {
+      const node = this.ctx.rowModel.getRow(r);
+      if (!node || node.detail) continue;
+      const initialValues = this.rowValues(node, source.colIds, direction === 'left');
+      if (initialValues.length === 0) continue;
+      for (let i = 0; i < newCols.length; i++) {
+        const value = this.fillValue(initialValues, i, direction, newCols[i], node);
+        this.ctx.editing.commitValue(node, newCols[i], value, 'fill');
+      }
+    }
   }
 
   /** Default fill series logic + fillOperation override, per target cell. */

@@ -37,6 +37,53 @@ statusBar: {
 },
 ```
 
+`nodes` holds the rows a figure covers, so you can choose the unit from them:
+
+```ts options
+statusBar: {
+  formatValue: ({ value, nodes }) => {
+    const countries = new Set(nodes.map((n) => n.data?.country));
+    return countries.size === 1 ? `${value} (${[...countries][0]})` : String(value);
+  },
+},
+```
+
+Reading `nodes` collects the rows, which takes time for a very large selection. Leave it out if you don't need it.
+
+## Aggregate rows that don't add up
+
+A price averages, and a stock level takes its last value. If your grid mixes such rows or columns with ones that add up, say how each cell aggregates:
+
+```ts options
+statusBar: {
+  aggregateFor: ({ colId }) => (colId === 'price' ? 'avg' : 'sum'),
+  mixedAggregates: 'count',
+},
+```
+
+Return `'sum'`, `'avg'`, `'min'`, `'max'`, `'first'`, `'last'`, or `'none'`. The bar then shows one figure under that rule, and the count. `aggregates` only decides whether the count shows.
+
+When the selected cells follow different rules, no single figure is right. `mixedAggregates: 'count'`, the default, shows only the count. `'each'` shows one figure for each rule, over its own cells. `'none'` is a rule like the others: a selection with some of those cells is mixed, and they never get a figure.
+
+`'first'` and `'last'` take one cell, counted along each row and then down. For anything else, return a rule of your own. Return the same object for all cells that share it:
+
+```ts
+import type { StatusBarCustomRule } from '@augrid/core';
+
+// The last selected period of each row, added up over the rows.
+const closing: StatusBarCustomRule<Order> = {
+  label: 'Closing',
+  compute: (cells) => {
+    const last = new Map(cells.map((c) => [c.node.id, c.value]));
+    return [...last.values()].reduce((a, b) => a + b, 0);
+  },
+};
+
+api.setGridOption('statusBar', { aggregateFor: () => closing });
+```
+
+`aggregateFor` runs once for each selected number, so keep it fast. `getRangeSummary()` doesn't use it.
+
 ## Name the rows
 
 The text at the start gives the first and last row and column of the latest range. With more ranges it ends with how many others

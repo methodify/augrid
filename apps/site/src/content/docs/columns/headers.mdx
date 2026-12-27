@@ -1,6 +1,6 @@
 ---
 title: Headers and column groups
-description: Put columns under shared headings, mark a boundary between them, and replace a header with your own.
+description: Put columns under shared headings that open and close, mark a boundary between columns, and replace a header with your own.
 ---
 
 <Example name="columns/headers" height={380} caption="Quarters are column groups. An overline, a shaded ground, and a double rule separate measured months from the forecast." />
@@ -36,11 +36,48 @@ columnDefs: [
 
 A column outside any group gets a header as tall as all the levels together. A group whose columns are all hidden disappears. If you pin some of its columns, the heading appears once in each area.
 
-Groups are headings only. They can't be collapsed, and clicking one does nothing.
+A group is only a heading until its columns depend on it, as the next section shows.
 
 <Note title="Groups can split">
 People can drag a column out of its group, or drop another column into the middle of it. The heading then repeats over each separate run of the group's columns. To prevent dragging, set `suppressMovable: true` on the columns, as the example does for the months.
 </Note>
+
+## Let people open and close a group
+
+<Example name="columns/column-groups" height={360} caption="Select a quarter's heading. Its months take the place of its average, and the other quarters stay as they are." />
+
+Set `columnGroupShow` on the children. `'open'` shows a column only while the group is open, and `'closed'` only while it is closed. A column without it always shows.
+
+```ts options
+columnDefs: [
+  {
+    groupId: 'amounts',
+    headerName: 'Amounts',
+    openByDefault: false,
+    children: [
+      { field: 'total' },
+      { field: 'quantity', columnGroupShow: 'open' },
+      { field: 'price', columnGroupShow: 'open' },
+    ],
+  },
+],
+```
+
+The heading gets an arrow and opens with a click, or with Enter or Space when it has focus. Nested groups take `columnGroupShow` too, and each remembers its own state while the group around it is closed.
+
+From code, use the group's `groupId`:
+
+```ts
+api.setColumnGroupOpened('amounts', true);
+api.addEventListener('columnGroupOpened', (e) => console.log(e.groupId, e.open));
+```
+
+- Opening a group never requests or calculates rows, on any row model. The group's left edge stays where it was on the screen.
+- `api.getState()` records which groups are open, and [`initialState`](/docs/tools/saving-layout/) restores them. Without a `groupId`, the grid makes one from the header labels, so set your own if labels can change or are translated.
+- A group always keeps a column to show. If its open or closed form has no visible column, the grid shows the other form, without an arrow.
+- `columnGroupShow` doesn't hide a column in the sense of `hide`. The side bar still lists it as shown, and an export of all columns contains it.
+- Closing a group commits an editor that is open, and takes the columns that disappear out of the [selected ranges](/docs/editing/cell-ranges/).
+- Pivot result groups can't be collapsed.
 
 ## Mark columns
 

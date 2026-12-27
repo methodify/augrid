@@ -40,6 +40,7 @@ function rangeStub<TData>(ranges: CellRange[]): IRangeService<TData> {
     getCellFlags: () => 0,
     onCellMouseDown: () => {},
     onFillHandleMouseDown: () => {},
+    fill: () => false,
     destroy: () => {},
   };
 }

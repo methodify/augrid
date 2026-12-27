@@ -70,6 +70,8 @@ export interface IRangeService<TData = unknown> {
   onCellMouseDown(pos: CellPosition, e: MouseEvent): void;
   /** Fill handle drag started from range corner. */
   onFillHandleMouseDown(e: MouseEvent): void;
+  /** Copy the first row or column of each range over the rest. False when nothing can be filled. */
+  fill(direction: 'down' | 'right'): boolean;
   destroy(): void;
 }
 
@@ -90,13 +92,17 @@ export interface IEditingService<TData = unknown> {
   /** Is this element part of an open cell editor? */
   ownsElement(target: Node): boolean;
   startEditing(params: StartEditParams): boolean;
-  /** Commit (or cancel) current edit(s). Returns true if an edit was open. */
-  stopEditing(cancel?: boolean): boolean;
+  /**
+   * Commit (or cancel) current edit(s). Returns true if an edit was open and closed: a
+   * `validateEdit` verdict can keep it open. `via: 'pointer'` never confirms a warning.
+   */
+  stopEditing(cancel?: boolean, via?: 'key' | 'pointer'): boolean;
   /** Renderer calls this when it renders a cell under edit, to (re)mount editor GUI. */
   mountEditorInto(cellEl: HTMLElement, rowIndex: number, colId: string): void;
   /**
    * The single value-commit funnel used by editors, paste, and fill:
-   * parse (optional) → validate → setDataValue / cellEditRequest.
+   * parse (optional) → validate → setDataValue / cellEditRequest. Changes
+   * made in one `batch()` share a batch id.
    */
   commitValue(
     node: RowNode<TData>,
@@ -105,6 +111,8 @@ export interface IEditingService<TData = unknown> {
     source: string,
     parse?: boolean,
   ): boolean;
+  /** Run `fn`, which commits values, as one user action. Returns its batch id. */
+  batch(fn: () => void): number;
   destroy(): void;
 }
 

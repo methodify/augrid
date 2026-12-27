@@ -3,9 +3,33 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
-## Unreleased
+## 0.14.0 — 2026-12-26
 
 Entries marked **Behaviour change** can affect code that relied on the old result.
+
+### New
+
+- Column groups open and close: `columnGroupShow` on their children, `openByDefault`,
+  `api.setColumnGroupOpened()`, and the `columnGroupOpened` event. `getState()` has the
+  open groups as `columnGroups`. `groupId` now has an effect.
+- `validateEdit` can return `{ level: 'stop' | 'warn', message }`, which keeps the editor
+  open with the message. Enter on the same value confirms a warning, and the change has
+  `confirmedWarning: true`. Theme variables `--au-editor-error-*` and
+  `--au-editor-warning-*` style the message. A string rejects and closes, as before.
+- `suppressKeyboardEvent` lets the app take a key before the grid acts on it.
+- `undoRedoCellEditing: 'host'` keeps no history. The undo and redo keys and API methods
+  dispatch `undoRequested` and `redoRequested`.
+- Ctrl+D and Ctrl+R, and `api.fillDown()` and `api.fillRight()`, fill the selected ranges.
+  **Behaviour change:** with `cellSelection` on and an editable column in the range,
+  Ctrl+R no longer reloads the page.
+- Changes made by one action share a `batchId`, which `fillEnd` has too.
+- The server-side row model saves and restores open groups through `getState()`,
+  `applyState()` and `initialState`.
+- Status bar: `aggregateFor` sets how each cell aggregates, `mixedAggregates` what shows
+  when the rules differ, and `formatValue` receives the `nodes` behind the figure.
+- Theming: `cellPaddingLeft` and `cellPaddingRight`, `cellHatchWidth` and
+  `cellHatchPitch`, `fontWeight` in `cellStates`, and `showChildCount: false` in
+  `autoGroupColumnDef.cellRendererParams`.
 
 ### Wrong numbers and lost data
 
@@ -60,6 +84,11 @@ Entries marked **Behaviour change** can affect code that relied on the old resul
   separate run of their columns. Headers follow applied state and pivot changes.
 - Data types are inferred for columns added after the rows.
 - The "Choose columns" menu item opens the columns panel.
+- **Behaviour change:** hiding a column takes it out of the selected cell ranges, so
+  Delete no longer clears cells that are out of sight.
+- Autosize accounts for the cell padding of the theme.
+- The header keeps the keyboard focus when it is rebuilt, and Tab from a header moves to
+  the next or previous header.
 
 ### Row models
 
@@ -103,7 +132,6 @@ Entries marked **Behaviour change** can affect code that relied on the old resul
   is implemented.
 - `colorScheme: 'auto'` follows the system, also while the grid is open. Tooltips
   and drag labels use the grid's theme.
-
 - Detail panels and other full-width rows cover the pinned columns' width too.
 - The automatic scale of bullet sparklines includes their targets, and
   `domain: 'group'` works for bars, bullets and deltas.

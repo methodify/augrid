@@ -74,7 +74,8 @@ fill handle (drag-to-fill copies/extends values, fires events for write-back).
 **Editing**: cell editing (double-click / typing / F2 / Enter), provided editors — text, number,
 date, select (dropdown), checkbox, large-text; custom editor interface; full-row edit mode;
 Tab/Enter/Esc semantics matching spreadsheet muscle memory; `valueParser`; validation hook;
-undo/redo stack; `readOnlyEdit` mode where the grid fires events but does not mutate (the
+undo/redo stack, or undo and redo requests for a history the host keeps; validation
+that rejects, or holds the editor open with a message to fix or confirm; `readOnlyEdit` mode where the grid fires events but does not mutate (the
 write-back pattern: app applies the change to its store / server and feeds data back);
 paste + fill respect editability.
 

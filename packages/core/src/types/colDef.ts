@@ -257,6 +257,11 @@ export interface AutoGroupCellRendererParams<TData = unknown> {
    * `groupDisplayType: 'groupRows'`.
    */
   innerRenderer?: (params: CellRendererParams<TData>) => string | HTMLElement | null;
+  /**
+   * Show the number of rows in each group after its key. Also applies with
+   * `groupDisplayType: 'groupRows'`. Default: `true`.
+   */
+  showChildCount?: boolean;
 }
 
 /* -------------------------------------------------------------- aggregation */
@@ -458,7 +463,7 @@ export interface ColDef<TData = unknown> {
    */
   sparkline?: SparklineOptions;
   /**
-   * Only `innerRenderer` in `autoGroupColumnDef` is implemented. For other columns, the grid does
+   * `autoGroupColumnDef` takes `AutoGroupCellRendererParams` here. For other columns, the grid does
    * not pass these to the renderer as params: read them from `params.colDef.cellRendererParams`.
    */
   cellRendererParams?: unknown;
@@ -569,12 +574,32 @@ export interface ColDef<TData = unknown> {
    * `'object'`. Default: inferred from the first row with the client-side row model, else `'text'`.
    */
   cellDataType?: 'text' | 'number' | 'date' | 'boolean' | 'object' | false;
+  /**
+   * Show this column only while the column group around it is open, or only while it is closed. Left
+   * out, the column always shows. The group header gets a button when its open and closed forms both
+   * have a column to show. It doesn't change whether the column is hidden: a hidden column stays
+   * hidden either way.
+   */
+  columnGroupShow?: 'open' | 'closed';
 }
 
-/** Column group definition: a header above several columns. Groups can't be collapsed. */
+/**
+ * Column group definition: a header above several columns. To let users open and close the group,
+ * set `columnGroupShow` on some of its children.
+ */
 export interface ColGroupDef<TData = unknown> {
-  /** Group id. Not implemented yet. No option, event, or method uses it. */
+  /**
+   * Group id, for `api.setColumnGroupOpened()`, `columnGroupOpened`, and saved state. Default: made
+   * from the header labels of the group and the groups above it. Set it when labels can change.
+   */
   groupId?: string;
+  /**
+   * Whether a group with `columnGroupShow` children starts open. A later change to `columnDefs`
+   * doesn't open or close a group that already exists. Default: `false`.
+   */
+  openByDefault?: boolean;
+  /** Show this nested group only while its parent group is open, or only while it is closed. */
+  columnGroupShow?: 'open' | 'closed';
   /** Header label. Default: `''`. */
   headerName?: string;
   /** Class names to add to the group header cell. */

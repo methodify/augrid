@@ -7,6 +7,36 @@ import type { IRowNode } from './rowNode.js';
  */
 export type StatusBarAggregate = 'sum' | 'avg' | 'min' | 'max' | 'count';
 
+/** One aggregation rule of your own, for `aggregateFor`. Return the same object for cells that share it. */
+export interface StatusBarCustomRule<TData = unknown> {
+  /** Text before the figure. */
+  label: string;
+  /** Return the figure for the cells that follow this rule, or `null` to show none. */
+  compute: (cells: { node: IRowNode<TData>; colId: string; value: number }[]) => number | null;
+}
+
+/**
+ * How one cell aggregates. `'first'` and `'last'` use a single cell, counted along the rows and
+ * then down. `'none'` means that no figure over the cell makes sense.
+ */
+export type StatusBarRule<TData = unknown> =
+  | 'sum' | 'avg' | 'min' | 'max' | 'first' | 'last' | 'none'
+  | StatusBarCustomRule<TData>;
+
+/** Params for the status bar's `formatValue`. */
+export interface StatusBarFormatParams<TData = unknown> {
+  /** Figure to format. */
+  value: number;
+  /** What the figure is. `'custom'` stands for a rule object from `aggregateFor`. */
+  aggregate: StatusBarAggregate | 'first' | 'last' | 'custom';
+  /**
+   * Loaded rows the figure covers: the rows with a cell under the same rule when `aggregateFor` is
+   * set, else all rows in the selection. Empty when the selection is over the limit of 2,000,000
+   * cells.
+   */
+  readonly nodes: IRowNode<TData>[];
+}
+
 /** Aggregates over the selected ranges. Overlapping cells count once. */
 export interface RangeSummary {
   /** Number of selected cells, loaded or not. */
@@ -54,12 +84,24 @@ export interface StatusBarOptions<TData = unknown> {
    */
   rowLabel?: (params: { node: IRowNode<TData> }) => string;
   /** Text overrides, for example for localization. */
-  labels?: Partial<Record<StatusBarAggregate | 'partial', string>>;
+  labels?: Partial<Record<StatusBarAggregate | 'first' | 'last' | 'partial', string>>;
   /**
    * Format an aggregate. Default: the first selected column's `valueFormatter`, else a localized
    * number with up to two decimals. `count` is always a localized number.
    */
-  formatValue?: (params: { value: number; aggregate: StatusBarAggregate }) => string;
+  formatValue?: (params: StatusBarFormatParams<TData>) => string;
+  /**
+   * Return how each selected number aggregates, when not all rows or columns add up: a rate
+   * averages, a balance takes the last value. The bar then shows one figure under that rule instead
+   * of the `aggregates` other than `count`. `mixedAggregates` sets what it shows when the cells
+   * follow different rules. Called once per loaded cell that holds a finite number.
+   */
+  aggregateFor?: (params: { node: IRowNode<TData>; colId: string }) => StatusBarRule<TData>;
+  /**
+   * What to show when the selected cells follow different `aggregateFor` rules: `'count'` shows only
+   * the count, and `'each'` one figure for each rule. Default: `'count'`.
+   */
+  mixedAggregates?: 'count' | 'each';
   /** Content for the left end of the bar. */
   left?: StatusBarSlot<TData>;
   /** Content for the right end of the bar. */

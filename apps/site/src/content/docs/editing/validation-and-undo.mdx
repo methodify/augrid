@@ -1,9 +1,9 @@
 ---
 title: Validation and undo
-description: Reject bad values with a message people can read, and let them step back through their changes.
+description: Reject bad values, ask people to confirm unusual ones, and let them step back through their changes.
 ---
 
-<Example name="editing/validation" height={360} caption="Type 75 in any week, or some letters. Then make a few valid changes and press Ctrl+Z." />
+<Example name="editing/validation" height={360} caption="Type 75 in any week, or 50 and press Enter twice. Then make a few changes and press Ctrl+Z." />
 
 ## Reject a value
 
@@ -18,14 +18,39 @@ validateEdit: ({ colId, newValue }) => {
 onCellEditRejected: (e) => console.log(`${e.colId}: ${e.error}`),
 ```
 
-`newValue` is what the grid is about to store, after `valueParser`. The grid keeps the old value, closes the editor, and fires `cellEditRejected` with your message. It doesn't display the message, so show `e.error` yourself. Any string rejects the edit, including an empty one.
+`newValue` is what the grid is about to store, after `valueParser`. The grid keeps the old value, closes the editor, and fires `cellEditRejected` with your message. It doesn't display the message, so show `e.error` yourself, or use the next section to let the grid show it. Any string rejects the edit, including an empty one.
 
 Two values catch people out:
 
 - Clearing a cell sends `null`. If the column can be empty, accept `null` first.
 - Letters typed in a number column arrive as text, so check the type before the range.
 
-### What runs through it
+## Keep the editor open
+
+Return an object, and the grid shows the message under the editor, which stays open with the typed value in it. `level` decides what happens next:
+
+```ts options
+validateEdit: ({ newValue }) => {
+  if (typeof newValue !== 'number') return { level: 'stop', message: 'Enter a number.' };
+  if (newValue > 500) return { level: 'warn', message: 'More than 500. Press Enter again to keep it.' };
+  return null;
+},
+```
+
+- **`'stop'`** refuses the value until the person changes it or presses Esc. `cellEditRejected` fires each time they try.
+- **`'warn'`** asks once. If they press Enter or Tab again without changing the value, the grid commits it without calling `validateEdit` again. The event for the change then has `confirmedWarning: true`, and `warning` holds your message. If they change the value, the check runs again.
+
+A click somewhere else never confirms a warning, because a double click would confirm one that nobody read. The editor stays open and keeps the focus. `api.stopEditing()` counts as pressing Enter.
+
+A paste, a fill, a cut, and Delete have no editor to keep open. There, `'stop'` rejects the value, and `'warn'` applies it. Look for `e.warning` on the change event to report those afterward.
+
+If the edited row disappears while a warning is open, the value is not saved, and `cellEditRejected` fires with `level: 'warn'`.
+
+With full-row editing, the message appears at the first editor that needs one. `validateEdit` sees one value at a time, not what is typed in the other editors of the row.
+
+To restyle the message, set the `--au-editor-error-` and `--au-editor-warning-` [theme variables](/docs/reference/theme-variables/).
+
+### What runs through validation
 
 Typing, paste, cut, fill, and <kbd>Delete</kbd> all call `validateEdit`, once for each cell. `e.source` in the event says which one it was: `'edit'` for typing and Delete, or `'paste'`, `'cut'`, or `'fill'`. Because each cell is checked alone, part of a paste can land while the rest is rejected. If the block must be all or nothing, use [Server write-back](/docs/editing/write-back/) and decide on the whole batch.
 
@@ -51,6 +76,19 @@ console.log(api.getCurrentUndoSize(), api.getCurrentRedoSize());
 ```
 
 The new step joins the list right after `cellValueChanged`. If you update a button from that event, wait for the next task, as the example does with `setTimeout`.
+
+### Keep the history in your app
+
+If your app or your server owns the history, set `undoRedoCellEditing: 'host'`. The grid then records nothing. The same keys and API methods fire `undoRequested` and `redoRequested`, and you do the work:
+
+```ts options
+readOnlyEdit: true,
+undoRedoCellEditing: 'host',
+onUndoRequested: () => server.undo(),
+onRedoRequested: () => server.redo(),
+```
+
+`getCurrentUndoSize()` and `getCurrentRedoSize()` return `0` in this mode.
 
 ### What undo restores
 

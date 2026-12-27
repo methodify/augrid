@@ -89,7 +89,7 @@ const DEMOS: Demo[] = [
 
 const FACTS: { value: string; label: string }[] = [
   { value: '0', label: 'runtime dependencies' },
-  { value: '~85 kB', label: 'core, min+gzip' },
+  { value: '~89 kB', label: 'core, min+gzip' },
   { value: '1M', label: 'rows, virtualized' },
   { value: 'MIT', label: 'every feature, free' },
 ];

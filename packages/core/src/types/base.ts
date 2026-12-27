@@ -98,6 +98,14 @@ export interface ColumnStateItem {
   orderIndex?: number;
 }
 
+/** Whether one column group is open. */
+export interface ColumnGroupStateItem {
+  /** The group's `groupId`. */
+  groupId: string;
+  /** Whether the group is open. */
+  open: boolean;
+}
+
 /**
  * Serializable grid state, as returned by `api.getState()`. `api.applyState()` and the
  * `initialState` option restore every part.
@@ -111,8 +119,17 @@ export interface GridState {
   quickFilter?: string;
   /** Whether pivot mode is on. */
   pivotMode?: boolean;
-  /** Paths of the expanded groups. Treat each path as opaque. Client-side row model only. */
+  /**
+   * Paths of the expanded groups. Treat each path as opaque. With the server-side row model, a
+   * group opens when its parent's rows arrive, and a path that no longer exists has no effect. Not
+   * available with the infinite row model.
+   */
   expandedGroups?: string[];
+  /**
+   * Whether each column group that can open is open. Left out when no group can. Applying it leaves
+   * groups that it doesn't list as they are.
+   */
+  columnGroups?: ColumnGroupStateItem[];
   /** Zero-based current page and the page size. Present only when pagination is on. */
   pagination?: { page: number; pageSize: number };
 }

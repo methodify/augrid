@@ -81,6 +81,11 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
 
   cut(): void {
     this.copy();
+    this.ctx.editing.batch(() => this.clearCopied());
+    this.ctx.scheduleRender();
+  }
+
+  private clearCopied(): void {
     const ranges = this.ctx.range ? this.ctx.range.getCellRanges() : [];
     if (this.ctx.range && ranges.length > 0) {
       for (const range of this.rangesToUse(ranges)) {
@@ -112,7 +117,6 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
         }
       }
     }
-    this.ctx.scheduleRender();
   }
 
   /* ------------------------------------------------------------------ paste */
@@ -130,7 +134,7 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
     // The events bracket the paste even when it ends early or a callback throws.
     this.dispatchPasteEvent('pasteStart');
     try {
-      this.applyPaste(text);
+      this.ctx.editing.batch(() => this.applyPaste(text));
     } finally {
       this.dispatchPasteEvent('pasteEnd');
     }

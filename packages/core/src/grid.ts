@@ -29,7 +29,7 @@ import { ColumnDragService } from './interaction/columnDragService.js';
 import { ColumnResizeService } from './interaction/columnResizeService.js';
 import { FilterManager } from './features/filters/filterManager.js';
 import { SortController } from './features/sortController.js';
-import { UndoRedoService } from './features/undoRedo.js';
+import { HostUndoRedo, UndoRedoService } from './features/undoRedo.js';
 import { PaginationService } from './features/pagination.js';
 import { TooltipService } from './features/tooltips.js';
 import { CellStates } from './features/cellStates.js';
@@ -92,7 +92,9 @@ export class Grid<TData = unknown> {
     ctx.clipboard = new ClipboardService(ctx);
     ctx.contextMenu = new ContextMenuService(ctx);
     ctx.columnMenu = new ColumnMenuService(ctx);
-    ctx.undoRedo = ctx.options.is('undoRedoCellEditing') ? new UndoRedoService(ctx) : null;
+    const undoRedo = ctx.options.get('undoRedoCellEditing');
+    ctx.undoRedo =
+      undoRedo === 'host' ? new HostUndoRedo(ctx) : undoRedo === true ? new UndoRedoService(ctx) : null;
     ctx.pagination = ctx.options.is('pagination') ? new PaginationService(ctx) : null;
     ctx.columnDrag = new ColumnDragService(ctx);
     ctx.columnResize = new ColumnResizeService(ctx);

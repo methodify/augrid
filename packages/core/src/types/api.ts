@@ -291,13 +291,18 @@ export interface GridApi<TData = unknown> {
   }): boolean;
   /**
    * Restore the order, width, visibility, pinning, sort, grouping, pivot, and aggregation of all
-   * columns from `columnDefs`. `initialState` is not applied again.
+   * columns, and which column groups are open, from `columnDefs`. `initialState` is not applied again.
    */
   resetColumnState(): void;
   /** Show or hide columns. Skips columns with `lockVisible`. */
   setColumnsVisible(colIds: string[], visible: boolean): void;
   /** Pin columns to an edge, or pass `null` to unpin them. Skips columns with `lockPinned`. */
   setColumnsPinned(colIds: string[], pinned: PinnedPosition): void;
+  /**
+   * Open or close a column group whose children set `columnGroupShow`. Rows are not requested or
+   * computed again. No effect when no group has this id.
+   */
+  setColumnGroupOpened(groupId: string, open: boolean): void;
   /**
    * Move columns to an index in the order of all columns, counted without the moved ones. Skips
    * columns with `suppressMovable` or `lockPosition`, and never moves past a column locked to an
@@ -419,14 +424,33 @@ export interface GridApi<TData = unknown> {
   stopEditing(cancel?: boolean): void;
   /** Return the cells being edited. */
   getEditingCells(): CellPosition[];
-  /** Undo the last recorded action. Requires `undoRedoCellEditing`. */
+  /**
+   * Undo the last recorded action. Requires `undoRedoCellEditing`. With `'host'`, dispatches
+   * `undoRequested` instead.
+   */
   undoCellEditing(): void;
-  /** Redo the last undone action. Requires `undoRedoCellEditing`. */
+  /**
+   * Redo the last undone action. Requires `undoRedoCellEditing`. With `'host'`, dispatches
+   * `redoRequested` instead.
+   */
   redoCellEditing(): void;
   /** Return the number of actions that can be undone. */
   getCurrentUndoSize(): number;
   /** Return the number of actions that can be redone. */
   getCurrentRedoSize(): number;
+
+  /**
+   * Copy the first row of each selected range into the rows below it. When a range is one row high,
+   * copy the row above into it. Works like the fill handle: `fillOperation`, `validateEdit`, and
+   * `cellEditRequest` apply, and `fillEnd` follows. Returns `false` when there is nothing to fill.
+   * Requires `cellSelection`.
+   */
+  fillDown(): boolean;
+  /**
+   * Copy the first column of each selected range into the columns to its right. When a range is one
+   * column wide, copy the column to its left into it. Otherwise like `fillDown()`.
+   */
+  fillRight(): boolean;
 
   /* clipboard */
   /**

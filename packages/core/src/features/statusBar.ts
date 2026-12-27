@@ -1,17 +1,22 @@
 import type { GridContext } from '../context.js';
 import type { Column } from '../columns/column.js';
 import type { RowNode } from '../rows/rowNode.js';
-import type { StatusBarAggregate, StatusBarOptions, StatusBarSlot } from '../types/statusBar.js';
+import type { StatusBarFormatParams, StatusBarOptions, StatusBarSlot } from '../types/statusBar.js';
 import { el } from '../utils/dom.js';
 import { toDisplayString } from '../utils/general.js';
-import { loadedRow, summarizeRanges } from './rangeStats.js';
+import { loadedRow, rowsInRanges, summarizeByRule, summarizeRanges, type RuleFigure } from './rangeStats.js';
 
-const LABELS: Record<StatusBarAggregate | 'partial', string> = {
+type Figure = StatusBarFormatParams['aggregate'];
+type Label = Exclude<Figure, 'custom'> | 'partial';
+
+const LABELS: Record<Label, string> = {
   sum: 'Sum',
   avg: 'Average',
   min: 'Min',
   max: 'Max',
   count: 'Count',
+  first: 'First',
+  last: 'Last',
   partial: 'loaded rows only',
 };
 
@@ -112,20 +117,52 @@ export class StatusBar<TData = unknown> {
       item.appendChild(document.createTextNode(text));
       this.summary.appendChild(item);
     };
-    const label = (k: StatusBarAggregate | 'partial'): string => o.labels?.[k] ?? LABELS[k];
+    const label = (k: Label): string => o.labels?.[k] ?? LABELS[k];
 
     if (o.selection !== false) add('au-status-selection', null, this.describe());
-    for (const agg of o.aggregates ?? (['sum', 'avg', 'count'] as const)) {
+    const { aggregateFor } = o;
+    let nodes: RowNode<TData>[] | null = null;
+    const all = (): RowNode<TData>[] => (nodes ??= rowsInRanges(ctx, ranges));
+    const wanted = o.aggregates ?? (['sum', 'avg', 'count'] as const);
+    if (aggregateFor) {
+      const figures = summarizeByRule(ctx, ranges, (node, col) => aggregateFor({ node, colId: col.colId }));
+      if (figures.length === 1 || o.mixedAggregates === 'each') {
+        for (const f of figures) {
+          if (f.value == null || f.rule === 'none') continue;
+          const [agg, name] = typeof f.rule === 'object' ? (['custom', f.rule.label] as const) : ([f.rule, label(f.rule)] as const);
+          add(`au-status-item au-status-${agg}`, name, this.format(f.value, agg, o, () => [...f.nodes], f.first));
+        }
+      }
+    }
+    for (const agg of wanted) {
+      if (aggregateFor && agg !== 'count') continue;
       const v = agg === 'count' ? s.cellCount : s[agg];
       if (v == null) continue;
-      add(`au-status-item au-status-${agg}`, label(agg), this.format(v, agg, o));
+      add(`au-status-item au-status-${agg}`, label(agg), this.format(v, agg, o, all));
     }
     if (s.partial) add('au-status-partial', null, label('partial'));
   }
 
-  private format(value: number, aggregate: StatusBarAggregate, o: StatusBarOptions<TData>): string {
-    if (o.formatValue) return o.formatValue({ value, aggregate });
-    if (aggregate !== 'count') {
+  private format(
+    value: number,
+    aggregate: Figure,
+    o: StatusBarOptions<TData>,
+    nodes: () => RowNode<TData>[],
+    cell?: RuleFigure<TData>['first'],
+  ): string {
+    if (o.formatValue) {
+      return o.formatValue({
+        value,
+        aggregate,
+        // Collected only when read: a selection can hold a great many rows.
+        get nodes() {
+          return nodes();
+        },
+      });
+    }
+    if (cell) {
+      if (cell.col.getColDef().valueFormatter) return this.ctx.values.formatValue(cell.node, cell.col, value);
+    } else if (aggregate !== 'count') {
       const r = this.ctx.range!.getCellRanges()[0]!;
       const col = this.ctx.columnModel.getColumn(r.colIds[0]!);
       const node = loadedRow(this.ctx, Math.min(r.startRowIndex, r.endRowIndex));

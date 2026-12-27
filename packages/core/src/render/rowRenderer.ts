@@ -8,12 +8,19 @@ const SPARKLINE_INSET = 8;
 import { RANGE_BOTTOM, RANGE_IN, RANGE_LEFT, RANGE_RIGHT, RANGE_TOP } from '../context.js';
 import { el } from '../utils/dom.js';
 import { sameValue, toDisplayString } from '../utils/general.js';
-import type { CellRendererComp, CellRendererParams } from '../types/colDef.js';
+import type { AutoGroupCellRendererParams, CellRendererComp, CellRendererParams } from '../types/colDef.js';
 import type { IColumn } from '../types/column.js';
 import type { PendingCellInfo } from '../types/cellStates.js';
 import type { ResolvedCellStates } from '../features/cellStates.js';
 
 const INDENT_PX = 20;
+
+function showsChildCount<TData>(ctx: GridContext<TData>): boolean {
+  const params = ctx.options.get('autoGroupColumnDef')?.cellRendererParams as
+    | AutoGroupCellRendererParams<TData>
+    | undefined;
+  return params?.showChildCount !== false;
+}
 
 function footerLabel(node: { level: number; key: string | null }): string {
   return node.level === -1 ? 'Grand Total' : `Total ${node.key ?? ''}`;
@@ -673,7 +680,7 @@ export class CellCtrl<TData> {
     if (rendered instanceof HTMLElement) key.appendChild(rendered);
     else key.textContent = rendered ?? keyText;
     wrap.appendChild(key);
-    if (node.group && !node.footer && node.allChildrenCount > 0) {
+    if (node.group && !node.footer && node.allChildrenCount > 0 && showsChildCount(this.ctx)) {
       const count = el('span', 'au-group-count');
       count.textContent = `(${node.allChildrenCount})`;
       wrap.appendChild(count);
@@ -1413,7 +1420,7 @@ export class FullWidthBand<TData> {
       const keyEl = el('span', 'au-group-key');
       keyEl.textContent = node.key ?? '';
       wrap.appendChild(keyEl);
-      if (node.allChildrenCount > 0) {
+      if (node.allChildrenCount > 0 && showsChildCount(this.ctx)) {
         const count = el('span', 'au-group-count');
         count.textContent = `(${node.allChildrenCount})`;
         wrap.appendChild(count);

@@ -61,7 +61,7 @@ import { AuGrid, reactComponent } from '@augrid/react';
 | | Typical enterprise grid | AuGrid |
 |---|---|---|
 | Pivoting, ranges, clipboard, grouping, tree data | Paid tier ($1k+/dev/yr) | **Free, MIT** |
-| Core bundle (min+gzip) | 200–300 kB+ | **~85 kB** |
+| Core bundle (min+gzip) | 200–300 kB+ | **~89 kB** |
 | Runtime dependencies | — | **Zero** |
 | Server write-back editing | possible | **first-class** (`readOnlyEdit` + `cellEditRequest` on every edit/paste/fill) |
 | Web component | rare | **`<au-grid>`** |
@@ -76,12 +76,12 @@ import { AuGrid, reactComponent } from '@augrid/react';
   row counts are being re-measured with a sounder methodology).
 - **Data**: client-side row model (group → filter → aggregate and pivot → sort → flatten) and
   infinite (block-cached server) row model behind one `RowModel` interface.
-- **Columns**: groups, pinning, drag reorder, drag/auto resize, flex, types ladder, state
+- **Columns**: groups that open and close, pinning, drag reorder, drag/auto resize, flex, types ladder, state
   persistence, autosize.
-- **Editing**: six built-in editors, full-row mode, validation hook, undo/redo, paste and
-  fill-handle routed through the same commit pipeline as typing.
+- **Editing**: six built-in editors, full-row mode, validation that rejects or asks to
+  confirm, undo/redo (the grid's or yours), paste and fill routed through the same commit pipeline as typing.
 - **Interaction**: Excel-grade keyboard model, multi-range selection, fill handle with
-  series extension, TSV clipboard both ways.
+  series extension, fill down and right, TSV clipboard both ways.
 - **A11y**: ARIA grid semantics, roving tab index, full keyboard operation.
 - **Theming**: every color/size is a `--au-*` CSS variable; light/dark/auto schemes;
   compact/normal/comfortable density; style injection works in Shadow DOM.

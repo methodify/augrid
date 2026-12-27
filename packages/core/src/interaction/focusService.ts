@@ -213,6 +213,7 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
 
   onKeyDown(e: KeyboardEvent): void {
     if (this.destroyed || this.ctx.destroyed) return;
+    if (this.isSuppressed(e)) return;
     if (this.ctx.editing.isEditing()) {
       this.onKeyDownWhileEditing(e);
       return;
@@ -248,6 +249,12 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
         case 'y':
           ctx.undoRedo?.redo();
           e.preventDefault();
+          return;
+        case 'd':
+        case 'r':
+          // With Shift or Alt, or nothing to fill, the browser's own shortcut runs.
+          if (e.shiftKey || e.altKey) break;
+          if (ctx.range?.fill(key.toLowerCase() === 'd' ? 'down' : 'right')) e.preventDefault();
           return;
       }
     }
@@ -407,6 +414,28 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
     }
   }
 
+  /** `suppressKeyboardEvent`: the app takes this key, so the grid leaves it alone. */
+  private isSuppressed(e: KeyboardEvent): boolean {
+    const { options, editing, rowModel, api } = this.ctx;
+    const hook = options.get('suppressKeyboardEvent');
+    if (!hook) return false;
+    const editors = editing.getEditingCells();
+    // With several editors open, the key belongs to the one the user is in.
+    const at = editors.find((c) => c.colId === this.focused?.colId) ?? editors[0] ?? this.focused;
+    const band = at?.rowPinned;
+    const node = at && (band ? api.getPinnedRow(band, at.rowIndex) : rowModel.getRow(at.rowIndex));
+    return (
+      hook({
+        api,
+        context: options.get('context'),
+        event: e,
+        node: node ?? null,
+        colId: at?.colId ?? null,
+        editing: editors.length > 0,
+      }) === true
+    );
+  }
+
   private onKeyDownWhileEditing(e: KeyboardEvent): void {
     const ctx = this.ctx;
     switch (e.key) {
@@ -417,20 +446,20 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
         return;
       case 'Enter':
         if (e.shiftKey && (e.target as Element | null)?.tagName === 'TEXTAREA') return; // line break
-        ctx.editing.stopEditing(false);
+        e.preventDefault();
+        if (!ctx.editing.stopEditing(false)) return; // `validateEdit` keeps the editor open
         this.currentKey = e.key;
         if (ctx.options.get('enterNavigatesVerticallyAfterEdit') === true) {
           this.navigateBy(e.shiftKey ? -1 : 1, 0);
         } else if (this.focused) {
           ctx.renderer.focusCellElement(this.focused);
         }
-        e.preventDefault();
         return;
       case 'Tab':
-        ctx.editing.stopEditing(false);
+        e.preventDefault();
+        if (!ctx.editing.stopEditing(false)) return;
         this.currentKey = e.key;
         this.tabNavigate(e.shiftKey, true);
-        e.preventDefault();
         return;
       default:
         return; // editor handles its own keys
@@ -478,6 +507,11 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
 
   /** Delete/Backspace: clear cells in ranges (or the focused cell) to null. */
   private handleClear(): void {
+    this.ctx.editing.batch(() => this.clearCells());
+    this.ctx.scheduleRender();
+  }
+
+  private clearCells(): void {
     const ctx = this.ctx;
     const ranges = ctx.range?.getCellRanges() ?? [];
     if (ctx.range && ranges.length > 0) {
@@ -496,7 +530,6 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
       const node = ctx.rowModel.getRow(this.focused.rowIndex);
       if (node) ctx.editing.commitValue(node, this.focused.colId, null, 'edit');
     }
-    ctx.scheduleRender();
   }
 
   /** Ctrl/Meta+A: range select-all when cell selection is on, else row select-all. */

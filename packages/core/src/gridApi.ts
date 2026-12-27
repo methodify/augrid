@@ -22,6 +22,7 @@ export function applyGridState<TData>(ctx: GridContext<TData>, state: GridState,
   if (state.pivotMode !== undefined && state.pivotMode !== ctx.columnModel.isPivotMode())
     ctx.options.update({ pivotMode: state.pivotMode } as Partial<GridOptions<TData>>);
   if (state.columns) ctx.columnModel.applyColumnState({ state: state.columns, applyOrder: true }, source);
+  if (state.columnGroups) ctx.columnModel.setGroupsOpened(state.columnGroups, source);
   if (state.filter) ctx.filters.setModel(state.filter as FilterModelMap, source);
   if (state.quickFilter !== undefined)
     ctx.options.update({ quickFilterText: state.quickFilter } as Partial<GridOptions<TData>>);
@@ -136,6 +137,9 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
     setColumnsVisible(colIds, visible) {
       ctx.columnModel.setColumnsVisible(colIds, visible);
       ctx.renderer.markHeaderDirty();
+    },
+    setColumnGroupOpened(groupId, open) {
+      ctx.columnModel.setGroupsOpened([{ groupId, open }], 'api');
     },
     setColumnsPinned(colIds, pinned: PinnedPosition) {
       ctx.columnModel.setColumnsPinned(colIds, pinned);
@@ -267,6 +271,12 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
     },
     getCurrentRedoSize() {
       return ctx.undoRedo?.redoSize() ?? 0;
+    },
+    fillDown() {
+      return ctx.range?.fill('down') ?? false;
+    },
+    fillRight() {
+      return ctx.range?.fill('right') ?? false;
     },
 
     copyToClipboard(params) {
@@ -458,6 +468,8 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
         pivotMode: ctx.options.get('pivotMode') === true,
         expandedGroups: csm().getExpandedGroupPaths?.(),
       };
+      const columnGroups = ctx.columnModel.getGroupState();
+      if (columnGroups.length > 0) state.columnGroups = columnGroups;
       if (ctx.pagination?.isActive()) {
         state.pagination = {
           page: ctx.pagination.getCurrentPage(),

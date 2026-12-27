@@ -14,6 +14,38 @@ type UndoAction = UndoEntry[];
 /** Sources whose cellValueChanged events are undoable. */
 const RECORDED_SOURCES: ReadonlySet<string> = new Set(['edit', 'paste', 'fill', 'cut']);
 
+/** `undoRedoCellEditing: 'host'`: the app owns the history, so the grid only asks. */
+export class HostUndoRedo<TData = unknown> implements IUndoRedoService<TData> {
+  constructor(private ctx: GridContext<TData>) {}
+
+  undo(): void {
+    this.request('undoRequested', 'undo');
+  }
+
+  redo(): void {
+    this.request('redoRequested', 'redo');
+  }
+
+  private request(type: 'undoRequested' | 'redoRequested', operation: 'undo' | 'redo'): void {
+    this.ctx.events.dispatch({
+      type,
+      api: this.ctx.api,
+      context: this.ctx.options.get('context'),
+      operation,
+    });
+  }
+
+  undoSize(): number {
+    return 0;
+  }
+
+  redoSize(): number {
+    return 0;
+  }
+
+  destroy(): void {}
+}
+
 /**
  * Cell-edit undo/redo. Changes arriving in the same microtask (a paste, a
  * fill drag) collapse into one action so a single undo reverts them all.

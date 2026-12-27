@@ -1,6 +1,6 @@
 ---
 title: Keyboard
-description: Look up what every key does in the grid, and change where Tab and the arrow keys go.
+description: Look up what every key does in the grid, change where Tab and the arrow keys go, and take over a key for your own app.
 ---
 
 <Example name="editing/keyboard" height={360} caption="Click a cell and press keys. The line above the grid shows the last key and where it took you." />
@@ -39,6 +39,8 @@ If no cell has focus, the first of these keys focuses the first cell and does no
 | Any character except Space | Start editing. In text and number editors, the character replaces the value. |
 | Delete, Backspace | Clear the editable cells in all selected ranges, or the focused cell. |
 | Ctrl+C, Ctrl+X, Ctrl+V | [Copy, cut, and paste](/docs/editing/clipboard/). |
+| Ctrl+D | [Fill down](/docs/editing/cell-ranges/#fill-from-the-keyboard): copy the first row of the range into the rows below. Needs `cellSelection`. |
+| Ctrl+R | Fill right: copy the first column of the range into the columns to its right. Needs `cellSelection`. |
 | Ctrl+Z | Undo. Needs [`undoRedoCellEditing`](/docs/editing/validation-and-undo/). |
 | Ctrl+Y, Ctrl+Shift+Z | Redo. |
 
@@ -64,13 +66,14 @@ These apply when the focused cell is the group cell, or the first column of a [m
 
 ## Column headers
 
-Sortable headers are part of the page's Tab order.
+Sortable headers, and the headings of [groups that open](/docs/columns/headers/), are part of the page's Tab order.
 
 | Key | Action |
 |---|---|
-| Enter, Space | Change the sort. |
+| Enter, Space | Change the sort. On a group heading, open or close the group. |
 | Shift+Enter, Shift+Space | Add this column to the sort. With `multiSortKey: 'ctrl'`, hold Ctrl. |
-| Left arrow, Right arrow | Move between headers. |
+| Tab, Shift+Tab | Move to the next or previous header in the Tab order, and out of the headers. |
+| Left arrow, Right arrow | Move between headers, or between group headings. |
 | Alt+Down arrow, Shift+F10, Menu key | Open the [column menu](/docs/tools/menus/). |
 
 ## Menus
@@ -112,6 +115,25 @@ navigateToNextCell: ({ key, previousCellPosition, nextCellPosition }) => {
 ```
 
 `suppressCellFocus: true` turns off cell focus, and with it every key that needs a focused cell.
+
+## Take over a key
+
+`suppressKeyboardEvent` runs before the grid acts on any key. Return `true`, and the grid leaves the key alone. This example gives Enter to a preview panel while it is open:
+
+```ts
+const preview = { open: false, apply() {} };
+
+api.setGridOption('suppressKeyboardEvent', ({ event, editing }) => {
+  if (!preview.open || editing || event.key !== 'Enter') return false;
+  event.preventDefault();
+  preview.apply();
+  return true;
+});
+```
+
+The callback receives the `event`, the `node` and `colId` of the focused or edited cell, and `editing`, which is `true` while an editor is open. `node` and `colId` are `null` when no cell has focus.
+
+The event still reaches the browser and any listener around the grid. Call `event.preventDefault()` if the browser must not act either, for example on Ctrl+D. The callback doesn't run for keys typed in filters, menus, and the side bar, or for the header keys above.
 
 ## Inputs and buttons inside the grid
 

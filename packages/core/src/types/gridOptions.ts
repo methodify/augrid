@@ -1,5 +1,5 @@
 import type { Density, GridState, RowPinnedPosition } from './base.js';
-import type { AggFunc, CellRendererDef, ColDef, ColDefOrGroup } from './colDef.js';
+import type { AggFunc, BaseParams, CellRendererDef, ColDef, ColDefOrGroup } from './colDef.js';
 import type { GridOptionEventCallbacks } from './events.js';
 import type { GetContextMenuItems } from './menu.js';
 import type { GroupKey, ServerSideDatasource } from './serverSide.js';
@@ -112,6 +112,30 @@ export interface ThemeSpec {
 }
 
 /* -------------------------------------------------------------- fill handle */
+
+/** Params for `suppressKeyboardEvent`. */
+export interface SuppressKeyboardEventParams<TData = unknown> extends BaseParams<TData> {
+  /** The keydown event. */
+  event: KeyboardEvent;
+  /** Row of the focused or edited cell. `null` when no cell is focused. */
+  node: IRowNode<TData> | null;
+  /** Column id of the focused or edited cell. `null` when no cell is focused. */
+  colId: string | null;
+  /** Whether a cell editor is open. */
+  editing: boolean;
+}
+
+/** Answer of `validateEdit` that keeps the editor open with a message. */
+export interface EditVerdict {
+  /**
+   * `'stop'` refuses the value until the user changes it. `'warn'` commits it when the user presses
+   * Enter or Tab again on the same value. A paste, fill, or cut has no editor to keep open: there,
+   * `'stop'` rejects the value and `'warn'` applies it.
+   */
+  level: 'warn' | 'stop';
+  /** Message to show under the editor. */
+  message: string;
+}
 
 /** Params for `fillOperation`. */
 export interface FillOperationParams<TData = unknown> {
@@ -270,22 +294,30 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
    */
   enterNavigatesVerticallyAfterEdit?: boolean;
   /**
-   * Record edits, pastes, fills, and cuts for undo and redo. Read once, when the grid is created.
-   * Default: `false`.
+   * Record edits, pastes, fills, and cuts for undo and redo. With `'host'`, the grid records
+   * nothing: the undo and redo keys and API methods dispatch `undoRequested` and `redoRequested`,
+   * and your app does the work. Read once, when the grid is created. Default: `false`.
    */
-  undoRedoCellEditing?: boolean;
+  undoRedoCellEditing?: boolean | 'host';
   /** Most actions to keep for undo. A paste or fill is one action. Default: `100`. */
   undoRedoCellEditingLimit?: number;
   /**
-   * Validate an edit, paste, fill, or cut before it is applied. Return a message to reject it and
-   * dispatch `cellEditRejected`, or `null` to accept it. `setDataValue()` skips it.
+   * Validate an edit, paste, fill, or cut before it is applied. Return `null` to accept it, or a
+   * message to reject it, close the editor, and dispatch `cellEditRejected`. To keep the editor
+   * open with the message, return an `EditVerdict`. `setDataValue()` skips it.
    */
   validateEdit?: (params: {
     node: IRowNode<TData>;
     colId: string;
     oldValue: unknown;
     newValue: unknown;
-  }) => string | null | undefined;
+  }) => string | EditVerdict | null | undefined;
+  /**
+   * Return `true` to stop the grid from acting on a key pressed in a cell or a cell editor. The
+   * browser and your own listeners still get the key: call `params.event.preventDefault()` to stop
+   * the browser too. Not called for keys typed into filters, menus, or panels.
+   */
+  suppressKeyboardEvent?: (params: SuppressKeyboardEventParams<TData>) => boolean;
 
   /* grouping / pivot / tree */
   /**

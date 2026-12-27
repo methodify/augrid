@@ -37,7 +37,7 @@ description: Check for anything that rules the grid out for your project, before
 | `rowSpan` | Drawing a cell that starts more than 100 rows above the window |
 | Pivot or column groups | Exporting the names of the groups. The file has only the lowest header row. |
 | `undoRedoCellEditing` | Turning it on after the grid is created |
-| `readOnlyEdit` | Undo, because the grid made no change it could take back |
+| `readOnlyEdit` | The grid's own undo, because the grid made no change it could take back. Use [`undoRedoCellEditing: 'host'`](/docs/editing/validation-and-undo/) to run yours from the same keys. |
 | Several million rows | Scrolling to the end. In Chrome, with rows 32 pixels high, the limit is about one million. |
 
 ## Report a problem
@@ -46,4 +46,4 @@ If something doesn't work as these pages say, open an [issue](https://github.com
 
 ## Versions
 
-AuGrid is below 1.0. A minor version, such as 0.14, can change or remove something. Pin the version you tested, and read the [changelog](https://github.com/methodify/augrid/blob/main/CHANGELOG.md) before you update. Keep `@augrid/core` and `@augrid/react` on the same version.
+AuGrid is below 1.0. A minor version, such as 0.15, can change or remove something. Pin the version you tested, and read the [changelog](https://github.com/methodify/augrid/blob/main/CHANGELOG.md) before you update. Keep `@augrid/core` and `@augrid/react` on the same version.

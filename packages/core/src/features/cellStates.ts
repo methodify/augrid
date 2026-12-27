@@ -12,6 +12,8 @@ export interface ResolvedCellStates {
   mark: { image: string; color: string | null; label: string | null } | null;
 }
 
+const HATCH_WIDTH = 'var(--au-cell-hatch-width, 1px)';
+
 const UP = 'M8 3 L14 13 L2 13 Z';
 const DOWN = 'M8 13 L2 3 L14 3 Z';
 
@@ -80,13 +82,18 @@ export class CellStates<TData = unknown> {
       if (ground) vars.push(['--au-i-ground', ground]);
       if (hatch) {
         const c = orVar(hatch, 'var(--au-cell-hatch-color, rgba(100, 110, 125, .35))');
-        vars.push(['--au-i-hatch', `repeating-linear-gradient(135deg, ${c} 0 1px, transparent 1px 5px)`]);
+        vars.push(['--au-i-hatch', `repeating-linear-gradient(135deg, ${c} 0 ${HATCH_WIDTH}, transparent ${HATCH_WIDTH} var(--au-cell-hatch-pitch, 5px))`]);
       }
     }
     const fg = pick('foreground');
     if (fg) {
       cls += ' au-state-fg';
       vars.push(['--au-i-fg', fg]);
+    }
+    const weight = pick('fontWeight');
+    if (weight) {
+      cls += ' au-state-weight';
+      vars.push(['--au-i-weight', String(weight)]);
     }
     const underline = pick('underline');
     const flag = pick('flag');

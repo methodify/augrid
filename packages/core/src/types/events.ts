@@ -62,6 +62,15 @@ export interface CellValueChangedEvent<TData = unknown> extends CellEvent<TData>
   source: string;
   /** Group and pivot coordinates, when the cell has any. */
   pivot?: PivotCellContext<TData>;
+  /**
+   * Number shared by every change that one user action made: a paste, a fill, a cut, a delete, or a
+   * committed editor. Not set for `setDataValue()`, undo, and redo.
+   */
+  batchId?: number;
+  /** Message of the `'warn'` verdict that `validateEdit` returned for this value. */
+  warning?: string;
+  /** `true` when the user saw the warning in the editor and committed the value anyway. */
+  confirmedWarning?: boolean;
 }
 
 /** An edit the grid did not apply. See `cellEditRequest`. */
@@ -77,6 +86,8 @@ export interface CellEditRejectedEvent<TData = unknown> extends CellEvent<TData>
   source: string;
   /** The message `validateEdit` returned. */
   error: string;
+  /** `'warn'` when an editor closed before the user confirmed the warning. Else `'stop'`. */
+  level: 'warn' | 'stop';
 }
 
 /** Editing started or stopped in a cell. */
@@ -113,6 +124,8 @@ export interface FillEndEvent<TData = unknown> extends AuEvent<TData> {
   initialRange: CellRange;
   /** Range after the fill, including the initial range. */
   finalRange: CellRange;
+  /** The `batchId` of the changes the fill made. */
+  batchId: number;
 }
 
 /** The sort changed. */
@@ -219,7 +232,7 @@ export interface GridSizeChangedEvent<TData = unknown> extends AuEvent<TData> {
 
 /** An undo or redo ran. */
 export interface UndoRedoEvent<TData = unknown> extends AuEvent<TData> {
-  /** Which operation ran. */
+  /** Which operation ran, or was requested. */
   operation: 'undo' | 'redo';
 }
 
@@ -231,6 +244,19 @@ export interface RowDataUpdatedEvent<TData = unknown> extends AuEvent<TData> {
   update?: IRowNode<TData>[];
   /** Rows removed by a transaction. `undefined` when `rowData` was set. */
   remove?: IRowNode<TData>[];
+}
+
+/** A column group was opened or closed. */
+export interface ColumnGroupOpenedEvent<TData = unknown> extends AuEvent<TData> {
+  /** The group's `groupId`. */
+  groupId: string;
+  /** Whether the group is open now. */
+  open: boolean;
+  /**
+   * What caused the change: `'header'`, `'api'`, `'state'` for `api.applyState()`, or
+   * `'initialState'`.
+   */
+  source: string;
 }
 
 /** Part of the state that `api.getState()` returns changed. */
@@ -387,7 +413,7 @@ export interface GridEventMap<TData = unknown> {
   selectionChanged: SelectionChangedEvent<TData>;
   /** The selected cell ranges changed. */
   cellSelectionChanged: CellSelectionChangedEvent<TData>;
-  /** A fill handle drag finished and the values were written. */
+  /** A fill finished: a fill handle drag, `api.fillDown()`, or `api.fillRight()`. */
   fillEnd: FillEndEvent<TData>;
 
   /** Editing started in a cell. */
@@ -423,6 +449,10 @@ export interface GridEventMap<TData = unknown> {
   undoPerformed: UndoRedoEvent<TData>;
   /** A redo ran. */
   redoPerformed: UndoRedoEvent<TData>;
+  /** The user asked for an undo. Requires `undoRedoCellEditing: 'host'`. */
+  undoRequested: UndoRedoEvent<TData>;
+  /** The user asked for a redo. Requires `undoRedoCellEditing: 'host'`. */
+  redoRequested: UndoRedoEvent<TData>;
 
   /**
    * The sort changed: from the header, a menu, `api.setSortModel()`, or column state that was
@@ -442,6 +472,8 @@ export interface GridEventMap<TData = unknown> {
   columnPinned: ColumnEvent<TData>;
   /** Columns were shown or hidden. */
   columnVisible: ColumnEvent<TData>;
+  /** A column group was opened or closed. */
+  columnGroupOpened: ColumnGroupOpenedEvent<TData>;
   /** The row group columns changed. */
   columnRowGroupChanged: ColumnEvent<TData>;
   /** The pivot columns changed. */

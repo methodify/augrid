@@ -18,9 +18,14 @@ export interface CellStateDef {
   label?: string;
   /** Text color. */
   foreground?: string;
+  /** Text weight: a number such as `600`, or a CSS value such as `'bold'`. */
+  fontWeight?: number | string;
   /** Cell background, painted over the column ground and under the row and range tints. */
   ground?: string;
-  /** Diagonal hatch over the ground. `true` uses `--au-cell-hatch-color`. */
+  /**
+   * Diagonal hatch over the ground. `true` uses `--au-cell-hatch-color`. `--au-cell-hatch-width`
+   * sets the width of a line and `--au-cell-hatch-pitch` the distance from one line to the next.
+   */
   hatch?: boolean | string;
   /**
    * Rule along the foot of the cell. `true` uses `--au-cell-underline-color`.

@@ -28,6 +28,28 @@ interface EditingCellState<TData> {
   /** GUI attached to the DOM (afterGuiAttached already called for it). */
   attached: boolean;
   popupEl: HTMLElement | null;
+  /** The value the open editor shows a warning for. Committing it again confirms it. */
+  warned?: { raw: unknown; message: string } | null;
+}
+
+/** `validateEdit`'s answer. `hold`: keep an open editor open, and show the message in it. */
+interface Verdict {
+  level: 'warn' | 'stop';
+  message: string;
+  hold: boolean;
+}
+
+/** One editor's value on its way to being committed. */
+interface PlannedCommit<TData> {
+  st: EditingCellState<TData>;
+  raw: unknown;
+  /** Set once checked. Absent: `commitValue` checks it. */
+  verdict?: Verdict | null;
+  confirmed?: boolean;
+}
+
+function sameRaw(a: unknown, b: unknown): boolean {
+  return Object.is(a, b) || (a instanceof Date && b instanceof Date && a.getTime() === b.getTime());
 }
 
 /** Bridges a wrapper-registered framework component to the editor interface. */
@@ -81,6 +103,11 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
   private popupScrollListener: (() => void) | null = null;
   private onDocMouseDown: (e: MouseEvent) => void;
 
+  /** The `validateEdit` message on screen, and the editor it belongs to. */
+  private message: { st: EditingCellState<TData>; el: HTMLElement; dismiss: () => void } | null = null;
+  private batchSeq = 0;
+  private currentBatch: number | null = null;
+
   constructor(ctx: GridContext<TData>) {
     this.ctx = ctx;
     this.onDocMouseDown = (e: MouseEvent) => {
@@ -88,7 +115,7 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
       if (this.ctx.options.get('stopEditingWhenCellsLoseFocus') === false) return;
       const target = e.target;
       if (target instanceof Node && this.ctx.renderer.eRoot.contains(target)) return;
-      this.stopEditing(false);
+      this.stopEditing(false, 'pointer');
     };
     if (typeof document !== 'undefined') {
       document.addEventListener('mousedown', this.onDocMouseDown);
@@ -128,7 +155,7 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
     if (this.cells.length === 0) return false;
     const node = this.cells[0]!.node;
     if (node.rowIndex < 0 || this.ctx.rowModel.getRow(node.rowIndex) !== node) {
-      this.stopEditing(false);
+      this.stopEditing(false, 'forced');
       return this.cells.length > 0; // a listener may have started a new edit
     }
     return true;
@@ -143,7 +170,8 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
     if (!node || !column) return false;
     if (!this.isCellEditable(node, column)) return false;
     if (this.isEditingCell(rowIndex, colId)) return true;
-    if (this.isEditing()) this.stopEditing(false);
+    // `validateEdit` can keep the open editor open.
+    if (this.isEditing() && !this.stopEditing(false, 'pointer')) return false;
 
     if (this.ctx.options.get('editType') === 'fullRow') {
       const started: EditingCellState<TData>[] = [];
@@ -258,6 +286,7 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
     const st = this.cells.find((c) => c.node.rowIndex === rowIndex && c.colId === colId);
     if (!st) return;
     const gui = st.comp.getGui();
+    if (this.message?.st === st) this.positionMessage(cellEl);
     const popup = !!st.comp.isPopup?.() || !!st.column.getColDef().cellEditorPopup;
 
     if (popup) {
@@ -317,6 +346,64 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
     this.popupScrollListener = null;
   }
 
+  private cellElement(st: EditingCellState<TData>): HTMLElement | null {
+    if (st.node.rowIndex < 0) return null;
+    return this.ctx.renderer.getCellElement({ rowIndex: st.node.rowIndex, colId: st.colId, rowPinned: null });
+  }
+
+  /* ---------------------------------------------------- validation message */
+
+  /** Show why the editor stays open. Typing dismisses the message, and the next commit asks again. */
+  private showMessage(st: EditingCellState<TData>, verdict: Verdict): void {
+    this.clearMessage();
+    const el = document.createElement('div');
+    el.className = `au-editor-message au-editor-message-${verdict.level}`;
+    el.setAttribute('role', 'alert');
+    el.textContent = verdict.message;
+    const gui = st.comp.getGui();
+    const input = gui.matches('input,select,textarea') ? gui : gui.querySelector('input,select,textarea');
+    const root = this.ctx.renderer.eRoot;
+    // On the root as well: the frame of a selected cell paints over its editor.
+    for (const e of [gui, root]) e.classList.add(`au-editor-${verdict.level}`);
+    if (verdict.level === 'stop') input?.setAttribute('aria-invalid', 'true');
+    const onInput = (): void => {
+      st.warned = null;
+      this.clearMessage();
+    };
+    gui.addEventListener('input', onInput);
+    this.message = {
+      st,
+      el,
+      dismiss: () => {
+        gui.removeEventListener('input', onInput);
+        for (const e of [gui, root]) e.classList.remove(`au-editor-${verdict.level}`);
+        input?.removeAttribute('aria-invalid');
+        el.remove();
+      },
+    };
+    root.appendChild(el);
+    this.subscribePopupScroll();
+    this.repositionPopups();
+  }
+
+  private clearMessage(): void {
+    this.message?.dismiss();
+    this.message = null;
+  }
+
+  /** Under the editor, or over it when there is no room below. */
+  private positionMessage(cellEl: HTMLElement): void {
+    const { st, el } = this.message!;
+    const root = this.ctx.renderer.eRoot.getBoundingClientRect();
+    const box = (st.popupEl ?? cellEl).getBoundingClientRect();
+    const own = el.getBoundingClientRect();
+    const below = box.bottom - root.top;
+    const fits = below + own.height <= root.height || box.top - root.top < own.height;
+    el.style.top = `${fits ? below : box.top - root.top - own.height}px`;
+    el.style.left = `${Math.max(0, Math.min(box.left - root.left, root.width - own.width))}px`;
+    el.style.visibility = '';
+  }
+
   /**
    * On bodyScroll: re-anchor open popups to the CURRENT cell element. When the
    * cell is scrolled out of the rendered window, hide the popup until the cell
@@ -326,20 +413,18 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
   private repositionPopups(): void {
     for (const st of this.cells) {
       if (!st.popupEl) continue;
-      const cellEl =
-        st.node.rowIndex < 0
-          ? null
-          : this.ctx.renderer.getCellElement({
-              rowIndex: st.node.rowIndex,
-              colId: st.colId,
-              rowPinned: null,
-            });
+      const cellEl = this.cellElement(st);
       if (!cellEl) {
         st.popupEl.style.visibility = 'hidden';
         continue;
       }
       st.popupEl.style.visibility = '';
       this.positionPopup(st.popupEl, cellEl);
+    }
+    if (this.message) {
+      const cellEl = this.cellElement(this.message.st);
+      if (cellEl) this.positionMessage(cellEl);
+      else this.message.el.style.visibility = 'hidden';
     }
   }
 
@@ -367,9 +452,17 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
 
   /* ------------------------------------------------------------------ stop */
 
-  stopEditing(cancel = false): boolean {
+  /**
+   * `via` is how the commit was asked for. A key (or an API call) repeated on a
+   * warned value confirms it; a pointer press elsewhere never does, because a
+   * double click would confirm a warning nobody had time to read. `forced`
+   * closes in any case: the edited row is gone, so there is nothing to ask in.
+   */
+  stopEditing(cancel = false, via: 'key' | 'pointer' | 'forced' = 'key'): boolean {
     if (this.stopping) return false; // reentered from a commit listener: no-op
     if (this.cells.length === 0) return false;
+    const plan = cancel ? [] : this.planCommits(via);
+    if (!plan) return false;
     // Capture and clear state BEFORE the commit loop: synchronous
     // cellValueChanged listeners must observe a non-editing grid, and a
     // reentrant startEditing installs fresh state that this stop never
@@ -381,20 +474,15 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
     this.cells = [];
     this.fullRow = false;
     this.focusColId = null;
+    this.clearMessage();
     this.unsubscribePopupScroll();
 
     let anyChanged = false;
     this.stopping = true;
     try {
-      if (!cancel) {
-        for (const st of cells) {
-          // Value comes from the retained editor comp — never from the DOM —
-          // so a commit works even when the GUI was detached by scrolling.
-          const raw = st.comp.getValue();
-          if (st.comp.isCancelAfterEnd?.()) continue;
-          if (this.commitValue(st.node, st.colId, raw, 'edit', true)) anyChanged = true;
-        }
-      }
+      this.batch(() => {
+        for (const p of plan) if (this.commitPlanned(p)) anyChanged = true;
+      });
     } finally {
       this.stopping = false;
     }
@@ -432,6 +520,78 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
 
   /* ---------------------------------------------------------------- commit */
 
+  batch(fn: () => void): number {
+    if (this.currentBatch != null) {
+      fn();
+      return this.currentBatch;
+    }
+    const id = (this.currentBatch = ++this.batchSeq);
+    try {
+      fn();
+    } finally {
+      this.currentBatch = null;
+    }
+    return id;
+  }
+
+  /**
+   * Read the open editors and ask `validateEdit` about them. Null when an
+   * editor has to stay open; its message is then on screen.
+   */
+  private planCommits(via: 'key' | 'pointer' | 'forced'): PlannedCommit<TData>[] | null {
+    const plan: PlannedCommit<TData>[] = [];
+    this.stopping = true;
+    try {
+      for (const st of this.cells) {
+        // Value comes from the retained editor comp — never from the DOM —
+        // so a commit works even when the GUI was detached by scrolling.
+        const raw = st.comp.getValue();
+        if (st.comp.isCancelAfterEnd?.()) continue;
+        const p: PlannedCommit<TData> = { st, raw };
+        plan.push(p);
+        if (!this.ctx.options.get('validateEdit') || !this.isCellEditable(st.node, st.column)) continue;
+
+        if (st.warned && sameRaw(st.warned.raw, raw)) {
+          if (via === 'pointer') return null;
+          p.verdict = { level: 'warn', message: st.warned.message, hold: true };
+          p.confirmed = via === 'key';
+          continue;
+        }
+        st.warned = null;
+        const value = this.ctx.values.parseValue(st.node, st.column, raw);
+        const verdict = this.validate(st.node, st.column, value);
+        if (verdict?.hold && via !== 'forced') {
+          if (verdict.level === 'warn') st.warned = { raw, message: verdict.message };
+          else this.dispatchRejected(st.node, st.column, value, 'edit', verdict);
+          this.showMessage(st, verdict);
+          this.focusEditor(st);
+          return null;
+        }
+        // Editors of one row commit in turn, and each is checked against what
+        // the ones before it wrote. A lone editor has its answer already.
+        if (this.cells.length === 1) p.verdict = verdict;
+      }
+    } finally {
+      this.stopping = false;
+    }
+    return plan;
+  }
+
+  private commitPlanned({ st, raw, verdict, confirmed }: PlannedCommit<TData>): boolean {
+    const { node, column } = st;
+    if (verdict === undefined) return this.commitValue(node, st.colId, raw, 'edit', true);
+    const value = this.ctx.values.parseValue(node, column, raw);
+    if (verdict && !confirmed) {
+      // Refused, or the editor closed on a warning that nobody confirmed.
+      this.dispatchRejected(node, column, value, 'edit', verdict);
+      return false;
+    }
+    return this.ctx.values.setValue(node, st.colId, value, 'edit', {
+      batchId: this.currentBatch!,
+      ...(verdict ? { warning: verdict.message, confirmedWarning: true } : null),
+    });
+  }
+
   commitValue(
     node: RowNode<TData>,
     colId: string,
@@ -444,36 +604,54 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
     if (!this.isCellEditable(node, column)) return false;
 
     const value = parse ? this.ctx.values.parseValue(node, column, newValue) : newValue;
-
-    const validate = this.ctx.options.get('validateEdit');
-    if (validate) {
-      const oldValue = this.ctx.values.getValue(node, column);
-      const error = validate({ node, colId, oldValue, newValue: value });
-      if (typeof error === 'string') {
-        // The message is the point of returning a string instead of a
-        // boolean — without this event a rejected edit is indistinguishable
-        // from no edit, for the host AND the user.
-        this.ctx.events.dispatch({
-          type: 'cellEditRejected',
-          api: this.ctx.api,
-          context: this.ctx.options.get('context'),
-          node,
-          data: node.data,
-          column: column as unknown as IColumn<TData>,
-          colDef: column.getColDef(),
-          colId,
-          value: oldValue,
-          rowIndex: node.rowIndex,
-          oldValue,
-          newValue: value,
-          source,
-          error,
-        });
-        return false;
-      }
+    const verdict = this.validate(node, column, value);
+    if (verdict?.level === 'stop') {
+      this.dispatchRejected(node, column, value, source, verdict);
+      return false;
     }
+    // There is no editor to ask in, so a warning travels with the change.
+    return this.ctx.values.setValue(node, colId, value, source, {
+      batchId: this.currentBatch ?? ++this.batchSeq,
+      ...(verdict ? { warning: verdict.message } : null),
+    });
+  }
 
-    return this.ctx.values.setValue(node, colId, value, source);
+  private validate(node: RowNode<TData>, column: Column<TData>, newValue: unknown): Verdict | null {
+    const validate = this.ctx.options.get('validateEdit');
+    if (!validate) return null;
+    const oldValue = this.ctx.values.getValue(node, column);
+    const answer = validate({ node, colId: column.colId, oldValue, newValue });
+    if (typeof answer === 'string') return { level: 'stop', message: answer, hold: false };
+    if (!answer) return null;
+    return { level: answer.level === 'warn' ? 'warn' : 'stop', message: answer.message, hold: true };
+  }
+
+  /** Without this event, a rejected edit looks like no edit, to the host and the user. */
+  private dispatchRejected(
+    node: RowNode<TData>,
+    column: Column<TData>,
+    newValue: unknown,
+    source: string,
+    verdict: Verdict,
+  ): void {
+    const oldValue = this.ctx.values.getValue(node, column);
+    this.ctx.events.dispatch({
+      type: 'cellEditRejected',
+      api: this.ctx.api,
+      context: this.ctx.options.get('context'),
+      node,
+      data: node.data,
+      column: column as unknown as IColumn<TData>,
+      colDef: column.getColDef(),
+      colId: column.colId,
+      value: oldValue,
+      rowIndex: node.rowIndex,
+      oldValue,
+      newValue,
+      source,
+      error: verdict.message,
+      level: verdict.level,
+    });
   }
 
   /* ------------------------------------------------------------ editability */

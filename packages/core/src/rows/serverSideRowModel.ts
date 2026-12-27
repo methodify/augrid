@@ -316,6 +316,35 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
     this.dispatchModelUpdated();
   }
 
+  getExpandedGroupPaths(): string[] {
+    return [...this.expandedPaths].sort();
+  }
+
+  /**
+   * Listed groups open, all others close. A path below a group that isn't
+   * loaded opens when its parent's rows arrive, so a deep tree restores one
+   * level per round trip, with all groups of a level requested together.
+   */
+  setExpandedGroupPaths(paths: string[]): void {
+    this.expandedPaths = new Set(paths);
+    // Collected first: opening a group adds a store, and a datasource may answer at once.
+    const nodes: RowNode<TData>[] = [];
+    this.forEachNode((n) => nodes.push(n));
+    for (const node of nodes) {
+      if (!node.group || !node.__ssPath) continue;
+      const expanded = this.expandedPaths.has(pathKey(node.__ssPath));
+      if (node.expanded !== expanded) {
+        node.expanded = expanded;
+        node.__version++;
+      }
+      if (!expanded) continue;
+      const store = this.ensureStore(node.__ssPath, node);
+      if (store.blocks.size === 0) this.loadBlock(store, 0);
+    }
+    this.invalidateSlots();
+    this.dispatchModelUpdated();
+  }
+
   onRowDataPatched(): void {
     this.ctx.scheduleRender();
   }

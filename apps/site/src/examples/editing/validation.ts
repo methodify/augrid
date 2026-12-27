@@ -6,7 +6,7 @@ export default function (host: HTMLElement): GridApi<Department> {
     <div class="example-bar">
       <button type="button" data-do="undo">Undo</button>
       <button type="button" data-do="redo">Redo</button>
-      <output role="status">A department can plan 0 to 60 hours a week. Try 75.</output>
+      <output role="status">A department can plan 0 to 60 hours a week, and more than 45 needs a second look.</output>
     </div>
     <div style="flex: 1; min-height: 0"></div>`;
   const undo = host.querySelector<HTMLButtonElement>('[data-do=undo]')!;
@@ -25,12 +25,14 @@ export default function (host: HTMLElement): GridApi<Department> {
     undoRedoCellEditing: true,
     validateEdit: ({ newValue }) => {
       if (newValue === null) return null; // cleared
-      if (typeof newValue !== 'number') return `"${newValue}" is not a number.`;
-      return newValue < 0 || newValue > 60 ? `${newValue} is outside 0 to 60 hours.` : null;
+      if (typeof newValue !== 'number') return { level: 'stop', message: `"${newValue}" is not a number.` };
+      if (newValue < 0 || newValue > 60) return { level: 'stop', message: `${newValue} is outside 0 to 60 hours.` };
+      if (newValue > 45) return { level: 'warn', message: `${newValue} hours means overtime. Press Enter again to keep it.` };
+      return null;
     },
     onCellEditRejected: (e) => say(`${e.data!.department}, ${e.column.getHeaderName()}: ${e.error}`),
     onCellValueChanged: (e) => {
-      say(`${e.data!.department}, ${e.column.getHeaderName()}: ${e.oldValue ?? 'empty'} → ${e.newValue ?? 'empty'} (${e.source})`);
+      say(`${e.data!.department}, ${e.column.getHeaderName()}: ${e.oldValue ?? 'empty'} → ${e.newValue ?? 'empty'} (${e.source}${e.confirmedWarning ? ', confirmed' : ''})`);
       setTimeout(showSteps); // the change joins the undo list right after this event
     },
   });

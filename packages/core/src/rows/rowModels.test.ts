@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { GridState } from '../types/base.js';
 import { mountGrid } from '../test/mountGrid.js';
 import type { Datasource, GetRowsParams } from '../types/gridOptions.js';
 import type { ServerSideDatasource, ServerSideRowsParams } from '../types/serverSide.js';
@@ -309,5 +310,82 @@ describe('server-side model', () => {
     m.api.setFindText('r0');
     expect(m.requests.length).toBe(n);
     m.grid.destroy();
+  });
+
+  describe('expanded groups in the state', () => {
+    const levels = ['a', 'b', 'c', 'd'];
+    type Tree = Record<string, string | number>;
+    /** Two groups on each of four levels, then two leaves. Answers wait for `answer()` unless `sync`. */
+    const tree = (sync: boolean, initialState?: GridState) => {
+      let waiting: ServerSideRowsParams<Tree>[] = [];
+      const reply = (p: ServerSideRowsParams<Tree>): void => {
+        const depth = p.groupKeys.length;
+        const rowData = [1, 2].map((n) => ({
+          ...Object.fromEntries(p.groupKeys.map((k, i) => [levels[i]!, k as string])),
+          ...(depth < 4 ? { [levels[depth]!]: `${levels[depth]}${n}` } : { v: n }),
+          id: [...p.groupKeys, n].join('/'),
+        }));
+        p.success({ rowData, rowCount: 2 });
+      };
+      const g = mountGrid<Tree>({
+        columnDefs: [...levels.map((field) => ({ field, rowGroup: true })), { field: 'v' }],
+        rowModelType: 'serverSide',
+        getRowId: (p) => String(p.data.id),
+        serverSideDatasource: { getRows: (p) => (sync ? reply(p) : void waiting.push(p)) },
+        initialState,
+      });
+      return {
+        ...g,
+        /** Answer everything that waits, and say which parents it was for. */
+        answer: () => {
+          const now = waiting;
+          waiting = [];
+          now.forEach(reply);
+          return now.map((p) => p.groupKeys.join('/'));
+        },
+        open: () => {
+          const out: string[] = [];
+          g.api.forEachNode((n) => n.expanded && out.push(n.id));
+          return out.sort();
+        },
+        expand: (id: string) => g.api.getRowNode(id)!.setExpanded(true),
+      };
+    };
+    const opened = () => {
+      const g = tree(true);
+      for (const id of ['1', 'a1/1', 'a1/b1/1', 'a1/b1/c1/1', '2', 'a2/2', 'a2/b2/2', 'a2/b2/c2/2']) g.expand(id);
+      return g;
+    };
+
+    it('restores every level through initialState, a level per round trip', async () => {
+      const g = opened();
+      const state = JSON.parse(JSON.stringify(g.api.getState())) as GridState;
+      const open = g.open();
+      const count = g.api.getDisplayedRowCount();
+      expect(open).toHaveLength(8);
+      g.grid.destroy();
+
+      const h = tree(false, state);
+      expect(h.api.getState().expandedGroups).toEqual(state.expandedGroups); // still known while loading
+      const trips: string[][] = [];
+      for (let asked = h.answer(); asked.length > 0; asked = h.answer()) trips.push(asked);
+      expect(trips).toEqual([[''], ['a1', 'a2'], ['a1/b1', 'a2/b2'], ['a1/b1/c1', 'a2/b2/c2'], ['a1/b1/c1/d1', 'a2/b2/c2/d2']]);
+      expect(h.open()).toEqual(open);
+      expect(h.api.getDisplayedRowCount()).toBe(count);
+      h.grid.destroy();
+      const s = tree(true, state); // a datasource that answers at once
+      expect(s.open()).toEqual(open);
+      s.grid.destroy();
+    });
+
+    it('applyState opens and closes loaded groups, and skips what is gone', () => {
+      const g = opened();
+      g.api.applyState({ expandedGroups: ['["a2"]', '["a2","gone"]', 'not a path'] });
+      expect(g.open()).toEqual(['2']);
+      expect(g.api.getDisplayedRowCount()).toBe(4);
+      g.api.applyState({ expandedGroups: [] });
+      expect(g.api.getDisplayedRowCount()).toBe(2);
+      g.grid.destroy();
+    });
   });
 });

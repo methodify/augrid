@@ -36,7 +36,7 @@ Apply the server's row, not the typed value. The server may have rounded it, cha
 | `'edit'` | Typed a value, or pressed Delete or Backspace |
 | `'paste'` | Pasted |
 | `'cut'` | Cut |
-| `'fill'` | Dragged the fill handle |
+| `'fill'` | Dragged the fill handle, or pressed Ctrl+D or Ctrl+R |
 | `'api'` | Nothing: your code called `node.setDataValue()` |
 
 Each cell raises its own event, so pasting ten cells raises ten. Cells that aren't editable raise none.
@@ -47,7 +47,7 @@ Opening an editor and pressing Enter, or clicking away, raises a request even if
 
 ## Send a paste as one call
 
-Events from one paste, cut, or fill arrive together, before any other task runs. Collect them and send them once:
+Events from one paste, cut, fill, or Delete arrive together, before any other task runs, and share a `batchId`. Collect them and send them once:
 
 ```ts
 import type { CellEditRequestEvent } from '@augrid/core';
@@ -87,7 +87,7 @@ Add an entry before the call, delete it after, and call `showSaving()` both time
 
 ## Undo
 
-The grid's own undo list stays empty with `readOnlyEdit`, so Ctrl+Z does nothing. The history belongs with the data: keep a list of the edits the server accepted, and send the old value as a new edit.
+The grid's own undo list stays empty with `readOnlyEdit`. The history belongs with the data: keep a list of the edits the server accepted, and send the old value as a new edit. To run it from Ctrl+Z, set `undoRedoCellEditing: 'host'` and `onUndoRequested: undoLast`.
 
 ```ts
 const accepted: { id: string; field: string; oldValue: unknown }[] = [];

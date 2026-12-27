@@ -1,6 +1,6 @@
 ---
 title: Cell ranges and the fill handle
-description: Let people select blocks of cells, read their totals, and drag to fill a series or a copy.
+description: Let people select blocks of cells, read their totals, and fill them by dragging or from the keyboard.
 ---
 
 <Example name="editing/cell-ranges" height={400} caption="Drag across cells to select them. Hold Ctrl or Cmd to add another range. The status bar totals all of them." />
@@ -45,7 +45,20 @@ You can drag in all four directions. Dragging up or left continues the series ba
 
 Fill writes only to cells that are [`editable`](/docs/editing/cell-editing/). A read-only cell in the path is skipped, and the series still counts it. Each value goes through [`validateEdit`](/docs/editing/validation-and-undo/), but not through `valueParser`. With `undoRedoCellEditing` on, one undo reverts the whole fill. Dragging the handle back into the selection doesn't clear cells.
 
-### Change what fill writes
+## Fill from the keyboard
+
+Ctrl+D copies the first row of the selected range into the rows below it. Ctrl+R copies the first column into the columns to its right. If the range is a single row or column, they copy the row above it or the column to its left. These keys work whenever `cellSelection` is on, also without the fill handle.
+
+```ts
+api.fillDown();
+api.fillRight();
+```
+
+They always copy and never continue a series, unless `fillOperation` says otherwise. In every other way they are fills: the same checks, the same events, and one undo. With several ranges, each one fills from its own first row or column.
+
+If no column in the range can be edited, or there is nothing to copy from, the grid leaves the key to the browser, where Ctrl+R reloads the page. To keep these keys for your app, use [`suppressKeyboardEvent`](/docs/editing/keyboard/#take-over-a-key).
+
+## Change what fill writes
 
 `fillOperation` runs once for each target cell. Return the value to write, or `undefined` to use the default for that cell.
 
@@ -77,7 +90,9 @@ onCellSelectionChanged: (e) => {
 - The call never loads rows. If some aren't loaded, `partial` is `true` and `unloadedRows` counts them.
 - Above 2,000,000 cells, only `cellCount` is worked out, and `partial` is `true`.
 
-`fillEnd` fires after a fill, with `initialRange` and `finalRange`. Every changed cell also fires `cellValueChanged` with `source: 'fill'`.
+`fillEnd` fires after a fill, with `initialRange` and `finalRange`. Every changed cell also fires `cellValueChanged` with `source: 'fill'`. All of them carry the same `batchId`.
+
+Hiding a column, or closing the [column group](/docs/columns/headers/) around it, takes it out of the ranges.
 
 ## Select from code
 

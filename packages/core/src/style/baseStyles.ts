@@ -163,7 +163,7 @@ export const BASE_CSS = `
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 var(--au-cell-horizontal-padding, 12px);
+  padding: 0 var(--au-cell-padding-right, var(--au-cell-horizontal-padding, 12px)) 0 var(--au-cell-padding-left, var(--au-cell-horizontal-padding, 12px));
   font-weight: var(--au-header-font-weight, 600);
   color: var(--au-header-foreground-color, inherit);
   overflow: hidden;
@@ -184,6 +184,9 @@ export const BASE_CSS = `
 .au-header-cell-text { overflow: hidden; text-overflow: ellipsis; }
 .au-header-cell.au-sortable { cursor: pointer; }
 .au-header-group-cell { justify-content: center; }
+.au-header-group-cell[data-au-col-group] { cursor: pointer; }
+.au-header-group-toggle { flex: none; font-size: 1.25em; line-height: 1; opacity: .6; }
+.au-header-group-cell[data-au-col-group]:hover .au-header-group-toggle { opacity: 1; }
 .au-sort-indicator { flex: none; display: inline-flex; align-items: center; opacity: .85; }
 .au-sort-indicator:empty { display: none; }
 .au-sort-order { font-size: 10px; opacity: .6; margin-left: 1px; }
@@ -287,7 +290,7 @@ export const BASE_CSS = `
   height: 100%;
   display: flex;
   align-items: center;
-  padding: 0 var(--au-cell-horizontal-padding, 12px);
+  padding: 0 var(--au-cell-padding-right, var(--au-cell-horizontal-padding, 12px)) 0 var(--au-cell-padding-left, var(--au-cell-horizontal-padding, 12px));
   overflow: hidden;
   white-space: nowrap;
 }
@@ -295,7 +298,7 @@ export const BASE_CSS = `
    whether or not a cell has a mark. The grid's own columns don't need it. */
 .au-cell:not([data-au-col^="au-"]),
 .au-header-cell:not(.au-header-group-cell):not([data-au-header-col^="au-"]) {
-  padding-left: calc(var(--au-cell-horizontal-padding, 12px) + var(--au-cell-mark-gutter, 0px));
+  padding-left: calc(var(--au-cell-padding-left, var(--au-cell-horizontal-padding, 12px)) + var(--au-cell-mark-gutter, 0px));
 }
 .au-cell-value { overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; }
 .au-cell.au-cell-number, .au-header-cell.au-cell-number .au-header-cell-label { justify-content: flex-end; }
@@ -313,7 +316,8 @@ export const BASE_CSS = `
 .au-cell.au-cell-inline-editing:not([data-au-col^="au-"]) { padding: 0; }
 .au-cell-inline-editing { padding: 0; overflow: visible; z-index: 3; }
 .au-cell-inline-editing > input, .au-cell-inline-editing > select, .au-cell-inline-editing > textarea {
-  width: 100%; height: 100%; font: inherit; padding: 0 var(--au-cell-horizontal-padding, 12px);
+  width: 100%; height: 100%; font: inherit;
+  padding: 0 var(--au-cell-padding-right, var(--au-cell-horizontal-padding, 12px)) 0 var(--au-cell-padding-left, var(--au-cell-horizontal-padding, 12px));
   border: 2px solid var(--au-focus-border-color, #2563eb);
   background: var(--au-input-background-color, #fff);
   color: inherit;
@@ -338,6 +342,7 @@ export const BASE_CSS = `
     linear-gradient(var(--au-i-ground, transparent), var(--au-i-ground, transparent));
 }
 .au-state-fg { color: var(--au-i-fg); }
+.au-state-weight { font-weight: var(--au-i-weight); }
 .au-cell-ground::before, .au-range-selected::before {
   content: '';
   position: absolute;
@@ -546,6 +551,28 @@ export const BASE_CSS = `
   border-radius: 4px;
   box-shadow: 0 6px 24px rgba(0,0,0,.14);
 }
+/* why validateEdit keeps an editor open */
+.au-editor-message {
+  position: absolute;
+  z-index: 21;
+  max-width: min(320px, 100%);
+  padding: 5px 9px;
+  border-radius: 0 0 4px 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-line;
+  pointer-events: none;
+}
+.au-editor-message-stop {
+  background: var(--au-editor-error-background-color, #b42318);
+  color: var(--au-editor-error-foreground-color, #fff);
+}
+.au-editor-message-warn {
+  background: var(--au-editor-warning-background-color, #fbe3a6);
+  color: var(--au-editor-warning-foreground-color, #4a3200);
+}
+.au-cell-inline-editing > .au-editor-stop, .au-editor-stop .au-editor-popup, .au-editor-stop .au-range-frame { border-color: var(--au-editor-error-background-color, #b42318); }
+.au-cell-inline-editing > .au-editor-warn, .au-editor-warn .au-editor-popup, .au-editor-warn .au-range-frame { border-color: var(--au-editor-warning-border-color, #c98a00); }
 
 /* in-cell sparklines */
 .au-sparkline-cell {

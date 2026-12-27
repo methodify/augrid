@@ -176,6 +176,7 @@ export class GridRenderer<TData = unknown> {
 
   private static readonly HEADER_STRUCTURE_EVENTS = [
     'columnVisible',
+    'columnGroupOpened',
     'columnPinned',
     'columnMoved',
     'columnRowGroupChanged',
@@ -355,6 +356,8 @@ export class GridRenderer<TData = unknown> {
 
     this.eRoot.addEventListener('keydown', (e) => {
       if (this.isFromNestedGrid(e) || this.belongsToControl(e)) return;
+      // Between headers, Tab follows the page's order. It moves by cell only from a cell.
+      if (e.key === 'Tab' && this.eHeader.contains(e.target as Node)) return;
       this.ctx.focus?.onKeyDown(e);
     });
 
@@ -464,7 +467,10 @@ export class GridRenderer<TData = unknown> {
     if (!isControl && hit.rowPinned == null) {
       const editingHere = this.ctx.editing?.isEditingCell(hit.rowIndex, hit.column.colId);
       if (!editingHere) {
-        if (this.ctx.editing?.isEditing()) this.ctx.editing.stopEditing();
+        if (this.ctx.editing?.isEditing() && !this.ctx.editing.stopEditing(false, 'pointer')) {
+          e.preventDefault(); // `validateEdit` keeps the editor open, and it keeps the focus
+          return;
+        }
         this.ctx.focus?.setFocusedCell(hit.rowIndex, hit.column.colId, hit.rowPinned);
         this.ctx.range?.onCellMouseDown(
           { rowIndex: hit.rowIndex, colId: hit.column.colId, rowPinned: hit.rowPinned },
@@ -492,6 +498,11 @@ export class GridRenderer<TData = unknown> {
     const menuBtn = closestWithAttr(target, 'data-au-col-menu', this.eRoot);
     if (menuBtn) {
       this.ctx.columnMenu?.showForColumn(menuBtn.getAttribute('data-au-col-menu')!, menuBtn);
+      return;
+    }
+    const headerGroup = closestWithAttr(target, 'data-au-col-group', this.eRoot);
+    if (headerGroup) {
+      this.headerRenderer.toggleGroup(headerGroup);
       return;
     }
     const headerSort = closestWithAttr(target, 'data-au-sort-col', this.eRoot);
@@ -569,7 +580,12 @@ export class GridRenderer<TData = unknown> {
     const pos: CellPosition = { rowIndex: hit.rowIndex, colId: hit.column.colId, rowPinned: hit.rowPinned };
     // Before the event, so an app's own menu acts on this cell as well. Inside
     // an open editor, the right-click belongs to the editor.
-    if (hit.rowPinned != null || !this.ctx.editing?.isEditingCell(pos.rowIndex, pos.colId)) this.selectForMenu(pos);
+    if (hit.rowPinned != null || !this.ctx.editing?.isEditingCell(pos.rowIndex, pos.colId)) {
+      if (!this.selectForMenu(pos)) {
+        e.preventDefault(); // `validateEdit` keeps an editor open elsewhere
+        return;
+      }
+    }
     this.ctx.events.dispatch({ ...this.cellEventPayload(hit, e), type: 'cellContextMenu' });
     const shown = this.ctx.contextMenu?.showMenuForEvent(pos, e);
     if (shown) e.preventDefault(); // suppressed/empty menus fall through to the browser menu
@@ -578,18 +594,20 @@ export class GridRenderer<TData = unknown> {
   /**
    * Make a menu act on the cell it opens for: a cell inside the selected range
    * keeps the range, any other cell gets the focus and becomes the selection.
+   * False when an open editor refused to close.
    */
-  selectForMenu(pos: CellPosition): void {
+  selectForMenu(pos: CellPosition): boolean {
     const { focus, range, editing } = this.ctx;
-    if (editing?.isEditing()) editing.stopEditing();
-    if (range && pos.rowPinned == null && range.getCellFlags(pos.rowIndex, pos.colId) & RANGE_IN) return;
+    if (editing?.isEditing() && !editing.stopEditing(false, 'pointer')) return false;
+    if (range && pos.rowPinned == null && range.getCellFlags(pos.rowIndex, pos.colId) & RANGE_IN) return true;
     const f = focus.getFocusedCell();
     if (f?.rowIndex !== pos.rowIndex || f.colId !== pos.colId || f.rowPinned !== pos.rowPinned)
       focus.setFocusedCell(pos.rowIndex, pos.colId, pos.rowPinned);
-    if (!range) return;
+    if (!range) return true;
     // Pinned rows and the checkbox column are never part of a range.
     if (pos.rowPinned != null || pos.colId === 'au-selection-col') range.clearCellSelection();
     else range.setRangeToCell(pos);
+    return true;
   }
 
   private onMouseOver(e: MouseEvent): void {
@@ -1218,6 +1236,22 @@ export class GridRenderer<TData = unknown> {
     }
   }
 
+  /**
+   * A column group opened or closed, and its left edge moved from `before` to
+   * `after`. Keep that edge where it was on screen, or bring it back in when it
+   * was scrolled off to the left: closing would otherwise leave the user among
+   * columns further right.
+   */
+  holdColumnGroup(before: number, after: number): void {
+    const width = this.ctx.columnModel.getRegionWidths().center;
+    const furthest = Math.max(0, width - this.viewportWidth);
+    const left = clamp(Math.min(this.scrollLeft + after - before, after), 0, furthest);
+    if (left === this.scrollLeft) return;
+    this.scrollLeft = left;
+    this.eCenterSpacer.style.width = `${width}px`; // as in ensureIndexVisible()
+    this.eBodyCenterVp.scrollLeft = left;
+  }
+
   getCellElement(pos: CellPosition): HTMLElement | null {
     const band = pos.rowPinned === 'top' ? this.topBand : pos.rowPinned === 'bottom' ? this.bottomBand : this.bodyBand;
     let rowId: string | null = null;
@@ -1345,13 +1379,21 @@ export class GridRenderer<TData = unknown> {
     measurer.style.cssText =
       'position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0;font-size:inherit;font-family:inherit;';
     this.eRoot.appendChild(measurer);
-    const gutter = col.colId.startsWith('au-')
-      ? 0
-      : parseFloat(getComputedStyle(this.eRoot).getPropertyValue('--au-cell-mark-gutter')) || 0;
+    const style = getComputedStyle(this.eRoot);
+    const px = (name: string, fallback: number): number => {
+      const v = parseFloat(style.getPropertyValue(name));
+      return Number.isFinite(v) ? v : fallback;
+    };
+    const both = px('--au-cell-horizontal-padding', 12);
+    // What a cell needs around its text: the padding, the mark gutter, and a little slack.
+    const pad =
+      px('--au-cell-padding-left', both) +
+      px('--au-cell-padding-right', both) +
+      (col.colId.startsWith('au-') ? 0 : px('--au-cell-mark-gutter', 0));
     let max = 20;
     if (!skipHeader) {
       measurer.textContent = col.getHeaderName();
-      max = Math.max(max, measurer.offsetWidth + 40 + gutter, this.measureHeaderCell(col));
+      max = Math.max(max, measurer.offsetWidth + 16 + pad, this.measureHeaderCell(col));
     }
     const { first, last } = this.lastVisible;
     const from = Math.max(0, first);
@@ -1360,7 +1402,7 @@ export class GridRenderer<TData = unknown> {
       const node = this.ctx.rowModel.getRow(i);
       if (!node) continue;
       measurer.textContent = this.ctx.values.getFormattedValue(node, col);
-      max = Math.max(max, measurer.offsetWidth + 28 + gutter);
+      max = Math.max(max, measurer.offsetWidth + 4 + pad);
     }
     measurer.remove();
     return Math.min(max, col.maxWidth);

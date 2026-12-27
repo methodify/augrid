@@ -44,7 +44,9 @@ Notes:
   necessarily the stored one; typing the shown value can itself be a decision
   (adopting a displayed recommendation). You decide what equal means.
 - Undo/redo is a client concept; with `readOnlyEdit` drive history from your
-  server instead (`undoRedoCellEditing` records nothing when data never changes).
+  server instead. `undoRedoCellEditing: 'host'` keeps Ctrl+Z, Ctrl+Y and the API
+  methods, and dispatches `undoRequested` / `redoRequested` in place of undoing.
+- Every request of one paste, fill, cut, Delete or commit has the same `batchId`.
 
 ## Live/streaming updates without jank
 

@@ -78,6 +78,7 @@ function makeRangeStub(): IRangeService<Row> & {
     getCellFlags: () => 0,
     onCellMouseDown: () => {},
     onFillHandleMouseDown: () => {},
+    fill: () => false,
     destroy: () => {},
   };
   return stub;

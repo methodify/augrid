@@ -45,6 +45,8 @@ export const THEME_VARIABLE_DOCS: Record<string, string> = {
   '--au-cell-mark-size': 'Width and height of a state mark.',
   '--au-cell-mark-inset': 'Distance from the edge of the cell to the mark gutter.',
   '--au-cell-hatch-color': 'Diagonal lines of a state with `hatch: true`.',
+  '--au-cell-hatch-width': 'Width of one hatch line.',
+  '--au-cell-hatch-pitch': 'Distance from the start of one hatch line to the next.',
   '--au-cell-underline-color': 'Rule along the foot of a cell whose state has `underline: true`.',
   '--au-cell-underline-width': 'Thickness of the state underline.',
   '--au-cell-flag-color': 'Corner triangle of a state with `flag: true`.',
@@ -85,6 +87,11 @@ export const THEME_VARIABLE_DOCS: Record<string, string> = {
   '--au-input-background-color': 'Background of floating filter inputs and inline editors.',
   '--au-input-border-color': 'Border of floating filter inputs.',
   '--au-input-border-radius': 'Corner radius of floating filter inputs.',
+  '--au-editor-error-background-color': 'Background of the message under an editor that `validateEdit` keeps open with `stop`, and the border of that editor.',
+  '--au-editor-error-foreground-color': 'Text color of that message.',
+  '--au-editor-warning-background-color': 'Background of the message under an editor that `validateEdit` keeps open with `warn`.',
+  '--au-editor-warning-foreground-color': 'Text color of that message.',
+  '--au-editor-warning-border-color': 'Border of an editor that shows a warning.',
   '--au-overlay-background-color': 'Veil over the rows while the loading or no-rows message shows.',
   '--au-tooltip-background-color': 'Background of tooltips and the sparkline readout. These sit outside the grid element, so set this variable on `:root`: a theme param does not reach them.',
   '--au-tooltip-foreground-color': 'Text color of tooltips and the sparkline readout. Set it on `:root`, like the tooltip background.',
@@ -94,6 +101,8 @@ export const THEME_VARIABLE_DOCS: Record<string, string> = {
   '--au-font-size': 'Text size of the grid and its menus. Include the unit.',
   '--au-cell-font-weight': 'Weight of text in rows.',
   '--au-cell-horizontal-padding': 'Space at the left and right of cells, headers, and the status bar.',
+  '--au-cell-padding-left': 'Space at the left of cells and headers, when it differs from `cellHorizontalPadding`. The mark gutter adds to it.',
+  '--au-cell-padding-right': 'Space at the right of cells and headers, when it differs from `cellHorizontalPadding`.',
   '--au-icon-size': 'Width and height of the area that holds a row’s expand arrow.',
 
   // Set by the grid
@@ -110,6 +119,7 @@ export const THEME_VARIABLE_DOCS: Record<string, string> = {
   '--au-i-row-tint': 'Hover or selection tint, set on the row.',
   '--au-i-rule': 'Border that draws a `columnRule`.',
   '--au-i-underline': 'Color of the underline from the cell’s states.',
+  '--au-i-weight': 'Text weight from the cell’s states.',
 };
 
 /** Reading order of the page. Names without `--au-`. */
@@ -145,6 +155,7 @@ export const THEME_VARIABLE_GROUPS: { title: string; note?: string; names: strin
     title: 'Cell states and highlights',
     names: [
       'cell-mark-gutter', 'cell-mark-color', 'cell-mark-size', 'cell-mark-inset', 'cell-hatch-color',
+      'cell-hatch-width', 'cell-hatch-pitch',
       'cell-underline-color', 'cell-underline-width', 'cell-flag-color', 'cell-flag-size',
       'cell-meter-color', 'cell-meter-height', 'pending-color', 'value-change-flash-color', 'cell-flash-duration',
       'find-match-color', 'find-active-color',
@@ -168,20 +179,22 @@ export const THEME_VARIABLE_GROUPS: { title: string; note?: string; names: strin
   {
     title: 'Inputs and overlays',
     names: [
-      'input-background-color', 'input-border-color', 'input-border-radius', 'overlay-background-color',
+      'input-background-color', 'input-border-color', 'input-border-radius',
+      'editor-error-background-color', 'editor-error-foreground-color', 'editor-warning-background-color',
+      'editor-warning-foreground-color', 'editor-warning-border-color', 'overlay-background-color',
       'tooltip-background-color', 'tooltip-foreground-color',
     ],
   },
   {
     title: 'Type and spacing',
-    names: ['font-family', 'font-size', 'cell-font-weight', 'cell-horizontal-padding', 'icon-size'],
+    names: ['font-family', 'font-size', 'cell-font-weight', 'cell-horizontal-padding', 'cell-padding-left', 'cell-padding-right', 'icon-size'],
   },
   {
     title: 'Set by the grid',
     note: 'The grid writes these on its own elements to carry a cell’s states from the column definition to the stylesheet. You may meet them in the browser’s developer tools. Do not set them.',
     names: [
       'i-cell-tint', 'i-column-ground', 'i-fg', 'i-flag', 'i-ground', 'i-hatch', 'i-mark', 'i-mark-color',
-      'i-meter', 'i-range-tint', 'i-row-tint', 'i-rule', 'i-underline',
+      'i-meter', 'i-range-tint', 'i-row-tint', 'i-rule', 'i-underline', 'i-weight',
     ],
   },
 ];

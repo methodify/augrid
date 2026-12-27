@@ -5,6 +5,13 @@ import type { PendingCellInfo } from '../types/cellStates.js';
 import { getPath, parseDate, setPath, toDisplayString } from '../utils/general.js';
 import { buildPivotCellContext, isAggregateTarget } from './pivotContext.js';
 
+/** What a commit knows about itself beyond the value; copied onto the event. */
+export interface EditMeta {
+  batchId?: number;
+  warning?: string;
+  confirmedWarning?: boolean;
+}
+
 /**
  * The single read/write funnel for cell values:
  * read: aggData (groups) → valueGetter → field path
@@ -135,7 +142,7 @@ export class ValueService<TData = unknown> {
    * Write a (parsed) value. Returns true if data changed (or a readOnlyEdit
    * request was dispatched).
    */
-  setValue(node: RowNode<TData>, colId: string, newValue: unknown, source = 'edit'): boolean {
+  setValue(node: RowNode<TData>, colId: string, newValue: unknown, source = 'edit', meta?: EditMeta): boolean {
     const column = this.ctx.columnModel.getColumn(colId);
     if (!column) return false;
     const colDef = column.getColDef();
@@ -155,6 +162,7 @@ export class ValueService<TData = unknown> {
       value: newValue,
       source,
       pivot: buildPivotCellContext(this.ctx, node, column) ?? undefined,
+      ...meta,
     };
 
     // Aggregate cells (pivot results, group-row value cells, group headers)

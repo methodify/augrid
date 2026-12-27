@@ -141,6 +141,18 @@ Changing the row groups or the value columns also starts again. If the groups ch
 
 Closing a group is different: its children stay in memory, and opening it again needs no request.
 
+## Restore open groups
+
+`api.getState()` includes the open groups, and `initialState` and `api.applyState()` open them again. The grid opens each level when the rows above it arrive, and requests the open groups under one parent together. It skips groups that no longer exist.
+
+```ts
+const saved = api.getState();
+// Later, or in a new grid with initialState: saved
+api.applyState({ expandedGroups: saved.expandedGroups });
+```
+
+To save the rest of the layout too, see [Saving the layout](/docs/tools/saving-layout/).
+
 ## Edit at any level
 
 An edit to a group row never changes data in the grid. It arrives as a `cellEditRequest` event, with the group's keys in `e.pivot.rowKeys`:
@@ -160,7 +172,6 @@ onCellEditRequest: async (e) => {
 - **No pivoting.** With `pivotMode` on, the grid shows the groups without their values.
 - **One row height.** `getRowHeight` and `autoHeight` have no effect.
 - `groupDefaultExpanded`, `expandAll()`, total rows, pinned rows, detail panels, pages, and transactions don't work here. To open a group from code, call `node.setExpanded(true)` once it has loaded.
-- `getState()` doesn't include open groups.
 
 ## Next
 

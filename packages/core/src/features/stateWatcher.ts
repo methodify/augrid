@@ -12,7 +12,8 @@ const KEYS_BY_EVENT: Partial<Record<GridEventName, StateKey[]>> = {
   columnRowGroupChanged: ['columns'],
   columnPivotChanged: ['columns'],
   columnValueChanged: ['columns'],
-  newColumnsLoaded: ['columns'],
+  newColumnsLoaded: ['columns', 'columnGroups'],
+  columnGroupOpened: ['columnGroups'],
   sortChanged: ['columns'],
   filterChanged: ['filter'],
   pivotModeChanged: ['pivotMode'],
@@ -36,7 +37,7 @@ export class StateWatcher<TData = unknown> {
 
   constructor(private ctx: GridContext<TData>) {
     const state = ctx.api.getState();
-    for (const key of ['columns', 'filter', 'quickFilter', 'pivotMode', 'expandedGroups', 'pagination'] as const) {
+    for (const key of ['columns', 'columnGroups', 'filter', 'quickFilter', 'pivotMode', 'expandedGroups', 'pagination'] as const) {
       this.known[key] = serialize(state[key]);
     }
     for (const type of Object.keys(KEYS_BY_EVENT) as GridEventName[]) {
