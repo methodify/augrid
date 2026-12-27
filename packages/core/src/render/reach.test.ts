@@ -120,3 +120,26 @@ describe('row drag events', () => {
     m.grid.destroy();
   });
 });
+
+describe('a flex column that resizes with the grid', () => {
+  it('takes the group headings and floating filters along', () => {
+    const m = mountGrid<Row>({
+      columnDefs: [
+        { headerName: 'G1', children: [{ field: 'g', flex: 1 }] },
+        { headerName: 'G2', children: [{ field: 'h', width: 150 }, { field: 'v', width: 100, filter: true }] },
+      ],
+      rowData: make(2), getRowId, floatingFilter: true,
+    });
+    m.paint();
+    const at = () => {
+      const [g1, g2] = [...m.host.querySelectorAll<HTMLElement>('.au-header-group-cell')];
+      const f = m.host.querySelector<HTMLElement>('[data-au-float-col="v"]')!;
+      return [g1!.style.width, g2!.style.left, g2!.style.width, f.style.left];
+    };
+    expect(at()).toEqual(['550px', '550px', '250px', '700px']);
+    m.ctx.renderer.setViewportSizeForTesting(600, 300);
+    m.paint();
+    expect(at()).toEqual(['350px', '350px', '250px', '500px']);
+    m.grid.destroy();
+  });
+});

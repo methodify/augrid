@@ -1051,6 +1051,7 @@ export class GridRenderer<TData = unknown> {
       }
     }
     if (!dirty) return;
+    this.headerRenderer.updateSpanGeometry();
     // Prefer the HeaderRenderer's cell map when available; fall back to a
     // DOM query (this branch only runs on actual geometry changes).
     const map =

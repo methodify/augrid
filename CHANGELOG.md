@@ -40,6 +40,8 @@ Entries marked **Behaviour change** can affect code that relied on the old resul
 ### Columns and state
 
 - Dragging a header to the right no longer lands one place too far.
+- Group headings and floating filters follow their columns when `flex` columns resize
+  with the grid.
 - `flex` and `sizeColumnsToFit()` account for pinned columns. Autosize leaves room
   for the sort indicator and menu button.
 - **Behaviour change:** `lockPosition: 'left' | 'right'` holds the column at that

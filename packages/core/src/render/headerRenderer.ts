@@ -10,6 +10,17 @@ interface SortIndicatorEntry {
   cell: HTMLElement;
 }
 
+function placeOver<TData>(cell: HTMLElement, columns: Column<TData>[]): void {
+  let left = Infinity;
+  let width = 0;
+  for (const c of columns) {
+    left = Math.min(left, c.left);
+    width += c.actualWidth;
+  }
+  cell.style.left = `${left}px`;
+  cell.style.width = `${width}px`;
+}
+
 /** Renders the column header rows (incl. group headers) and floating filters. */
 export class HeaderRenderer<TData> {
   private headerComps: HeaderComp<TData>[] = [];
@@ -19,6 +30,8 @@ export class HeaderRenderer<TData> {
   private sortIndicators = new Map<string, SortIndicatorEntry>();
   /** colId → leaf header cell element, in displayed order. Rebuilt in refresh(). */
   private headerCellMap = new Map<string, HTMLElement>();
+  /** Group headings and floating filters with the columns they sit over. */
+  private spanCells: { cell: HTMLElement; columns: Column<TData>[] }[] = [];
   private headerCheckbox: HTMLInputElement | null = null;
   /** Signature of the last-applied sort model; skip indicator writes when unchanged. */
   private lastSortSignature: string | null = null;
@@ -96,11 +109,9 @@ export class HeaderRenderer<TData> {
         } else {
           const leaves = node.leafColumns.length > 0 ? node.leafColumns : [];
           if (leaves.length > 0) {
-            const left = Math.min(...leaves.map((c) => c.left));
-            const width = leaves.reduce((s, c) => s + c.actualWidth, 0);
             const cell = el('div', 'au-header-cell au-header-group-cell', { role: 'columnheader' });
-            cell.style.left = `${left}px`;
-            cell.style.width = `${width}px`;
+            this.spanCells.push({ cell, columns: leaves });
+            placeOver(cell, leaves);
             cell.style.top = '0px';
             cell.style.height = `${headerHeight}px`;
             if (node.headerClass) {
@@ -128,6 +139,11 @@ export class HeaderRenderer<TData> {
     this.totalHeight =
       totalH + (this.shouldShowFloating() ? (this.ctx.options.get('floatingFiltersHeight') ?? 36) : 0);
     this.updateSortIndicators();
+  }
+
+  /** Move group headings and floating filters over their columns after a resize, without a rebuild. */
+  updateSpanGeometry(): void {
+    for (const { cell, columns } of this.spanCells) placeOver(cell, columns);
   }
 
   /**
@@ -365,8 +381,8 @@ export class HeaderRenderer<TData> {
       container.style.height = `${h}px`;
       for (const col of cols) {
         const cell = el('div', 'au-floating-cell', { 'data-au-float-col': col.colId });
-        cell.style.left = `${col.left}px`;
-        cell.style.width = `${col.actualWidth}px`;
+        this.spanCells.push({ cell, columns: [col] });
+        placeOver(cell, [col]);
         container.appendChild(cell);
         if (this.colHasFloating(col)) {
           const cleanup = this.ctx.filters.mountFloatingFilter(cell, col);
@@ -404,6 +420,7 @@ export class HeaderRenderer<TData> {
     this.floatingCleanups = [];
     this.sortIndicators.clear();
     this.headerCellMap.clear();
+    this.spanCells = [];
     this.headerCheckbox = null;
     this.lastSortSignature = null;
     this.lastHeaderCheckboxState = null;
