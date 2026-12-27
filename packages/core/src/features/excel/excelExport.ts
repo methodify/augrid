@@ -1,6 +1,8 @@
 import type { GridContext } from '../../context.js';
 import type { Column } from '../../columns/column.js';
 import type { RowNode } from '../../rows/rowNode.js';
+import { forEachExportRow } from '../../rows/rowModel.js';
+import { seriesText } from '../../utils/general.js';
 import type { ExcelExportParams } from '../../types/api.js';
 import { toSeries } from '../sparkline/sparkline.js';
 import {
@@ -102,23 +104,7 @@ export function buildSheetData<TData>(
     );
   };
 
-  const forEachSorted = ctx.rowModel.forEachNodeAfterFilterAndSort;
-  if (forEachSorted) {
-    forEachSorted.call(ctx.rowModel, (node: RowNode<TData>) => {
-      // Synthetic group rows carry no data — matches CSV export semantics.
-      if (node.group && node.data === undefined) return;
-      emit(node);
-    });
-  } else {
-    // Server-side/infinite models have no filtered-and-sorted walk: export the
-    // rows currently materialized, in display order.
-    const count = ctx.rowModel.getRowCount();
-    for (let i = 0; i < count; i++) {
-      const node = ctx.rowModel.getRow(i);
-      if (!node || node.data === undefined) continue;
-      emit(node);
-    }
-  }
+  forEachExportRow(ctx, params.allColumns, emit);
 
   const pinnedLeft = params.allColumns
     ? 0
@@ -194,17 +180,7 @@ function toExcelValue(raw: unknown, formatted: string | null): ExcelValue {
   if (raw instanceof Date) return raw;
   // Sparkline series (without nativeSparklines): the numbers, space-joined —
   // consistent with CSV/clipboard, never '[object Object]'.
-  if (Array.isArray(raw)) {
-    return raw
-      .map((v) =>
-        v == null
-          ? ''
-          : typeof v === 'object' && 'y' in (v as Record<string, unknown>)
-            ? String((v as { y: unknown }).y ?? '')
-            : String(v),
-      )
-      .join(' ');
-  }
+  if (Array.isArray(raw)) return seriesText(raw);
   return String(raw);
 }
 
