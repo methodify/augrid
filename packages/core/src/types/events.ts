@@ -119,7 +119,9 @@ export interface FillEndEvent<TData = unknown> extends AuEvent<TData> {
 export interface SortChangedEvent<TData = unknown> extends AuEvent<TData> {
   /** New sort model, highest priority first. */
   sortModel: SortModelItem[];
-  /** What caused the change: `'header'`, `'columnMenu'`, or `'api'`. */
+  /**
+   * What caused the change: `'header'`, `'columnMenu'`, `'api'`, `'state'`, or `'initialState'`.
+   */
   source: string;
 }
 
@@ -139,15 +141,15 @@ export interface ColumnEvent<TData = unknown> extends AuEvent<TData> {
   /** Columns that changed. */
   columns: IColumn<TData>[];
   /**
-   * What caused the change, such as `'ui'`, `'api'`, `'columnMenu'`, `'contextMenu'`, or
-   * `'toolPanel'`.
+   * What caused the change, such as `'ui'`, `'api'`, `'columnMenu'`, `'contextMenu'`,
+   * `'toolPanel'`, `'state'` for `api.applyState()`, or `'initialState'`.
    */
   source: string;
 }
 
 /**
- * Column widths changed. `source` is `'ui'`, `'autosize'`, or `'sizeColumnsToFit'`.
- * `api.setColumnWidths()` also reports `'ui'`.
+ * Column widths changed. `source` is `'ui'` for a drag, `'autosize'`, `'sizeColumnsToFit'`, or
+ * `'api'`. Applying state reports `'api'`, `'state'`, or `'initialState'`.
  */
 export interface ColumnResizedEvent<TData = unknown> extends ColumnEvent<TData> {
   /** `false` during a drag, `true` once the change is final. */
@@ -193,7 +195,7 @@ export interface BodyScrollEvent<TData = unknown> extends AuEvent<TData> {
   left: number;
   /** Vertical scroll position in px. */
   top: number;
-  /** Scroll direction. `bodyScrollEnd` always reports `'vertical'`. */
+  /** Direction of the scroll. When both positions changed, `'horizontal'`. */
   direction: 'horizontal' | 'vertical';
 }
 
@@ -231,9 +233,9 @@ export interface RowDataUpdatedEvent<TData = unknown> extends AuEvent<TData> {
   remove?: IRowNode<TData>[];
 }
 
-/** Grid state was applied. */
+/** Part of the state that `api.getState()` returns changed. */
 export interface StateUpdatedEvent<TData = unknown> extends AuEvent<TData> {
-  /** Always `['applyState']`. */
+  /** Parts that changed. A sort change is part of `'columns'`. */
   sources: string[];
 }
 
@@ -241,7 +243,7 @@ export interface StateUpdatedEvent<TData = unknown> extends AuEvent<TData> {
 export interface TooltipEvent<TData = unknown> extends AuEvent<TData> {
   /** Tooltip text. `''` for a tooltip component without text. */
   value: string;
-  /** Cell the tooltip belongs to. `rowPinned` is always `null`. */
+  /** Cell the tooltip belongs to. */
   cell: CellPosition | null;
 }
 
@@ -334,8 +336,8 @@ export interface GridEventMap<TData = unknown> {
   gridSizeChanged: GridSizeChangedEvent<TData>;
 
   /**
-   * Rows were loaded, grouped, filtered, aggregated, or sorted. Expanding a client-side group does
-   * not dispatch it.
+   * Rows were loaded, grouped, filtered, aggregated, sorted, expanded, or collapsed. Expanding and
+   * collapsing client-side rows reports the step `'flatten'`.
    */
   modelUpdated: ModelUpdatedEvent<TData>;
   /** Row data was set or a transaction was applied. Client-side row model only. */
@@ -410,7 +412,7 @@ export interface GridEventMap<TData = unknown> {
   rowValueChanged: RowEvent<TData>;
   /** A paste started, before any cell changes. */
   pasteStart: PasteEvent<TData>;
-  /** A paste finished. Not dispatched when there was no cell to paste into. */
+  /** A paste finished. Follows every `pasteStart`, also when nothing was pasted. */
   pasteEnd: PasteEvent<TData>;
   /** An undo ran. */
   undoPerformed: UndoRedoEvent<TData>;

@@ -54,6 +54,7 @@ Notes:
 socket.on('tick', (rows) => api.applyTransactionAsync({ update: rows }));
 // Cell change flashing:
 // gridOptions: { enableCellChangeFlash: true }
+// Edits and transactions flash only the cells whose value changed.
 ```
 
 ## Editable pivot ("matrix sheet")
@@ -283,7 +284,9 @@ Notes:
 - Measured: 100k rows × 9 columns exports in ~0.8s to a ~4 MB file in Chrome.
 - Unlike CSV there is no formula-injection concern: text lands in the shared
   string table and Excel never parses it as a formula.
-- Group rows are skipped (leaf data only), matching CSV export.
+- Group rows are skipped (leaf data only), matching CSV export. With pivot result
+  columns, the displayed group rows are exported instead, without totals.
+- The infinite and server-side row models export loaded rows only.
 
 ## Sparklines (in-cell visuals)
 
@@ -565,7 +568,8 @@ createGrid(el, {
 });
 // Chevron renders in the first data column; rowGroupOpened fires on toggle.
 // Detail state is keyed by master row id — survives sort/filter/scrolling.
-// Detail DOM unmounts when scrolled out: render from data, don't hold DOM state.
+// A panel is rebuilt when its master row's data changes. The 10 panels that last
+// scrolled out are kept; older ones unmount, so don't rely on DOM state.
 // Detail rows OCCUPY display indices: getDisplayedRowAtIndex / visible-range
 // walks see them. Identify with `node.detail === true` (id `detail-<masterId>`);
 // `node.data` is the MASTER's data by reference — filter detail rows out of
@@ -577,7 +581,7 @@ createGrid(el, {
 
 **Row dragging**: `rowDrag: true` on a column renders a ⠿ handle.
 `rowDragManaged: true` makes the grid reorder its own row order on drop —
-client-side model with no active sort/group (the handle hides otherwise,
+client-side model with no active sort, group or tree data (the handle hides otherwise,
 because a managed drop couldn't be honest about where the row lands).
 Unmanaged: drive your own reorder from `rowDragEnter/Move/Leave/End`
 (payload: `{node, overIndex, overNode, y, vDirection}`). Escape cancels.
@@ -591,7 +595,8 @@ Unmanaged: drive your own reorder from `rowDragEnter/Move/Leave/End`
 
 `colSpan` clips at the pinned-region edge; covered cells render nothing.
 `rowSpan` is render-layer: the cell grows over the rows below (`.au-cell-span`
-paints an opaque background); sorting/filtering recompute spans, so design
+paints an opaque background), as long as its first row is at most 100 rows above
+the rendered ones; sorting/filtering recompute spans, so design
 span groups that survive your grid's interactions.
 
 ## Cell states: marks, grounds and decorations
@@ -658,7 +663,8 @@ supersede each other.
   `unknown`. Entries where `value` equals `from` aren't counted.
 - Each call replaces the whole overlay, and only cells that differ repaint.
 - Cells get the states `pending` and `pending-up` / `-down` / `-same` /
-  `-unknown`. List them in `cellStates` to set their look and priority.
+  `-unknown`. List them in `cellStates` to set their look and priority. If you
+  don't, they rank after your own states.
 - `params.pending` reaches formatters, renderers, class rules and tooltips, so a
   tooltip can show "900 → 990" from `p.pending.from` and `p.pending.value`.
 
@@ -697,8 +703,9 @@ figures for your own UI. It never loads rows: missing ones are reported in
 ## Persisting user layout
 
 ```ts
-// Save (e.g. on gridPreDestroyed or debounced on stateUpdated):
-localStorage.setItem('grid-state', JSON.stringify(api.getState()));
+// Save. stateUpdated fires once per burst of changes, with the changed parts in e.sources:
+api.addEventListener('stateUpdated', () =>
+  localStorage.setItem('grid-state', JSON.stringify(api.getState())));
 // Restore — either at creation:
 createGrid(el, { ...opts, initialState: JSON.parse(saved) });
 // or live:
@@ -748,7 +755,8 @@ your server owns ordering and filtering.
 `endRow` exclusive, always one `cacheBlockSize` apart), `sortModel` is
 `[{ colId, sort: 'asc' | 'desc' }]`, `filterModel` is the same per-column
 map as `api.getFilterModel()`. Report the total via `lastRow` when known
-(else `-1` and the row count grows speculatively); call `fail()` on error.
+(else `-1`: the row count grows until a block comes back short); call `fail()` on
+error, and `api.refreshInfiniteCache()` to try again.
 
 ### When server data changes underneath the cache
 

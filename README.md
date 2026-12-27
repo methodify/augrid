@@ -74,7 +74,7 @@ import { AuGrid, reactComponent } from '@augrid/react';
   `getRowId` diffing, async transaction batching. O(viewport) DOM at any row count —
   measured ~6ms per render pass at 100k rows (see the Benchmark demo; very large
   row counts are being re-measured with a sounder methodology).
-- **Data**: client-side row model (sort → filter → group → aggregate → pivot → flatten) and
+- **Data**: client-side row model (group → filter → aggregate and pivot → sort → flatten) and
   infinite (block-cached server) row model behind one `RowModel` interface.
 - **Columns**: groups, pinning, drag reorder, drag/auto resize, flex, types ladder, state
   persistence, autosize.

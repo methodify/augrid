@@ -22,12 +22,13 @@ export interface GetRowsParams<TData = unknown> {
   filterModel: Record<string, unknown>;
   /**
    * Deliver the block's rows. Pass `lastRow`, the total row count, once you know it. Omit it or
-   * pass `-1` until then.
+   * pass `-1` until then: a block with fewer rows than requested then ends the data.
    */
   success(result: { rowData: TData[]; lastRow?: number }): void;
   /**
-   * Report that the request failed. The block's rows stay blank until `api.purgeInfiniteCache()` or
-   * a new sort or filter reloads the cache.
+   * Report that the request failed. The block's rows stay blank until `api.refreshInfiniteCache()`,
+   * `api.purgeInfiniteCache()`, or a new sort or filter requests them again. On a refresh, the
+   * previous rows stay.
    */
   fail(): void;
 }
@@ -36,7 +37,7 @@ export interface GetRowsParams<TData = unknown> {
 export interface Datasource<TData = unknown> {
   /** Fetch one block of rows, then call `params.success()` or `params.fail()`. */
   getRows(params: GetRowsParams<TData>): void;
-  /** Release the datasource. Not implemented yet. The grid never calls it. */
+  /** Called when the datasource is replaced or the grid is destroyed. */
   destroy?(): void;
 }
 
@@ -49,8 +50,9 @@ export interface RowSelectionOptions<TData = unknown> {
   /** Show a checkbox column. Default: `true` for `'multiRow'`, `false` for `'singleRow'`. */
   checkboxes?: boolean;
   /**
-   * Show a checkbox in the header that selects all filtered rows. `'multiRow'` with a checkbox
-   * column only. It selects rows with the client-side row model only. Default: `true`.
+   * Show a checkbox in the header that selects all filtered rows. Rows that `isRowSelectable`
+   * rejects don't count toward its state. `'multiRow'` with a checkbox column only. Client-side row
+   * model only. Default: `true`.
    */
   headerCheckbox?: boolean;
   /**
@@ -156,7 +158,8 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
   /**
    * Properties for the generated group columns. `cellRenderer` is not supported: use
    * `cellRendererParams.innerRenderer`. With `'multipleColumns'`, `headerName` comes from the
-   * source columns. Changes at runtime apply only when the set of group columns changes.
+   * source columns. When you change it at runtime, a width, sort, or pinning the user set stays
+   * unless the new definition changes that property.
    */
   autoGroupColumnDef?: ColDef<TData>;
   /**
@@ -292,7 +295,8 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
   groupDefaultExpanded?: number;
   /**
    * How groups are shown: in one group column, in one column per group level, or as full-width
-   * rows. Full-width group rows show the key and count, not aggregates. Tree data uses one column
+   * rows. Full-width group rows show the key and count, not aggregates, and their total rows have a
+   * label. Tree data uses one column
    * for `'multipleColumns'`. Default: `'singleColumn'`.
    */
   groupDisplayType?: 'singleColumn' | 'multipleColumns' | 'groupRows';
@@ -321,7 +325,9 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
    */
   pivotMode?: boolean;
   /**
-   * Build the row hierarchy from `getDataPath`. Requires `getDataPath`. Client-side row model only.
+   * Build the row hierarchy from `getDataPath`. Requires `getDataPath`. The aggregate of a parent row
+   * covers its own value and those of all rows below it, each counted once. Client-side row model
+   * only.
    * Default: `false`.
    */
   treeData?: boolean;
@@ -362,8 +368,8 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
 
   /* sorting */
   /**
-   * Key to hold while clicking headers to sort by several columns. `'ctrl'` includes Cmd. Sorting a
-   * focused header from the keyboard always uses Shift. Default: `'shift'`.
+   * Key to hold while clicking headers to sort by several columns. `'ctrl'` includes Cmd. The same
+   * key applies when sorting a focused header with Enter. Default: `'shift'`.
    */
   multiSortKey?: 'shift' | 'ctrl';
   /**
@@ -404,14 +410,11 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
   /** Render all rows, not only the visible ones. Slow with many rows. Default: `false`. */
   suppressRowVirtualisation?: boolean;
   /**
-   * Flash a cell when an edit, paste, fill, undo, or `setDataValue()` changes its value. New
-   * `rowData` and transactions don't flash cells: call `api.flashCells()`. Default: `false`.
+   * Flash a cell when an edit, paste, fill, undo, `setDataValue()`, or a transaction changes its
+   * value. New `rowData` and pinned rows don't flash. Default: `false`.
    */
   enableCellChangeFlash?: boolean;
-  /**
-   * Time in ms before the flash is removed. A value above 700 also needs a longer
-   * `--au-cell-flash-duration`, which sets the length of the animation. Default: `700`.
-   */
+  /** Length of the flash in ms. Default: `700`. */
   cellFlashDuration?: number;
   /** Class names to add to every row, except full-width rows. */
   rowClass?: string | string[];
@@ -458,7 +461,11 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
    * Default: `false`.
    */
   masterDetail?: boolean;
-  /** Renderer for the content of the detail panel. */
+  /**
+   * Renderer for the content of the detail panel. The panel is created again only when the data of
+   * its master row changes, and first through `refresh()` if the renderer has it. The grid keeps the
+   * 10 panels that last scrolled out of view.
+   */
   detailCellRenderer?: CellRendererDef<TData>;
   /** Value passed to the detail renderer as `params.detailParams`. */
   detailCellRendererParams?: unknown;
@@ -473,8 +480,8 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
   /* row dragging */
   /**
    * Let the grid reorder rows when the user drops one. Your `rowData` array is not changed. Works
-   * while no column is sorted or grouped. Don't combine it with a filter, tree data, or pagination:
-   * the row can land in the wrong place. Client-side row model only. Default: `false`.
+   * while no column is sorted or grouped. It also works with a filter and with pagination, but not
+   * with tree data. Client-side row model only. Default: `false`.
    */
   rowDragManaged?: boolean;
   /** Return the label shown next to the pointer during a row drag. Default: `'1 row'`. */
@@ -484,8 +491,8 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
   /** Include column headers when copying. Default: `false`. */
   copyHeadersToClipboard?: boolean;
   /**
-   * Text between cells when copying and pasting. Values that contain it are not quoted. Tabs and
-   * line breaks in values always become spaces. Default: `'\t'`.
+   * Text between cells when copying and pasting. A value that contains it or a
+   * line break is quoted, as spreadsheets do, and quoted values are read back as one cell. Default: `'\t'`.
    */
   clipboardDelimiter?: string;
   /** Turn off pasting. Default: `false`. */
@@ -559,8 +566,8 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
 
   /* state */
   /**
-   * State to restore when the grid is created. Only `columns`, `filter`, and `expandedGroups` are
-   * implemented. For the rest, call `api.applyState()` after creation.
+   * State to restore when the grid is created, as returned by `api.getState()`. The expanded groups
+   * and the page apply when the first rows arrive.
    */
   initialState?: GridState;
 

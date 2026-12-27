@@ -37,7 +37,8 @@ export interface CellStateDef {
 /**
  * Cell states by name. Key order is priority: when a cell has several states, the first listed
  * state that defines a property supplies it. Every state stays on the element in `data-au-state`,
- * including names not listed here.
+ * including names not listed here. The built-in looks of the `pending` states rank after every state
+ * you list.
  */
 export type CellStateDefs = Record<string, CellStateDef>;
 
