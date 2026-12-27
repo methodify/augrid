@@ -1,3 +1,5 @@
+'use client';
+
 /**
  * React implementation of the core FrameworkAdapter contract.
  *
