@@ -502,6 +502,11 @@ export interface GridApi<TData = unknown> {
   redrawRows(params?: { rowNodes?: IRowNode<TData>[] }): void;
   /** Rebuild the column headers. */
   refreshHeader(): void;
+  /**
+   * Work out every row's height again. Call it when something that `getRowHeight` reads outside the
+   * row's data has changed. No effect on the infinite row model.
+   */
+  resetRowHeights(): void;
   /** Flash rendered cells. Without params, all of them flash. Pinned rows don't flash. */
   flashCells(params?: { rowNodes?: IRowNode<TData>[]; colIds?: string[] }): void;
   /** Return the displayed indexes of the first and last rendered rows, including the row buffer. */

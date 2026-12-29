@@ -109,6 +109,8 @@ To refresh only the groups you changed, make one call for each with its `groupKe
 
 Pending values affect only what cells show. Sorting, filtering, group totals, range totals, copying, export, and `getState()` keep using the stored values. If a total should move too, include an entry for the total's cell.
 
+If a pending value arrives while its cell is being edited, the editor stays open with what the person typed. The cell shows the pending value when the editor closes.
+
 If someone edits a cell that has a pending value, the editor opens on the pending one. The `oldValue` in the request is still the stored one.
 
 ## Next

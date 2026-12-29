@@ -38,6 +38,17 @@ export class TooltipService implements ITooltipService {
   /** "rowPinned:rowIndex:colId" of the cell currently pending or shown. */
   private currentKey: string | null = null;
   private shown = false;
+  /** What the open tooltip was built from. */
+  private source: {
+    cellEl: HTMLElement;
+    rowIndex: number;
+    colId: string;
+    rowPinned: RowPinnedPosition;
+    node: ResolvedTip<any>['node'];
+    version: number;
+    tip: string | null;
+    value: unknown;
+  } | null = null;
   /** Pointer is currently over the tooltip element (tooltipInteraction). */
   private tipHovered = false;
   /** Unmount hook for mounted component content (framework or class). */
@@ -66,6 +77,33 @@ export class TooltipService implements ITooltipService {
 
   onLeaveGrid(): void {
     this.hide();
+  }
+
+  dismiss(): void {
+    // Keeping the key makes further mouseovers inside this cell do nothing.
+    const key = this.currentKey;
+    this.doHide();
+    this.currentKey = key;
+  }
+
+  onRender(): void {
+    const s = this.source;
+    if (!s) return;
+    const now = this.resolve(s.rowIndex, s.colId, s.rowPinned);
+    // Another row has taken the place, or there is nothing left to say.
+    if (!now || now.node.id !== s.node.id || !s.cellEl.isConnected) {
+      this.doHide();
+      return;
+    }
+    if (
+      now.node === s.node &&
+      now.node.__version === s.version &&
+      now.tip === s.tip &&
+      Object.is(this.shownValue(now.node, now.column).value, s.value)
+    ) {
+      return;
+    }
+    this.fill(s.cellEl, s.rowIndex, s.colId, s.rowPinned, now);
   }
 
   destroy(): void {
@@ -158,51 +196,10 @@ export class TooltipService implements ITooltipService {
       });
     }
 
-    this.clearContent();
-    const colDef = resolved.column.getColDef();
-    const comp = colDef.tooltipComponent;
-    if (comp) {
-      const params: TooltipCompParams<any> = {
-        api: this.ctx.api,
-        context: this.ctx.options.get('context'),
-        data: resolved.node.data,
-        node: resolved.node,
-        column: resolved.column as unknown as IColumn<any>,
-        colDef,
-        ...this.shownValue(resolved.node, resolved.column),
-        tip: resolved.tip,
-        rowIndex,
-      };
-      if (typeof comp === 'object' && '__frameworkComponent' in comp) {
-        if (this.ctx.frameworkAdapter) {
-          this.compCleanup = this.ctx.frameworkAdapter.render(
-            comp.__frameworkComponent,
-            params as unknown as Record<string, unknown>,
-            this.el,
-          );
-        }
-      } else {
-        const inst = new (comp as new () => TooltipComp<any>)();
-        this.el.appendChild(inst.init(params));
-        this.compCleanup = () => inst.destroy?.();
-      }
-    } else {
-      this.el.textContent = resolved.tip!;
-    }
     carryTheme(this.ctx.renderer.eRoot, this.el);
     this.el.style.pointerEvents = this.ctx.options.is('tooltipInteraction') ? 'auto' : '';
     if (!this.el.parentNode) document.body.appendChild(this.el);
-
-    // Position below-left of the cell, clamped to the viewport.
-    const rect = cellEl.getBoundingClientRect();
-    const width = this.el.offsetWidth;
-    const height = this.el.offsetHeight;
-    let left = rect.left;
-    let top = rect.bottom + 4;
-    if (left + width > window.innerWidth) left = Math.max(0, window.innerWidth - width - 4);
-    if (top + height > window.innerHeight) top = Math.max(0, rect.top - height - 4);
-    this.el.style.left = `${left}px`;
-    this.el.style.top = `${top}px`;
+    this.fill(cellEl, rowIndex, colId, rowPinned, resolved);
 
     this.shown = true;
     this.ctx.events.dispatch({
@@ -212,6 +209,62 @@ export class TooltipService implements ITooltipService {
       value: resolved.tip ?? '',
       cell: { rowIndex, colId, rowPinned },
     });
+  }
+
+  /** Build the content and place it by the cell. */
+  private fill(
+    cellEl: HTMLElement,
+    rowIndex: number,
+    colId: string,
+    rowPinned: RowPinnedPosition,
+    resolved: ResolvedTip<any>,
+  ): void {
+    const el = this.el!;
+    this.clearContent();
+    const { node, tip } = resolved;
+    const shown = this.shownValue(node, resolved.column);
+    this.source = { cellEl, rowIndex, colId, rowPinned, node, version: node.__version, tip, value: shown.value };
+    const colDef = resolved.column.getColDef();
+    const comp = colDef.tooltipComponent;
+    if (comp) {
+      const params: TooltipCompParams<any> = {
+        api: this.ctx.api,
+        context: this.ctx.options.get('context'),
+        data: node.data,
+        node,
+        column: resolved.column as unknown as IColumn<any>,
+        colDef,
+        ...shown,
+        tip,
+        rowIndex,
+      };
+      if (typeof comp === 'object' && '__frameworkComponent' in comp) {
+        if (this.ctx.frameworkAdapter) {
+          this.compCleanup = this.ctx.frameworkAdapter.render(
+            comp.__frameworkComponent,
+            params as unknown as Record<string, unknown>,
+            el,
+          );
+        }
+      } else {
+        const inst = new (comp as new () => TooltipComp<any>)();
+        el.appendChild(inst.init(params));
+        this.compCleanup = () => inst.destroy?.();
+      }
+    } else {
+      el.textContent = tip!;
+    }
+
+    // Position below-left of the cell, clamped to the viewport.
+    const rect = cellEl.getBoundingClientRect();
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
+    let left = rect.left;
+    let top = rect.bottom + 4;
+    if (left + width > window.innerWidth) left = Math.max(0, window.innerWidth - width - 4);
+    if (top + height > window.innerHeight) top = Math.max(0, rect.top - height - 4);
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
   }
 
   private hide(): void {
@@ -249,6 +302,7 @@ export class TooltipService implements ITooltipService {
     this.tipHovered = false;
     if (this.shown) {
       this.shown = false;
+      this.source = null;
       this.clearContent();
       this.el?.remove();
       this.ctx.events.dispatch({

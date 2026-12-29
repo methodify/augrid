@@ -238,7 +238,8 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
   rowHeight?: number;
   /**
    * Return a row's height in px, or `null` for the default. Also called for detail rows, but not
-   * for pinned rows. Client-side row model only.
+   * for pinned rows. On the server-side row model, rows that haven't loaded have no `data`, and one
+   * answer sets the height of all such rows under a parent. No effect on the infinite row model.
    */
   getRowHeight?: (params: { node: IRowNode<TData>; data: TData | undefined }) => number | null;
   /**

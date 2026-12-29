@@ -260,6 +260,10 @@ export interface ITooltipService {
   /** Delegated mouseover entry from renderer. */
   onCellMouseOver(cellEl: HTMLElement, rowIndex: number, colId: string, rowPinned?: RowPinnedPosition): void;
   onLeaveGrid(): void;
+  /** Close at once. The same cell shows its tooltip again only after the pointer has left it. */
+  dismiss(): void;
+  /** After a render: follow the open tooltip's cell, or close with it. */
+  onRender(): void;
   destroy(): void;
 }
 

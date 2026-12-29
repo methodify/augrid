@@ -45,6 +45,7 @@ export class MenuPopup<TData = unknown> {
   open(items: ResolvedMenuItem<TData>[], x: number, y: number): boolean {
     if (items.length === 0) return false;
     if (this.isOpen()) this.close(false);
+    this.ctx.tooltips?.dismiss();
     this.openMenu(items, x, y, 0);
     this.installGlobalListeners();
     this.focusItem(this.stack[0]!, 1);

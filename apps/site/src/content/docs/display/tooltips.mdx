@@ -83,9 +83,15 @@ The text from `tooltipField` or `tooltipValueGetter` arrives as `tip`. It also d
 
 `tooltipShowDelay` is the time in milliseconds that the pointer must rest on a cell. The default is 600. It applies to the whole grid.
 
+## When a tooltip closes
+
+A tooltip closes when the pointer leaves its cell, and also when the person presses a mouse button or a key in the grid, opens a menu, or starts to edit. It doesn't come back until the pointer leaves the cell and returns.
+
+If the cell's row or pending value changes while the tooltip is open, the grid reads the text again and builds your component anew. If there is no text now, or another row has moved into that place, the tooltip closes.
+
 ## Keep a card open for links and buttons
 
-A tooltip closes when the pointer leaves its cell. To let people move into it, set `tooltipInteraction`. The tooltip then stays open while the pointer is over it:
+To let people move the pointer into a tooltip, set `tooltipInteraction`. The tooltip then stays open while the pointer is over it:
 
 ```ts
 import type { TooltipComp } from '@augrid/core';

@@ -61,7 +61,7 @@ Both need [`getRowId`](/docs/reference/grid-options/#getRowId) to work well. Wit
 | `comparator`, `valueGetter` | Each comparison when you sort by the column |
 | `valueGetter` | Also each row when you filter or total the column, and each cell when it is painted |
 | `valueFormatter` | Each painted cell, and every row when someone types in the quick filter |
-| `getRowHeight` | Every displayed row, each time the list changes |
+| `getRowHeight` | Every displayed row, each time the list changes. On the server-side model, every loaded one |
 | `cellClass`, `cellStyle`, `cellState`, `cellRenderer` | Each painted cell |
 
 Create formatters such as `Intl.NumberFormat` once, outside the callback:

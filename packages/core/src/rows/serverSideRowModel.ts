@@ -1,6 +1,7 @@
 import type { GridContext } from '../context.js';
 import type { IRowModel } from './rowModel.js';
 import { RowNode } from './rowNode.js';
+import { binarySearchLE } from '../utils/general.js';
 import type {
   GroupKey,
   ServerSideBlockRef,
@@ -66,6 +67,9 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
   /** Flattened display slots; rebuilt on structural change. */
   private slots: Slot<TData>[] = [];
   private slotsDirty = true;
+  /** Top of each slot, then the total height. Null while every row has the default height. */
+  private tops: Float64Array | null = null;
+  private topsDirty = true;
   private generation = 0;
   private started = false;
   private anyLoaded = false;
@@ -182,11 +186,81 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
   /* -------------------------------------------------------------- flattening */
 
   private ensureSlots(): void {
-    if (!this.slotsDirty) return;
-    this.slotsDirty = false;
-    this.slots = [];
-    const root = this.stores.get(pathKey([]));
-    if (root) this.appendStore(root);
+    if (!this.slotsDirty && !this.topsDirty) return;
+    const { slots, tops } = this;
+    if (this.slotsDirty) {
+      this.slotsDirty = false;
+      this.slots = [];
+      const root = this.stores.get(pathKey([]));
+      if (root) this.appendStore(root);
+    }
+    this.topsDirty = false;
+    this.layOut();
+    if (tops && this.tops) this.holdPosition(slots, tops, this.tops);
+  }
+
+  /** Loaded rows are asked for their height. The rest of a store shares one estimate. */
+  private layOut(): void {
+    const getRowHeight = this.ctx.options.get('getRowHeight');
+    this.tops = null;
+    if (!getRowHeight) return;
+    const { slots } = this;
+    const def = this.rowH();
+    const estimates = new Map<SSStore<TData>, number>();
+    const tops = new Float64Array(slots.length + 1);
+    let y = 0;
+    for (let i = 0; i < slots.length; i++) {
+      const { store, childIdx } = slots[i]!;
+      const node = this.loadedNode(store, childIdx);
+      let h: number | undefined;
+      if (node) {
+        node.rowIndex = i;
+        h = getRowHeight({ node, data: node.data }) ?? def;
+        node.rowHeight = h;
+        node.rowTop = y;
+      } else {
+        h = estimates.get(store);
+        if (h === undefined) {
+          h = getRowHeight({ node: this.createPlaceholder(store, childIdx), data: undefined }) ?? def;
+          estimates.set(store, h);
+        }
+      }
+      tops[i] = y;
+      y += h;
+    }
+    tops[slots.length] = y;
+    this.tops = tops;
+  }
+
+  /**
+   * Rows that load above the view replace an estimate with their real height.
+   * Scroll by the difference, so that what the user is looking at stays put:
+   * the focused row if only heights changed, else the first row in view (rows
+   * may have been added between it and the focus).
+   */
+  private holdPosition(oldSlots: Slot<TData>[], oldTops: Float64Array, tops: Float64Array): void {
+    const { renderer, focus } = this.ctx;
+    const scroll = renderer.getScroll().top;
+    if (scroll <= 0 || oldSlots.length === 0) return;
+    let i = binarySearchLE(oldTops.subarray(0, oldSlots.length), scroll);
+    const focused = focus?.getFocusedCell();
+    if (
+      focused && !focused.rowPinned && oldSlots.length === this.slots.length &&
+      focused.rowIndex > i && focused.rowIndex < oldSlots.length &&
+      oldTops[focused.rowIndex]! < scroll + renderer.getViewportSize().height
+    ) {
+      i = focused.rowIndex;
+    }
+    const anchor = oldSlots[i]!;
+    const same = (s: Slot<TData> | undefined): boolean => s?.store === anchor.store && s.childIdx === anchor.childIdx;
+    const at = same(this.slots[i]) ? i : this.slots.findIndex(same);
+    if (at < 0) return;
+    renderer.holdRows(tops[at]! - oldTops[i]!, tops[this.slots.length]!);
+  }
+
+  resetRowHeights(): void {
+    this.topsDirty = true;
+    this.ctx.scheduleRender();
   }
 
   private appendStore(store: SSStore<TData>): void {
@@ -242,8 +316,8 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
     }
     if (node) {
       node.rowIndex = index;
-      node.rowHeight = this.rowH(); // tracks runtime rowHeight/theme changes
-      node.rowTop = index * node.rowHeight;
+      node.rowHeight = this.getRowHeightAt(index); // tracks runtime rowHeight/theme changes
+      node.rowTop = this.getRowTop(index);
     }
     return node;
   }
@@ -282,20 +356,25 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
   /* --------------------------------------------------------------- geometry */
 
   getTotalHeight(): number {
-    return this.getRowCount() * this.rowH();
+    const count = this.getRowCount();
+    return this.tops ? this.tops[count]! : count * this.rowH();
   }
 
   getRowTop(index: number): number {
-    return index * this.rowH();
+    this.ensureSlots();
+    return this.tops ? (this.tops[index] ?? 0) : index * this.rowH();
   }
 
-  getRowHeightAt(_index: number): number {
-    return this.rowH();
+  getRowHeightAt(index: number): number {
+    this.ensureSlots();
+    const { tops } = this;
+    return tops && index >= 0 && index < tops.length - 1 ? tops[index + 1]! - tops[index]! : this.rowH();
   }
 
   getRowIndexAtPixel(y: number): number {
     const count = this.getRowCount();
     if (count <= 0) return 0;
+    if (this.tops) return binarySearchLE(this.tops.subarray(0, count), y);
     return Math.max(0, Math.min(count - 1, Math.floor(y / this.rowH())));
   }
 
@@ -345,7 +424,12 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
     this.dispatchModelUpdated();
   }
 
-  onRowDataPatched(): void {
+  onRowDataPatched(nodes: RowNode<TData>[]): void {
+    const getRowHeight = this.ctx.options.get('getRowHeight');
+    // A paste patches many rows one by one: lay out again only for a new height.
+    if (getRowHeight && nodes.some((node) => (getRowHeight({ node, data: node.data }) ?? this.rowH()) !== node.rowHeight)) {
+      this.topsDirty = true;
+    }
     this.ctx.scheduleRender();
   }
 
@@ -358,6 +442,7 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
   }
 
   refreshModel(): void {
+    this.topsDirty = true; // getRowHeight may have changed
     // The server computes the rows, so there is no pipeline to run. New row
     // group or value columns do change what to ask it for.
     if (this.started && this.recordColumns()) this.purgeAll();

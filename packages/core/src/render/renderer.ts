@@ -29,6 +29,7 @@ interface CellHit<TData> {
 type RowSpanParams<TData> = Parameters<NonNullable<ColDef<TData>['rowSpan']>>[0];
 
 /** Shared immutable empty list (avoids a per-frame allocation). */
+const MODIFIER_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph']);
 const EMPTY_NODES: never[] = [];
 
 /** How far above the window a rowSpan cell that reaches into it is looked for. */
@@ -362,6 +363,13 @@ export class GridRenderer<TData = unknown> {
       this.ctx.focus?.onKeyDown(e);
     });
 
+    // Captured, so that a handler that stops the event doesn't keep the tooltip open.
+    const closeTooltip = (e: Event): void => {
+      if (!MODIFIER_KEYS.has((e as KeyboardEvent).key)) this.ctx.tooltips?.dismiss();
+    };
+    this.eRoot.addEventListener('mousedown', closeTooltip, true);
+    this.eRoot.addEventListener('keydown', closeTooltip, true);
+
     // Delegated mouse events
     this.eRoot.addEventListener('mousedown', (e) => this.onMouseDown(e));
     this.eRoot.addEventListener('click', (e) => this.onClick(e));
@@ -623,7 +631,7 @@ export class GridRenderer<TData = unknown> {
       const rowIdx = rowEl ? Number(rowEl.getAttribute('data-au-row-index')) : -1;
       if (cellEl && rowIdx >= 0) {
         this.ctx.tooltips.onCellMouseOver(cellEl, rowIdx, cellEl.getAttribute('data-au-col')!, hit?.rowPinned ?? null);
-      }
+      } else this.ctx.tooltips.onLeaveGrid(); // onto a header, a menu, or empty space
     }
   }
 
@@ -829,6 +837,7 @@ export class GridRenderer<TData = unknown> {
       pinnedBottomHeight: this.pinnedBottomHeight,
     });
     ctx.statusBar?.onRender();
+    ctx.tooltips?.onRender();
 
     // overlays
     this.updateOverlay(rowCount);
@@ -1222,6 +1231,15 @@ export class GridRenderer<TData = unknown> {
       this.eBodyCenterVp.scrollTop = newTop;
       this.schedule();
     }
+  }
+
+  /** The rows above the view changed height by `delta`: keep the same rows in view. */
+  holdRows(delta: number, totalHeight: number): void {
+    const top = clamp(this.scrollTop + delta, 0, Math.max(0, totalHeight - this.viewportHeight));
+    if (top === this.scrollTop) return;
+    this.scrollTop = top;
+    this.eCenterSpacer.style.height = `${Math.max(totalHeight, 1)}px`; // as in ensureIndexVisible()
+    this.eBodyCenterVp.scrollTop = top;
   }
 
   ensureColumnVisible(colId: string): void {

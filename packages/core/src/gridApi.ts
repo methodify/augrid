@@ -341,6 +341,11 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
       if (params?.rowNodes) ctx.renderer.redrawRows(new Set(params.rowNodes.map((n) => n.id)));
       else ctx.renderer.redrawAll();
     },
+    resetRowHeights() {
+      ctx.rowModel.resetRowHeights?.();
+      ctx.renderer.resetMeasuredHeights();
+      ctx.scheduleRender();
+    },
     refreshHeader() {
       ctx.renderer.markHeaderDirty();
       ctx.scheduleRender();

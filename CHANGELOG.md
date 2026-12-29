@@ -5,6 +5,17 @@ All notable changes to AuGrid will be documented in this file. Versions follow
 
 ## Unreleased
 
+- `getRowHeight` works on the server-side row model, for group rows and leaf rows. Rows that
+  haven't loaded use one estimate per parent, and the rows in view stay in place when real
+  heights replace it. **Behaviour change:** if you set `getRowHeight` there, it now has an
+  effect, and it is called without `data` for rows that haven't loaded.
+- `api.resetRowHeights()` works out row heights again when `getRowHeight` depends on
+  something outside the row.
+- Fixed: a pending value, or `refreshCells()`, that arrived during an edit took the focus and
+  caret from the open editor.
+- Fixed: a tooltip stayed open over the grid after a click, a key press, or an opened menu, and
+  when the pointer moved to a header. It also kept its old text after the cell changed. It now
+  closes, or reads the new value.
 - New READMEs for both packages, with samples that run as they are.
 
 ## 0.14.2 — 2026-12-27

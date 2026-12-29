@@ -167,10 +167,22 @@ onCellEditRequest: async (e) => {
 
 `e.pivot.getLeafRows()` returns only the leaf rows that are loaded, so let your server divide the value. For leaf rows, add `readOnlyEdit: true` to get the same event. Without it, the grid changes the row it holds. See [Server write-back](/docs/editing/write-back/).
 
+## Give rows different heights
+
+[`getRowHeight`](/docs/reference/grid-options/#getRowHeight) sets the height of group rows and leaf rows. A row that hasn't loaded has no `data` yet, so return your best estimate for it:
+
+```ts options
+getRowHeight: ({ data }) => (data?.notes ? 52 : 32),
+```
+
+The grid asks once per parent about rows that haven't loaded, and uses that answer for all of them. When a block above the view loads with other heights, the grid adjusts the scroll position, so the rows on screen stay where they are.
+
+The height follows the row's data. If it also depends on something else, such as a setting in your page, call `api.resetRowHeights()` when that changes.
+
 ## Limits
 
 - **No pivoting.** With `pivotMode` on, the grid shows the groups without their values.
-- **One row height.** `getRowHeight` and `autoHeight` have no effect.
+- **No `autoHeight`.** Set heights with `getRowHeight`.
 - `groupDefaultExpanded`, `expandAll()`, total rows, pinned rows, detail panels, pages, and transactions don't work here. To open a group from code, call `node.setExpanded(true)` once it has loaded.
 
 ## Next

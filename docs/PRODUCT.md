@@ -162,7 +162,7 @@ reports partial results instead of loading missing rows.
 
 ### v1.x roadmap (documented, not built now)
 
-Row dragging to external targets; variable row heights and pivot columns on the server-side
+Row dragging to external targets; pivot columns on the server-side
 row model; integrated charts; Angular, Vue, Svelte wrappers; RTL; localization bundles.
 
 ## Quality bars (v1 exit criteria)

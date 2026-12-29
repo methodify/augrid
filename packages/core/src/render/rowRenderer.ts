@@ -741,7 +741,8 @@ export class CellCtrl<TData> {
   /** Force full re-render next update. */
   invalidate(): void {
     this.dirty = true;
-    this.lastContentKey = '';
+    // An open editor stays in the cell: rebuilding it would take the focus and caret.
+    if (this.lastContentKey !== '__editor') this.lastContentKey = '';
     this.lastLeft = -1;
     this.lastWidth = -1;
     this.lastColIndex = -1;

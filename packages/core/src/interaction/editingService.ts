@@ -182,6 +182,7 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
       }
       if (started.length === 0) return false;
       this.cells = started;
+      this.ctx.tooltips?.dismiss();
       this.fullRow = true;
       this.focusColId = colId;
       for (const st of started) this.dispatchCellEditingEvent('cellEditingStarted', st, event);
@@ -201,6 +202,7 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
     const st = this.createCellState(node, column, key ?? null);
     if (!st) return false;
     this.cells = [st];
+    this.ctx.tooltips?.dismiss();
     this.fullRow = false;
     this.focusColId = colId;
     this.dispatchCellEditingEvent('cellEditingStarted', st, event);
