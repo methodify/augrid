@@ -61,7 +61,7 @@ import { AuGrid, reactComponent } from '@augrid/react';
 | | Typical enterprise grid | AuGrid |
 |---|---|---|
 | Pivoting, ranges, clipboard, grouping, tree data | Paid tier ($1k+/dev/yr) | **Free, MIT** |
-| Core bundle (min+gzip) | 200–300 kB+ | **~89 kB** |
+| Core bundle (min+gzip) | 200–300 kB+ | **~90 kB** |
 | Runtime dependencies | — | **Zero** |
 | Server write-back editing | possible | **first-class** (`readOnlyEdit` + `cellEditRequest` on every edit/paste/fill) |
 | Web component | rare | **`<au-grid>`** |

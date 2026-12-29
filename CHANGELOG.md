@@ -3,7 +3,7 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
-## Unreleased
+## 0.15.0 — 2026-12-29
 
 - `getRowHeight` works on the server-side row model, for group rows and leaf rows. Rows that
   haven't loaded use one estimate per parent, and the rows in view stay in place when real

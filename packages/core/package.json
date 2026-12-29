@@ -1,6 +1,6 @@
 {
   "name": "@augrid/core",
-  "version": "0.14.2",
+  "version": "0.15.0",
   "description": "Free, MIT-licensed data grid with grouping, pivoting, range selection, editing, and Excel export. No dependencies, works with any framework.",
   "license": "MIT",
   "type": "module",
