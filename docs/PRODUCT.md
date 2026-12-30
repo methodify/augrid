@@ -26,7 +26,7 @@ without the accumulated API sprawl, licensing complexity, or bundle weight.
   O(visible) DOM. Every feature must state its performance cost; nothing degrades the
   scroll path.
 - **Framework-agnostic core, first-class wrappers.** Zero-dependency TypeScript core that
-  renders its own DOM. A `<au-grid>` custom element and a React wrapper ship in v1.
+  renders its own DOM. A `<au-grid>` custom element and a React wrapper ship with it.
 - **One coherent API.** Declarative `GridOptions` in, imperative `GridApi` out, events
   throughout. No parallel legacy APIs.
 - **Everything is free.** Pivoting, range selection, clipboard, tree data — features the
@@ -36,7 +36,7 @@ without the accumulated API sprawl, licensing complexity, or bundle weight.
 
 ## Feature scope
 
-### v1 (this build)
+### The first release
 
 **Columns**: column defs with defaults ladder (grid default → type → per-column), column groups
 (multi-row headers), pinning left/right, drag reorder, drag resize + autosize (fit content /
@@ -83,7 +83,7 @@ paste + fill respect editability.
 range→range, fires cancellable events for write-back interception.
 
 **Rendering**: DOM row + column virtualization with element recycling; pinned rows (top/bottom);
-row spanning n/a in v1 (roadmap); cell renderers (string, DOM, framework component via
+row and column spanning; cell renderers (string, DOM, framework component via
 wrapper); `cellClass`/`cellStyle`/`cellClassRules`; row class rules; tooltips; value change
 flash animation; loading overlay, no-rows overlay; auto row height opt-in per column.
 
@@ -98,7 +98,7 @@ zero mandatory CSS import; overridable via parts/classes.
 
 **Export**: CSV export (visible or all columns, respects value formatters).
 
-**State & events**: `getState()`/`setState()` for column order/width/visibility/pinning, sort,
+**State & events**: `getState()`/`applyState()` for column order/width/visibility/pinning, sort,
 filter, group, pivot; comprehensive event stream (~60 events) with typed payloads.
 
 **Wrappers**: `<au-grid>` custom element; `@augrid/react` — `<AuGrid>` component with typed
@@ -106,7 +106,7 @@ props, React component cell renderers/editors rendered via portals, stable API r
 
 **Pagination**: client-side pagination as a display mode over the pipeline output.
 
-### Shipped post-v1 (in main, see CHANGELOG)
+### Added since
 
 **Pivot write-back**: editable pivot/aggregate cells — commits are always event-routed
 (`cellEditRequest` with `PivotCellContext`: rowKeys × pivotKeys × valueColId +
@@ -143,7 +143,8 @@ server-computed aggregates at every grain, group-row write-back event-routed wit
 the raw key path, in-place store refresh with a completion result
 (`refreshServerSideStore`).
 
-**Master/detail, row dragging, cell spanning**: see the recipes.
+**Master/detail**: a row opens to a full-width panel. **Row dragging**: the grid reorders its own
+rows, or reports the drag. **Cell spanning**: across columns or down rows.
 
 **Cell states**: `colDef.cellState` names states per cell; the `cellStates` registry gives
 each a mark, ground, hatch, underline, corner flag or text color, with key order as
@@ -160,20 +161,20 @@ and saved state keep using stored values.
 **Status bar** (`statusBar`): selection summary with host slots; `getRangeSummary()`
 reports partial results instead of loading missing rows.
 
-### v1.x roadmap (documented, not built now)
+### Not built
 
 Row dragging to external targets; pivot columns on the server-side
 row model; integrated charts; Angular, Vue, Svelte wrappers; RTL; localization bundles.
 
-## Quality bars (v1 exit criteria)
+## Quality bars
 
 - 1M-row client-side model: smooth wheel scroll, < 16ms average frame during scroll.
 - 100k rows: sort < 120ms, filter < 80ms, group+aggregate < 250ms (M-class laptop).
 - Initial render (100 cols × 100k rows) < 250ms after data set.
 - Core bundle < 120kB min+gzip (typical commercial grid cores: 200–300kB+).
 - Zero runtime dependencies in core.
-- Unit test suite over the entire pipeline + interaction logic; demo app exercising every
-  feature; benchmark harness in-repo.
+- Unit test suite over the entire pipeline + interaction logic; live examples and
+  demos of the features on augrid.dev, one of them a scroll benchmark.
 
 ## Why we win vs the incumbents
 

@@ -126,13 +126,53 @@ The built-in tooltip is dark in the light scheme, and light in the dark scheme. 
 
 For anything else, style the class `au-tooltip`, or the content of your component. The grid adds tooltips to the end of `<body>`, so that they can extend past its edge. A selector that starts from the grid or its container doesn't match them.
 
+## Open a card of your own
+
+To decide yourself when a card opens and where it goes, listen to `cellMouseOver` and `cellMouseOut`. Each fires once as the pointer enters or leaves a cell, whether or not the column has a tooltip.
+
+```ts
+const card = document.createElement('div');
+card.className = 'my-card';
+document.body.append(card);
+
+function showCard(text: string, element: Element) {
+  const { left, bottom } = element.getBoundingClientRect();
+  card.textContent = text;
+  card.style.cssText = `position: fixed; left: ${left}px; top: ${bottom}px`;
+}
+
+api.addEventListener('cellMouseOver', (e) => {
+  const cell = (e.event?.target as Element | null)?.closest('[data-au-col]');
+  if (cell && e.data?.notes) showCard(e.data.notes, cell);
+});
+api.addEventListener('cellMouseOut', () => (card.style.display = 'none'));
+
+// Headers have no such events. Listen on the grid's container, and read the column from the element.
+host.addEventListener('pointerover', (e) => {
+  const header = (e.target as Element).closest('[data-au-header-col]');
+  if (header) showCard(`Column ${header.getAttribute('data-au-header-col')}`, header);
+});
+host.addEventListener('pointerout', (e) => {
+  if ((e.target as Element).closest('[data-au-header-col]')) card.style.display = 'none';
+});
+```
+
+You can rely on these attributes in your own listeners and tests:
+
+| Element | Attributes |
+| --- | --- |
+| Cell, `.au-cell` | `data-au-col`: the column's id |
+| Row | `data-au-row-id`: the row's id. `data-au-row-index`: its position in the displayed rows |
+| Header cell, `.au-header-cell` | `data-au-header-col`: the column's id |
+
+Read them each time. The grid reuses row elements as you scroll, so an element that you keep soon stands for another row. With pinned columns, one row has up to three elements with the same `data-au-row-id`.
+
 ## Limits
 
 - Tooltips need a pointer that can hover. Keyboard focus doesn't open them, so never make one the only place to find something.
 - In a column with a series [sparkline](/docs/display/sparklines/), the point readout takes the place of the tooltip. Set `suppressInteraction: true` on the sparkline to get the tooltip back. Columns with `bar`, `bullet`, or `delta` show tooltips as usual.
 - In group rows, `data` is undefined and `value` is the aggregated value. `tooltipField` finds no text there.
 
-If you need a card that you open and place yourself, listen to `cellMouseOver` and `cellMouseOut`. They fire whether or not the column has a tooltip.
 
 ## Next
 

@@ -1,17 +1,21 @@
 /**
  * Checks the packages as npm would serve them: packs both, unpacks them into a scratch project, then
- * looks at the files, imports them in Node without a DOM, and compiles a small consumer against
- * their types. Run `pnpm build` first.
+ * looks at the files, imports them in Node without a DOM, compiles a small consumer against their
+ * types, and bundles all of core to check its size. Run `pnpm build` first.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { build } from 'vite';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'augrid-package-'));
 const problems = [];
+/** The README says about 90 kB. If a feature is worth more, change both. */
+const MAX_CORE_KB = 100;
 const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 try {
@@ -24,7 +28,7 @@ try {
     const tarball = readdirSync(dir).find((f) => f.startsWith(`augrid-${name}-`));
     run('tar', ['xzf', join(dir, tarball), '--strip-components=1', '-C', to], dir);
     manifests[name] = JSON.parse(readFileSync(join(to, 'package.json'), 'utf8'));
-    const files = readdirSync(to, { recursive: true }).map(String);
+    const files = run('tar', ['tzf', join(dir, tarball)], dir).trim().split('\n').map((f) => f.replace('package/', ''));
     for (const f of files) if (/\.test\.|\.map$|dist.test(.|$)/.test(f)) problems.push(`${name} ships ${f}`);
     if (!files.includes('README.md')) problems.push(`${name} has no README`);
     console.log(`@augrid/${name} ${manifests[name].version}: ${files.length} files`);
@@ -66,6 +70,22 @@ export const wrong: ColDef<Row> = { width: 'wide' };`,
   );
   const flags = '--noEmit --strict --jsx react-jsx --module esnext --target es2022 --moduleResolution bundler --lib es2022,dom,dom.iterable';
   run(join(root, 'node_modules/.bin/tsc'), [...flags.split(' '), 'app.tsx'], dir);
+
+  // Everything core exports, minified and compressed: the most it can add to an application.
+  const { output } = await build({
+    root: dir,
+    configFile: false,
+    logLevel: 'error',
+    build: {
+      write: false,
+      target: 'esnext', // An older target adds code for old browsers.
+      // Not library mode, which leaves the whitespace in.
+      rollupOptions: { input: join(dir, 'node_modules/@augrid/core/dist/index.js'), preserveEntrySignatures: 'strict' },
+    },
+  });
+  const kB = gzipSync(output[0].code).length / 1000;
+  console.log(`core bundle: ${kB.toFixed(1)} kB min+gzip`);
+  if (kB > MAX_CORE_KB) problems.push(`The core bundle is ${kB.toFixed(1)} kB, over the limit of ${MAX_CORE_KB} kB`);
 } catch (e) {
   problems.push([e.message, e.stdout, e.stderr].filter(Boolean).join('\n'));
 } finally {

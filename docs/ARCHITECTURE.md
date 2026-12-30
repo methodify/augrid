@@ -1,161 +1,113 @@
-# AuGrid — Architecture
+# Architecture
 
-## Repository layout
+How the grid fits together, and the rules that keep it fast. For what a file does, read the comment
+at its top. For why the big choices were made, read `DECISIONS.md`.
 
-```
-packages/core        @augrid/core   — zero-dep TS. All grid logic + DOM rendering.
-packages/react       @augrid/react  — React 18/19 wrapper (portals for custom components).
-apps/demo            Vite + React demo/kitchen-sink + benchmark pages.
-```
-
-## Core package layout (`packages/core/src`)
+## Where things are
 
 ```
-types/          Public types: ColDef, GridOptions, GridApi, events, params. No logic.
-utils/          dom.ts, general.ts (debounce, escapeHtml, numeric parse), keys.ts
-state/          Store: fine-grained reactive container (signal-like) used internally.
-columns/        ColumnModel: instantiation, defaults ladder, order, visibility, pinning,
-                widths (px/flex), column groups, autosize, column state, pivot result cols.
-rows/           RowNode, ClientSideRowModel + pipeline stages:
-                  filterStage, groupStage (incl. tree data), pivotStage, aggStage,
-                  sortStage, flattenStage. InfiniteRowModel (block cache).
-render/         GridRenderer: layout scaffold DOM, VirtualizerY/X, RowCtrl/CellCtrl
-                (recycled), HeaderRenderer, overlays, flash, auto-height.
-interaction/    focus.ts (keyboard nav + roving tabindex), selection.ts (row),
-                range.ts (cell ranges + fill handle), editing.ts (edit lifecycle+editors),
-                clipboard.ts, columnDrag.ts (reorder), columnResize.ts, touch.ts
-features/       filters/ (text/number/date/set + floating row + quick filter),
-                sortController.ts, pagination.ts, csvExport.ts, undoRedo.ts,
-                tooltips.ts, overlays.ts
-style/          theme.ts (CSS injection), themes as CSS-variable maps.
-grid.ts         Grid class: composition root. createGrid(el, options) → GridApi.
-element.ts      <au-grid> custom element wrapper.
-index.ts        Public exports.
+packages/core/src
+  grid.ts        Builds every part, connects options to them, and takes them down
+  gridApi.ts     The public API: thin calls into the parts
+  context.ts     GridContext, and the interface of each service on it
+  types/         Every public type. The API reference on augrid.dev is generated from it
+  columns/       Column definitions, state, widths, groups, and generated pivot columns
+  rows/          The three row models behind IRowModel, and the client model's stages
+  values/        Reading, formatting, and parsing one cell's value
+  render/        The DOM: page structure, rows, header, overlays
+  interaction/   Focus, selection, ranges, editing, clipboard, drags, menus
+  features/      Filters, sort, undo, find, export, sparklines, side bar, and the rest
+  style/         Base CSS as a string, themes, densities
+packages/react/src   <AuGrid>, and the adapter that renders React components through portals
+apps/site            augrid.dev: documentation, reference, and demos
+scripts/check-package.mjs   Checks what npm would serve
 ```
 
-## Data flow
+Tests sit next to the code they test. In `src/test`, `mountGrid.ts` mounts a real grid in jsdom, and
+`mockContext.ts` builds a context without a renderer. Prefer the real parts to stand-ins.
+
+## One context per grid
+
+`Grid` creates a `GridContext` (`ctx`) and passes it to every part. Parts find each other through it,
+so there is no shared state between grids on a page. The order in the `Grid` constructor matters:
+
+1. Options, events, API, values, columns
+2. Sort and filters, because the row model asks for them
+3. The row model and the renderer
+4. Selection, focus, editing, and the other services
+5. Column parts of `initialState`, then `rowModel.start()`, then expanded groups and the page
+
+Row models implement `IRowModel`. A method that only some models have is optional there, and callers
+use `?.`. Don't cast to a specific model.
+
+## From a change to the screen
 
 ```
-GridOptions ─► Grid (composition root)
-                 ├─► ColumnModel  ──────────────┐
-                 ├─► RowModel (client|infinite) ├─► Store (reactive state)
-                 │      pipeline stages         │
-                 └─► GridRenderer  ◄────────────┘
-                        │  subscribes to store slices; rAF-batched DOM writes
-                        ▼
-                     DOM (recycled rows/cells)
-User input ─► interaction controllers ─► API/model mutations ─► store ─► renderer
+option, API call, or input ─► the part that owns it ─► rowModel.refreshModel(step)
+                                                          │ runs the stages from `step` on
+                                                          ▼
+                                 modelUpdated event ─► ctx.scheduleRender() ─► one render per frame
 ```
 
-### Store
+- `OptionsService.update()` calls `Grid.onOptionsChanged` with the changed keys. An option that has to
+  act while the grid is running needs a line there. Options that are read when used need none.
+- A part that must act calls the other directly, as sorting calls `rowModel.onSortChanged()`. Everyone
+  else listens to events. The same event reaches `addEventListener` and the `onXxx` option.
+- `scheduleRender()` can be called any number of times per frame. `renderNow()` does the work.
 
-Minimal signal implementation: `signal(v)`, `computed(fn)`, `effect(fn)`, `batch(fn)`.
-Grid-wide `GridContext` object carries: options (with reactive option updates), store,
-columnModel, rowModel, renderer, eventService, focus/selection/range/edit services, api.
-Every module receives `ctx` — no globals, multiple grids per page are independent.
+### The client model's stages
 
-### Events
+`group → filter → aggregate (and pivot) → sort → flatten`, in `rows/stages.ts` and
+`clientSideRowModel.ts`. A refresh starts at the first stage a change affects, and runs the rest. Each
+stage reads a value once per row: a `valueGetter` belongs to the application and can be slow.
 
-`EventService`: typed `addEventListener(type, fn)` / `dispatch(event)`. All public events in
-`types/events.ts`. Options may carry `onCellValueChanged`-style callbacks; both routes fire.
+`hold(fn)` keeps the displayed rows still while `fn` runs, then refreshes once from the earliest stage
+anyone asked for. Use it for any action with several changes, such as a paste. Without it, rows move
+between two writes and the second one lands on the wrong row. Work that needs the new rows goes in
+`whenRefreshed(fn)`.
 
-## Row pipeline (client-side model)
+The infinite and server-side models load blocks, and leave sorting and filtering to the server.
+`getRow()` can request a block, so use `peekRow()` when you only want to look.
 
-`RowNode` fields: `id, data, rowIndex (displayed), level, group, key, field, parent, children,
-childrenAfterFilter, childrenAfterSort, leafCount, aggData, expanded, selected, pinned,
-treePath`. Leaf order preserved from source. Stages run in order, each with dirty-flags so a
-sort change does not re-filter, a filter change re-runs filter→…→flatten:
+## Editing
 
-1. **group/tree/pivot stage** — builds node tree from row data (rowGroup cols or getDataPath);
-   in pivot mode also computes pivot keys → asks ColumnModel to generate secondary columns.
-2. **filter stage** — column filters + quick filter + external; groups kept if any descendant
-   passes; option `suppressAggFilteredOnly`.
-3. **aggregation stage** — bottom-up aggregation over `childrenAfterFilter` into `aggData`
-   (in pivot mode: per pivot-column bucket).
-4. **sort stage** — sorts `childrenAfterFilter` → `childrenAfterSort` per level using active
-   sort model (multi-column, comparators, group columns sort by key or agg value).
-5. **flatten stage** — walk expanded tree → `displayedRows: RowNode[]`, assign rowIndex,
-   compute row tops (uniform height fast path; per-row heights via prefix array).
+Typing, paste, cut, fill, and Delete all write through `EditingService.commitValue()`: check that the
+cell is editable, parse, validate, then write. A new way to change a cell has to use it too, inside
+`batch()`, which gives the changes one `batchId`, one undo step, and one refresh.
 
-Transactions: `applyTransaction({add, update, remove, addIndex})` patches leaf arrays then
-re-runs stages from the cheapest dirty stage. `setRowData` with `getRowId` diffs by id
-(immutable mode) instead of rebuilding nodes, preserving selection/expansion.
+With `readOnlyEdit`, and always for totals on group rows and pivot cells, nothing is written. The grid raises
+`cellEditRequest` and shows whatever data comes back.
 
 ## Rendering
 
-- **Scaffold** (one-time DOM):
-  ```
-  .au-root
-    .au-header  [pinned-left | center-viewport>center-container | pinned-right]
-    .au-floating-filters (optional row, same 3-region split)
-    .au-body    [pinned-left col | center-viewport (scrolls XY) | pinned-right col]
-       center-viewport > .au-center-container (height = totalRowHeight spacer)
-    .au-pinned-top / .au-pinned-bottom rows
-    .au-overlay (loading / no-rows)
-    .au-paging-panel (optional)
-  ```
-  Horizontal scroll of center viewport drives header center via `transform` sync (scroll
-  event → rAF → translate). Vertical scroll positions rows via `transform: translateY` inside
-  spacer containers in all three regions (pinned regions have their own y-synced containers).
-- **VirtualizerY**: from scrollTop+viewportHeight compute [firstRow,lastRow] + overscan
-  (default 3). Uniform row height O(1); variable heights binary-search prefix sums.
-- **VirtualizerX**: from scrollLeft compute visible center columns by prefix widths; pinned
-  columns always rendered.
-- **Recycling**: `RowCtrl` pool keyed by row identity; on range change, exiting rows are
-  re-bound to entering rows (no DOM teardown). `CellCtrl` per (row, col) updates
-  `textContent` when only value changes; full re-render only when renderer identity changes.
-- **rAF loop**: all model→DOM updates funneled through `scheduleRender()`; one write pass per
-  frame; scroll handler is passive and only records position.
-- **Change detection**: cells re-render only when their (rowNode, column) value changed —
-  pipeline bumps per-node version; cells cache last value + version.
+- Only the rows and columns in view, and a few more, are in the DOM. Rows are recycled: an element
+  stands for a different row after a scroll, so never keep one as a stand-in for a row.
+- A row has up to three elements: pinned left, center, and pinned right.
+- The center viewport is the only thing that scrolls. Header, pinned parts, and pinned rows follow
+  with transforms.
+- Each cell remembers what it last drew, and writes to the DOM only when an input differs. If you add
+  something that changes a cell's look, add it to the inputs that `CellCtrl` compares.
+- Framework components mount in an element of their own. The grid removes that element whole, because
+  the framework unmounts later and has to find its nodes in place.
 
-## Interaction contracts
+`data-au-row-id`, `data-au-row-index`, `data-au-col`, and `data-au-header-col` are public. Applications
+use them to find the row and column of an element.
 
-- **Focus**: one focused cell (rowIndex, colId, region). Grid root has `tabindex=0`; cells get
-  `tabindex=-1` roving. All keyboard dispatch enters at focus.ts and delegates to
-  edit/range/selection controllers.
-- **Editing lifecycle**: `startEditing(cell, keyPress?)` → editor instance (interface
-  `CellEditor { getGui, getValue, afterGuiAttached?, isCancelBeforeStart?, destroy? }`) →
-  commit via valueParser → `readOnlyEdit ? fire cellEditRequest : node.setDataValue` →
-  `cellValueChanged` (old, new, source) → undo stack push. Esc cancels; Tab/Enter commit+move.
-- **Write-back pattern**: `readOnlyEdit: true` + `onCellEditRequest` — grid never mutates; the
-  host app writes to its store/server and calls `applyTransaction`/`setRowData`. Paste and
-  fill-handle route through the same request event with `source: 'paste' | 'fill'`.
-- **Ranges**: `CellRange { startRow, endRow, columns }[]`; drag/shift-extend; fill handle emits
-  `fillOperation` callback per target cell (default: repeat/series-extend numbers).
-- **Clipboard**: TSV serialize of ranges (formatters applied unless `useValueForClipboard`);
-  paste parses TSV, maps to cells, routes through editing pipeline (validation + events).
+## Performance rules
 
-## Theming
+1. No layout reads while rendering. Sizes come from the column and row models, and from a
+   `ResizeObserver`. The exceptions measure on purpose: autosize and auto height, in one pass each.
+2. No listeners on cells or rows. Listen on a container and find the cell from the event.
+3. No work that reads every row on each render. Do it when the rows change, and keep the result.
+4. No allocations per cell on the scroll path.
+5. `textContent`, never `innerHTML`, for anything that comes from data.
 
-All visuals from `--au-*` CSS custom properties (colors, borders, spacing unit, row height,
-font). `theme.ts` injects a constructable stylesheet once per document; themes are JS objects
-mapping variables, applied as inline vars on the root element (so two grids can have two
-themes). Density multiplies the spacing unit. Dark mode via `data-au-color-scheme` attr or
-auto `prefers-color-scheme`.
+`src/test/*Perf.test.ts` guards the time per frame, with generous limits because a shared machine is
+noisy. `render/repeatedWork.test.ts` and `rows/oneRefresh.test.ts` count work instead, so prefer that
+kind of test for a new rule.
 
-## React wrapper
+## Styles
 
-`<AuGrid rowData columnDefs {...gridOptions} onGridReady .../>` creates core grid in a div.
-Custom components: `colDef.cellRenderer` may be a React component; core exposes a renderer
-adapter hook — wrapper registers a `frameworkComponentFactory` on options; each mounted cell
-gets a stable container element, wrapper renders `createPortal(<Comp {...params}/>, el)` and
-collects portals in one state array (single React commit per render batch). Same for editors,
-header components, filter components, overlays. Prop diffing maps changed props to
-`api.updateGridOptions`.
-
-## Performance rules (enforced in review)
-
-1. No layout reads in render path (cache widths/heights; ResizeObserver only).
-2. No per-cell event listeners — all events delegated at container level.
-3. No array spreads/allocations per frame in hot loops; reuse buffers.
-4. Pipeline stages must be incremental under transactions (dirty flags).
-5. `textContent` over `innerHTML`; user HTML must be explicit (`cellRenderer`).
-6. All user-visible strings escapable; no `eval`-class APIs.
-
-## Testing
-
-- Vitest + jsdom: pipeline stages, column model, selection/range math, clipboard TSV,
-  editing lifecycle, filters, state persistence — pure-logic-first design makes this cheap.
-- DOM smoke tests: scaffold, virtualization windows (mock sizes), keyboard nav.
-- Benchmarks (`apps/demo/bench`): scripted scenarios logging frame times + pipeline timings.
+Every color and size is an `--au-*` variable. `style/baseStyles.ts` is injected once per document or
+shadow root, and a grid's theme is set as variables on its own element. Tooltips, menus, and drag
+images live at the end of `<body>`, so `carryTheme()` copies the theme to them.

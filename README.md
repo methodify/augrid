@@ -71,11 +71,11 @@ import { AuGrid, reactComponent } from '@augrid/react';
 
 - **Performance**: DOM row+column virtualization with element recycling, rAF-batched writes,
   zero layout reads in the scroll path, incremental pipeline recompute, transactions with
-  `getRowId` diffing, async transaction batching. O(viewport) DOM at any row count —
-  measured ~6ms per render pass at 100k rows (see the Benchmark demo; very large
-  row counts are being re-measured with a sounder methodology).
+  `getRowId` diffing, async transaction batching. The number of elements depends on
+  the size of the grid on screen, not on the number of rows. To measure it on your machine, open
+  the [demos](https://augrid.dev/demos/).
 - **Data**: client-side row model (group → filter → aggregate and pivot → sort → flatten) and
-  infinite (block-cached server) row model behind one `RowModel` interface.
+  two server models: infinite scrolling, and groups that load as they open.
 - **Columns**: groups that open and close, pinning, drag reorder, drag/auto resize, flex, types ladder, state
   persistence, autosize.
 - **Editing**: six built-in editors, full-row mode, validation that rejects or asks to
@@ -106,7 +106,7 @@ onCellEditRequest: async (e) => {
 packages/core    @augrid/core   — the grid (TypeScript, zero deps)
 packages/react   @augrid/react  — React wrapper (portal-based custom components)
 apps/site        augrid.dev: documentation, API reference, demos (pnpm --filter site dev)
-docs/            product plan, architecture, ADRs
+docs/            scope, architecture, and decisions
 ```
 
 ## Development
@@ -122,15 +122,12 @@ Read `docs/ARCHITECTURE.md` before touching core. Performance rules are enforced
 no layout reads in the render path, no per-cell listeners, no per-frame allocations in hot
 loops.
 
-## Status & roadmap
+## Status
 
-v0.1 implements the full v1 scope in `docs/PRODUCT.md`, plus (post-v1, in main — see
-CHANGELOG.md): pivot write-back with intersection-keyed `cellEditRequest`, context menu,
-header column menus, side-bar tool panels (columns chooser with group/value/pivot drop
-zones; filters panel), find-in-grid, and the server-side row model (lazy per-parent
-group expansion with server-computed aggregates and write-back at any grain), and
-zero-dependency Excel (.xlsx) export, in-cell sparklines, master/detail, row drag, cell
-spanning, named cell states with marks, pending (preview) values, column rules and
-grounds, header over-lines, and a status bar. Roadmap (v1.x): Angular/Vue/Svelte wrappers.
+AuGrid is below 1.0. A minor version (the second number) can change or remove something, and the
+[changelog](CHANGELOG.md) marks each such entry. Pin the version you tested.
+
+What isn't built, and what doesn't combine, is on the
+[limits page](https://augrid.dev/docs/production/limits/).
 
 MIT — see LICENSE.

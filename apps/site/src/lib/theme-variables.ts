@@ -94,8 +94,8 @@ export const THEME_VARIABLE_DOCS: Record<string, string> = {
   '--au-editor-warning-foreground-color': 'Text color of that message.',
   '--au-editor-warning-border-color': 'Border of an editor that shows a warning.',
   '--au-overlay-background-color': 'Veil over the rows while the loading or no-rows message shows.',
-  '--au-tooltip-background-color': 'Background of tooltips and the sparkline readout. These sit outside the grid element, so set this variable on `:root`: a theme param does not reach them.',
-  '--au-tooltip-foreground-color': 'Text color of tooltips and the sparkline readout. Set it on `:root`, like the tooltip background.',
+  '--au-tooltip-background-color': 'Background of tooltips and the sparkline readout.',
+  '--au-tooltip-foreground-color': 'Text color of tooltips and the sparkline readout.',
 
   // Type and spacing
   '--au-font-family': 'Font of the whole grid.',

@@ -39,7 +39,7 @@ behind the same controllers.
 
 ## ADR-003: Fine-grained internal store (signals), framework-free
 
-**Status:** accepted (2026-07-19)
+**Status:** superseded by ADR-005 (2026-12-30)
 
 Internal reactivity is a ~100-line signal/computed/effect implementation. No external state
 library: zero deps is a product promise, and the store is trivial relative to integration
@@ -54,3 +54,21 @@ pipeline honoring `readOnlyEdit`: when set, the grid mutates nothing and emits
 `cellEditRequest` events; the host applies changes (locally or via server round-trip like
 Microsoft Fabric write-back) and feeds data back via `applyTransaction`/`setRowData`.
 This makes async server-authoritative editing the paved road, not a workaround.
+
+## ADR-005: Events and direct calls, no internal store
+
+**Status:** accepted (2026-12-30)
+
+The signal store of ADR-003 was built, and then used for one signal with one listener: "these options
+changed." Everything else used the typed event stream, which the public API needs anyway. Two ways to
+announce a change are harder to follow than one, so the store is gone. `OptionsService` calls the grid
+back, and parts listen to events. Rendering stays one scheduled pass per frame that compares each
+cell's inputs, which is where fine-grained updates would have paid off.
+
+## ADR-006: The packages carry no source maps
+
+**Status:** accepted (2026-12-30)
+
+The published maps pointed at source files that weren't in the package, so they showed nothing.
+Including the sources would undo most of the saving in size (640 kB to 254 kB for core). The published
+code is readable ES modules with its comments, and debuggers can step through it as it is.
