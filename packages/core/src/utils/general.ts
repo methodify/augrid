@@ -80,10 +80,6 @@ export function nextId(prefix: string): string {
   return `${prefix}-${++idCounter}`;
 }
 
-export function last<T>(arr: readonly T[]): T | undefined {
-  return arr[arr.length - 1];
-}
-
 export function insertArray<T>(arr: T[], items: T[], index: number | undefined): void {
   if (index == null || index < 0 || index >= arr.length) arr.push(...items);
   else arr.splice(index, 0, ...items);
@@ -148,12 +144,4 @@ export function seriesText(series: unknown[]): string {
       return y == null ? '' : String(y);
     })
     .join(' ');
-}
-
-export function shallowEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-  const ka = Object.keys(a);
-  const kb = Object.keys(b);
-  if (ka.length !== kb.length) return false;
-  for (const k of ka) if (a[k] !== b[k]) return false;
-  return true;
 }

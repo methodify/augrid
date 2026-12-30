@@ -45,7 +45,7 @@ export class SparklineDomains<TData = unknown> {
     // Nearest group ancestor; a group row scales with its own subtree.
     const group = node.group ? node : (node.parent as RowNode<TData> | null);
     if (!group || group.level < 0 || !group.group) return this.get(colId);
-    const key = `${colId}${group.id}`;
+    const key = `${colId}\u0001${group.id}`;
     const cached = this.cache.get(key);
     if (cached !== undefined) return cached;
 

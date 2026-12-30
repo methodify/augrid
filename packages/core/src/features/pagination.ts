@@ -1,13 +1,6 @@
 import type { GridContext, IPaginationService } from '../context.js';
 import { clamp } from '../utils/general.js';
 
-/** Row-model extras used by pagination (client model only; optional). */
-interface PagingRowModel {
-  getDisplayedRowCountAllPages?: () => number;
-  setPageWindow?: (start: number, end: number) => void;
-  clearPageWindow?: () => void;
-}
-
 interface PanelRefs {
   container: HTMLElement;
   label: HTMLElement;
@@ -107,12 +100,8 @@ export class PaginationService<TData = unknown> implements IPaginationService<TD
     this.pageSize = Math.max(1, Math.floor(height / rowHeight));
   }
 
-  private pagingModel(): PagingRowModel {
-    return this.ctx.rowModel as unknown as PagingRowModel;
-  }
-
   private recomputeTotals(): void {
-    this.total = this.pagingModel().getDisplayedRowCountAllPages?.() ?? this.ctx.rowModel.getRowCount();
+    this.total = this.ctx.rowModel.getDisplayedRowCountAllPages?.() ?? this.ctx.rowModel.getRowCount();
     this.totalPages = Math.max(1, Math.ceil(this.total / this.pageSize));
     if (this.awaitedPage !== null && this.total > 0) {
       this.page = this.awaitedPage;
@@ -131,7 +120,7 @@ export class PaginationService<TData = unknown> implements IPaginationService<TD
   }
 
   private applyWindow(): void {
-    this.pagingModel().setPageWindow?.(this.page * this.pageSize, (this.page + 1) * this.pageSize);
+    this.ctx.rowModel.setPageWindow?.(this.page * this.pageSize, (this.page + 1) * this.pageSize);
   }
 
   private dispatchChanged(): void {
@@ -228,7 +217,7 @@ export class PaginationService<TData = unknown> implements IPaginationService<TD
   destroy(): void {
     this.ctx.events.removeEventListener('modelUpdated', this.onModelUpdated);
     this.ctx.events.removeEventListener('gridSizeChanged', this.onGridSizeChanged);
-    this.pagingModel().clearPageWindow?.();
+    this.ctx.rowModel.clearPageWindow?.();
     if (this.panel) {
       this.panel.container.style.display = 'none';
       this.panel.container.textContent = '';

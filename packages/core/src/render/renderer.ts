@@ -1,4 +1,3 @@
-import type { IColumn } from '../types/column.js';
 import type { ColDef } from '../types/colDef.js';
 import type { GridContext } from '../context.js';
 import type { Column } from '../columns/column.js';
@@ -14,7 +13,6 @@ import { RANGE_IN } from '../context.js';
 import { el, closestWithAttr } from '../utils/dom.js';
 import { clamp } from '../utils/general.js';
 import type { CellPosition } from '../types/base.js';
-import type { ClientSideRowModel } from '../rows/clientSideRowModel.js';
 import { SparklineDomains } from '../features/sparkline/sparklineDomains.js';
 
 interface CellHit<TData> {
@@ -419,10 +417,10 @@ export class GridRenderer<TData = unknown> {
     let rowPinned: 'top' | 'bottom' | null = null;
     if (rowId.startsWith('pinned-top-')) {
       rowPinned = 'top';
-      node = (this.ctx.rowModel as ClientSideRowModel<TData>).getPinnedRow?.('top', rowIndex);
+      node = this.ctx.rowModel.getPinnedRow?.('top', rowIndex);
     } else if (rowId.startsWith('pinned-bottom-')) {
       rowPinned = 'bottom';
-      node = (this.ctx.rowModel as ClientSideRowModel<TData>).getPinnedRow?.('bottom', rowIndex);
+      node = this.ctx.rowModel.getPinnedRow?.('bottom', rowIndex);
     } else {
       node = this.ctx.rowModel.getRow(rowIndex);
       if (node && node.id !== rowId) node = this.ctx.rowModel.getRowNode(rowId) ?? node;
@@ -786,9 +784,8 @@ export class GridRenderer<TData = unknown> {
     displayed.all.forEach((c, i) => allColIndex.set(c.colId, i));
 
     // ARIA offsets: header rows precede pinned-top rows precede body rows.
-    const modelWithPinned = model as ClientSideRowModel<TData>;
-    const pinnedTopCount = modelWithPinned.getPinnedRows ? modelWithPinned.getPinnedRows('top').length : 0;
-    const pinnedBottomCount = modelWithPinned.getPinnedRows ? modelWithPinned.getPinnedRows('bottom').length : 0;
+    const pinnedTopCount = model.getPinnedRows?.('top').length ?? 0;
+    const pinnedBottomCount = model.getPinnedRows?.('bottom').length ?? 0;
     const bodyAriaOffset = this.headerDepth + pinnedTopCount;
 
     this.updateRootAria(displayed.all.length, rowCount, pinnedTopCount, pinnedBottomCount);
@@ -878,7 +875,7 @@ export class GridRenderer<TData = unknown> {
       params.data = node.data;
       params.rowIndex = i;
       for (const column of this.rowSpanCols) {
-        params.column = column as unknown as IColumn<TData>;
+        params.column = column;
         params.colDef = column.getColDef();
         params.value = values.getValue(node, column);
         if (params.colDef.rowSpan!(params) > first - i) {
@@ -904,7 +901,7 @@ export class GridRenderer<TData = unknown> {
       if (g || r) {
         if (typeof g === 'function' || typeof r === 'function') places ??= groupPlaces(this.ctx.columnModel.getHeaderLayout());
         const columnGroups = places?.get(column) ?? [];
-        const params = { api, context, column: column as unknown as IColumn<TData>, colDef, columnGroups };
+        const params = { api, context, column, colDef, columnGroups };
         const ground = typeof g === 'function' ? g(params) : g;
         const rule = typeof r === 'function' ? r(params) : r;
         if (ground) this.columnGrounds.set(column.colId, ground);
@@ -985,9 +982,9 @@ export class GridRenderer<TData = unknown> {
     displayedRowCount: number,
     pinnedTopCount: number,
   ): void {
-    const model = this.ctx.rowModel as ClientSideRowModel<TData>;
-    const top = model.getPinnedRows ? model.getPinnedRows('top') : [];
-    const bottom = model.getPinnedRows ? model.getPinnedRows('bottom') : [];
+    const model = this.ctx.rowModel;
+    const top = model.getPinnedRows?.('top') ?? [];
+    const bottom = model.getPinnedRows?.('bottom') ?? [];
     const rowH = this.ctx.options.get('rowHeight') ?? 32;
     const sizeBand = (
       bandEl: HTMLElement,
@@ -1083,23 +1080,11 @@ export class GridRenderer<TData = unknown> {
     }
     if (!dirty) return;
     this.headerRenderer.updateSpanGeometry();
-    // Prefer the HeaderRenderer's cell map when available; fall back to a
-    // DOM query (this branch only runs on actual geometry changes).
-    const map =
-      (this.headerRenderer as unknown as { getHeaderCellMap?: () => Map<string, HTMLElement> }).getHeaderCellMap?.() ??
-      null;
-    let queried: Map<string, HTMLElement> | null = null;
-    if (!map) {
-      queried = new Map();
-      for (const cell of this.eHeader.querySelectorAll<HTMLElement>('[data-au-header-col]')) {
-        queried.set(cell.getAttribute('data-au-header-col')!, cell);
-      }
-    }
-    const lookup = map ?? queried!;
+    const cells = this.headerRenderer.getHeaderCellMap();
     for (const c of displayed.all) {
       const g = this.headerGeom.get(c.colId);
       if (g && g.left === c.left && g.width === c.actualWidth) continue;
-      const cell = lookup.get(c.colId);
+      const cell = cells.get(c.colId);
       if (cell) {
         cell.style.left = `${c.left}px`;
         cell.style.width = `${c.actualWidth}px`;
@@ -1125,8 +1110,8 @@ export class GridRenderer<TData = unknown> {
    * otherwise a row could only ever grow.
    */
   private measureAutoHeights(nodes: RowNode<TData>[]): void {
-    const model = this.ctx.rowModel as ClientSideRowModel<TData>;
-    if (typeof model.setRowHeights !== 'function') return;
+    const model = this.ctx.rowModel;
+    if (!model.setRowHeights) return;
     // Text wraps at the column width: another width means another height.
     for (let i = 0; i < this.autoHeightCols.length; i++) {
       const width = this.autoHeightCols[i].actualWidth;

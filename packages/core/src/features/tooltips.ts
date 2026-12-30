@@ -1,9 +1,7 @@
 import type { GridContext, ITooltipService } from '../context.js';
 import type { Column } from '../columns/column.js';
-import type { IColumn } from '../types/column.js';
 import type { TooltipComp, TooltipCompParams } from '../types/colDef.js';
 import type { RowPinnedPosition } from '../types/base.js';
-import type { ClientSideRowModel } from '../rows/clientSideRowModel.js';
 import { getPath } from '../utils/general.js';
 import { carryTheme } from '../style/theme.js';
 
@@ -117,7 +115,7 @@ export class TooltipService implements ITooltipService {
   private resolve(rowIndex: number, colId: string, rowPinned: RowPinnedPosition): ResolvedTip<any> | null {
     // Pinned rows have their own indexes.
     const node = rowPinned
-      ? (this.ctx.rowModel as ClientSideRowModel<any>).getPinnedRow?.(rowPinned, rowIndex)
+      ? this.ctx.rowModel.getPinnedRow?.(rowPinned, rowIndex)
       : this.ctx.rowModel.getRow(rowIndex);
     const column = this.ctx.columnModel.getColumn(colId);
     if (!node || !column) return null;
@@ -143,8 +141,7 @@ export class TooltipService implements ITooltipService {
         context: this.ctx.options.get('context'),
         data: node.data,
         node,
-        // cast: kernel Column currently fails IColumn assignability (getAggFunc variance)
-        column: column as unknown as IColumn<any>,
+        column,
         colDef,
         ...this.shownValue(node, column),
       });
@@ -232,7 +229,7 @@ export class TooltipService implements ITooltipService {
         context: this.ctx.options.get('context'),
         data: node.data,
         node,
-        column: resolved.column as unknown as IColumn<any>,
+        column: resolved.column,
         colDef,
         ...shown,
         tip,

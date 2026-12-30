@@ -288,6 +288,8 @@ export interface GridContext<TData = unknown> {
   readonly gridId: string;
   readonly rootEl: HTMLElement;
   destroyed: boolean;
+  /** What `api.destroy()` runs. */
+  destroyGrid: () => void;
 
   options: OptionsService<TData>;
   events: EventService<TData>;

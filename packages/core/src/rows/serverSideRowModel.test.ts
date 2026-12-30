@@ -211,7 +211,7 @@ describe('ServerSideRowModel + Grid (DOM / write-back)', () => {
   });
 
   it('group-row commits are event-routed with the RAW key path; data never mutates', () => {
-    const { grid, host } = mount();
+    const { grid } = mount();
     const ctx = grid.getContext();
     const events: CellEditRequestEvent<Row>[] = [];
     grid.api.addEventListener('cellEditRequest', (e) => events.push(e));

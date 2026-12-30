@@ -2,7 +2,6 @@ import { carryTheme } from '../../style/theme.js';
 import type { GridContext } from '../../context.js';
 import type { Column } from '../../columns/column.js';
 import type { RowNode } from '../../rows/rowNode.js';
-import type { ClientSideRowModel } from '../../rows/clientSideRowModel.js';
 import { nearestPointIndex, slotIndexAt, toSeries } from './sparkline.js';
 import { el, closestWithAttr } from '../../utils/dom.js';
 
@@ -71,7 +70,7 @@ export class SparklineInteraction<TData = unknown> {
     const rowId = rowEl.getAttribute('data-au-row-id')!;
     const band = rowId.startsWith('pinned-top-') ? 'top' : rowId.startsWith('pinned-bottom-') ? 'bottom' : null;
     const node = band
-      ? (this.ctx.rowModel as ClientSideRowModel<TData>).getPinnedRow?.(band, rowIndex)
+      ? this.ctx.rowModel.getPinnedRow?.(band, rowIndex)
       : this.ctx.rowModel.getRow(rowIndex);
     if (!node) return null;
 

@@ -332,7 +332,7 @@ describe('ContextMenuService (DOM)', () => {
     grid.getContext().renderer.setViewportSizeForTesting(1200, 300);
     grid.getContext().renderer.renderNow();
     const secondary = grid.getContext().columnModel.getSecondaryColumns()!;
-    // pivot colIds contain  — locate by attribute scan, not a CSS selector
+    // pivot colIds contain a control character — locate by attribute scan, not a CSS selector
     const cell = [...host.querySelectorAll('[data-au-col]')].find(
       (el) => el.getAttribute('data-au-col') === secondary[0]!.colId,
     );

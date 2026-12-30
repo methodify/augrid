@@ -4,7 +4,6 @@ import type { GridOptions } from './types/gridOptions.js';
 import type { GridState, CellPosition, CellRange, ColumnStateItem, PinnedPosition, RowPinnedPosition, SortModelItem } from './types/base.js';
 import type { IRowNode } from './types/rowNode.js';
 import type { RowNode } from './rows/rowNode.js';
-import type { ClientSideRowModel } from './rows/clientSideRowModel.js';
 import type { FilterModel, FilterModelMap } from './types/filter.js';
 import type { GridEventListener, GridEventName } from './types/events.js';
 import { exportCsv, downloadCsv } from './features/csvExport.js';
@@ -28,7 +27,7 @@ export function applyGridState<TData>(ctx: GridContext<TData>, state: GridState,
     if (state.quickFilter !== undefined)
       ctx.options.update({ quickFilterText: state.quickFilter } as Partial<GridOptions<TData>>);
     if (state.expandedGroups)
-      (ctx.rowModel as ClientSideRowModel<TData>).setExpandedGroupPaths?.(state.expandedGroups);
+      ctx.rowModel.setExpandedGroupPaths?.(state.expandedGroups);
   });
   if (state.columnGroups) ctx.columnModel.setGroupsOpened(state.columnGroups, source);
   if (state.pagination) ctx.pagination?.restore(state.pagination.page, state.pagination.pageSize);
@@ -37,13 +36,12 @@ export function applyGridState<TData>(ctx: GridContext<TData>, state: GridState,
 /** Concrete GridApi implementation — thin delegation over the context. */
 export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
   let destroyed = false;
-  const csm = () => ctx.rowModel as ClientSideRowModel<TData>;
 
   const api: GridApi<TData> = {
     destroy(): void {
       if (destroyed) return;
       destroyed = true;
-      (ctx as { __destroyGrid?: () => void }).__destroyGrid?.();
+      ctx.destroyGrid();
     },
     isDestroyed: () => destroyed || ctx.destroyed,
 
@@ -68,10 +66,10 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
       return ctx.rowModel.applyTransaction?.(tx) ?? null;
     },
     applyTransactionAsync(tx, callback) {
-      csm().applyTransactionAsync?.(tx, callback);
+      ctx.rowModel.applyTransactionAsync?.(tx, callback);
     },
     flushAsyncTransactions() {
-      csm().flushAsyncTransactions?.();
+      ctx.rowModel.flushAsyncTransactions?.();
     },
     getRowNode(id: string) {
       return ctx.rowModel.getRowNode(id);
@@ -95,7 +93,7 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
       ctx.rowModel.forEachNodeAfterFilterAndSort?.(fn as (node: RowNode<TData>, index: number) => void);
     },
     getPinnedRow(pinned, index) {
-      return csm().getPinnedRow?.(pinned, index);
+      return ctx.rowModel.getPinnedRow?.(pinned, index);
     },
     refreshClientSideRowModel(step) {
       ctx.rowModel.refreshModel?.(step ?? 'group');
@@ -291,10 +289,10 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
     },
 
     expandAll() {
-      csm().expandAll?.(true);
+      ctx.rowModel.expandAll?.(true);
     },
     collapseAll() {
-      csm().expandAll?.(false);
+      ctx.rowModel.expandAll?.(false);
     },
     setRowNodeExpanded(node, expanded, expandParents = false) {
       if (expandParents) {
@@ -472,7 +470,7 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
         filter: ctx.filters.getModel(),
         quickFilter: ctx.options.get('quickFilterText'),
         pivotMode: ctx.options.get('pivotMode') === true,
-        expandedGroups: csm().getExpandedGroupPaths?.(),
+        expandedGroups: ctx.rowModel.getExpandedGroupPaths?.(),
       };
       const columnGroups = ctx.columnModel.getGroupState();
       if (columnGroups.length > 0) state.columnGroups = columnGroups;

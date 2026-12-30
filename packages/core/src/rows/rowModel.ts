@@ -75,7 +75,7 @@ export interface IRowModel<TData = unknown> {
   forEachNodeAfterFilter?(fn: (node: RowNode<TData>, index: number) => void): void;
   forEachNodeAfterFilterAndSort?(fn: (node: RowNode<TData>, index: number) => void): void;
 
-  /* mutation (client model; infinite throws) */
+  /* mutation (client model; the others leave these out) */
   setRowData?(data: TData[]): void;
   applyTransaction?(tx: RowDataTransaction<TData>): RowDataTransactionResult<TData> | null;
   refreshModel?(step: PipelineStep): void;
@@ -97,6 +97,23 @@ export interface IRowModel<TData = unknown> {
   onFilterChanged(): void;
   /** Pagination window over displayed rows; null = no windowing. */
   setPageWindow?(start: number, end: number): void;
+  clearPageWindow?(): void;
+
+  /* client model only: callers skip these on the others */
+  getPinnedRow?(pos: 'top' | 'bottom', index: number): RowNode<TData> | undefined;
+  getPinnedRows?(pos: 'top' | 'bottom'): RowNode<TData>[];
+  refreshPinnedRows?(): void;
+  /** Heights measured for autoHeight columns. */
+  setRowHeights?(measured: { node: RowNode<TData>; height: number }[]): void;
+  moveRowToIndex?(node: RowNode<TData>, slot: number): void;
+  applyTransactionAsync?(
+    tx: RowDataTransaction<TData>,
+    cb?: (r: RowDataTransactionResult<TData>) => void,
+  ): void;
+  flushAsyncTransactions?(): void;
+  setExpandedGroupPaths?(paths: string[]): void;
+  getExpandedGroupPaths?(): string[];
+  expandAll?(expand: boolean): void;
 
   /* infinite-model extras */
   refreshCache?(range?: { fromRow: number; toRow: number }): void;

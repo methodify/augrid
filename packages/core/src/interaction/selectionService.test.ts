@@ -1,26 +1,9 @@
-/**
- * NOTE ON HARNESS: this test should use createMockContext from ../test/mockContext,
- * but that harness value-imports rows/clientSideRowModel.ts, which currently has a
- * syntax error (line 415: `?? r.rowHeight || def` — mixing `??` with `||` without
- * parentheses is invalid JS/TS), so any module graph containing it fails to load.
- * Until the kernel is fixed, this file builds an equivalent context from the real
- * kernel pieces (OptionsService, EventService, ValueService, ColumnModel, gridApi,
- * RowNode, real group/filter pipeline stages) plus a minimal row model that mirrors
- * ClientSideRowModel's contract for the methods SelectionService uses.
- */
 import { describe, expect, it } from 'vitest';
-import type { GridContext, IFilterManager, ISortController } from '../context.js';
+import type { GridContext } from '../context.js';
 import type { GridOptions } from '../types/gridOptions.js';
-import type { RowDataTransaction, RowDataTransactionResult } from '../types/api.js';
-import type { IRowModel } from '../rows/rowModel.js';
 import type { RowSelectedEvent, SelectionChangedEvent } from '../types/events.js';
-import { OptionsService } from '../options.js';
-import { EventService } from '../events/eventService.js';
-import { ValueService } from '../values/valueService.js';
-import { ColumnModel } from '../columns/columnModel.js';
-import { createGridApi } from '../gridApi.js';
-import { RowNode } from '../rows/rowNode.js';
-import { runGroupStage, runFilterStage } from '../rows/stages.js';
+import type { RowNode } from '../rows/rowNode.js';
+import { createMockContext } from '../test/mockContext.js';
 import { SelectionService } from './selectionService.js';
 
 interface Row {
@@ -37,153 +20,16 @@ const rowData: Row[] = [
   { id: '5', sport: 'run', athlete: 'Eve' },
 ];
 
-/** Minimal client-side row model: leaves → real group/filter stages → flatten. */
-class TestRowModel {
-  readonly type = 'clientSide' as const;
-  private leaves: RowNode<Row>[] = [];
-  private root: RowNode<Row> | null = null;
-  private groupsByPath = new Map<string, RowNode<Row>>();
-  private displayed: RowNode<Row>[] = [];
-
-  constructor(private ctx: GridContext<Row>) {}
-
-  start(): void {
-    const data = (this.ctx.options.get('rowData') ?? []) as Row[];
-    const getRowId = this.ctx.options.get('getRowId');
-    this.leaves = data.map((d, i) => {
-      const n = new RowNode<Row>(this.ctx, getRowId ? getRowId({ data: d, level: 0 }) : undefined);
-      n.data = d;
-      n.__sourceIndex = i;
-      return n;
-    });
-    this.rebuild();
-  }
-
-  private rebuild(): void {
-    const res = runGroupStage(this.ctx, this.leaves, null, this.ctx.options.get('groupDefaultExpanded') ?? 0);
-    this.root = res.root;
-    this.groupsByPath = res.groupsByPath;
-    runFilterStage(this.root, null);
-    this.displayed = [];
-    const walk = (node: RowNode<Row>): void => {
-      for (const ch of node.childrenAfterFilter ?? []) {
-        this.displayed.push(ch);
-        if (ch.group && ch.expanded) walk(ch);
-      }
-    };
-    walk(this.root);
-    this.displayed.forEach((n, i) => (n.rowIndex = i));
-    // Mirrors ClientSideRowModel.refreshModel(): prune selection after updates.
-    this.ctx.selection?.refresh();
-  }
-
-  getRowCount(): number {
-    return this.displayed.length;
-  }
-
-  getRow(index: number): RowNode<Row> | undefined {
-    return this.displayed[index];
-  }
-
-  getRowNode(id: string): RowNode<Row> | undefined {
-    const leaf = this.leaves.find((n) => n.id === id);
-    if (leaf) return leaf;
-    for (const g of this.groupsByPath.values()) if (g.id === id) return g;
-    return undefined;
-  }
-
-  forEachLeafNode(fn: (node: RowNode<Row>) => void): void {
-    for (const n of this.leaves) fn(n);
-  }
-
-  forEachNodeAfterFilter(fn: (node: RowNode<Row>, index: number) => void): void {
-    let i = 0;
-    const visit = (node: RowNode<Row>): void => {
-      for (const ch of node.childrenAfterFilter ?? []) {
-        fn(ch, i++);
-        if (ch.group) visit(ch);
-      }
-    };
-    if (this.root) visit(this.root);
-  }
-
-  applyTransaction(tx: RowDataTransaction<Row>): RowDataTransactionResult<Row> | null {
-    const getRowId = this.ctx.options.get('getRowId');
-    const removed: RowNode<Row>[] = [];
-    if (tx.remove && getRowId) {
-      const ids = new Set(tx.remove.map((d) => getRowId({ data: d, level: 0 })));
-      this.leaves = this.leaves.filter((n) => {
-        if (ids.has(n.id)) {
-          removed.push(n);
-          return false;
-        }
-        return true;
-      });
-    }
-    this.rebuild();
-    return { add: [], update: [], remove: removed };
-  }
-
-  isDataLoaded(): boolean {
-    return true;
-  }
-
-  onGroupExpandedChanged(): void {}
-  onRowDataPatched(): void {}
-  onSortChanged(): void {}
-  onFilterChanged(): void {}
-  destroy(): void {}
-}
-
 function setup(options: Partial<GridOptions<Row>> = {}) {
-  const ctx = { gridId: 'test-grid', destroyed: false } as unknown as GridContext<Row>;
-  ctx.options = new OptionsService<Row>({
+  const { ctx, start } = createMockContext<Row>({
     columnDefs: [{ field: 'sport' }, { field: 'athlete' }],
     rowData,
     getRowId: ({ data }) => data.id,
     ...options,
   });
-  ctx.events = new EventService<Row>();
-  ctx.values = new ValueService(ctx);
-  ctx.columnModel = new ColumnModel(ctx);
-  ctx.scheduleRender = () => {};
-  ctx.renderNow = () => {};
-  ctx.sort = { getSortModel: () => [], setSortModel: () => {}, progressSort: () => {}, destroy: () => {} } as ISortController<Row>;
-  ctx.filters = {
-    getModel: () => ({}),
-    setModel: () => {},
-    getColumnModel_: () => null,
-    setColumnModel_: () => {},
-    isColumnActive: () => false,
-    isAnyFilterActive: () => false,
-    createPredicate: () => null,
-    getSetValues: () => [],
-    mountFloatingFilter: () => () => {},
-    destroy: () => {},
-  } as IFilterManager<Row>;
-  ctx.range = null;
-  ctx.undoRedo = null;
-  ctx.pagination = null;
-  ctx.columnDrag = null;
-  ctx.columnResize = null;
-  ctx.tooltips = null;
-  ctx.frameworkAdapter = null;
-  ctx.renderer = {
-    schedule: () => {},
-    renderNow: () => {},
-    markHeaderDirty: () => {},
-    refreshCells: () => {},
-    redrawAll: () => {},
-    showOverlay: () => {},
-    destroy: () => {},
-  } as unknown as GridContext<Row>['renderer'];
-
-  ctx.rowModel = new TestRowModel(ctx) as unknown as IRowModel<Row>;
   const selection = new SelectionService<Row>(ctx);
   ctx.selection = selection;
-  ctx.api = createGridApi(ctx);
-  ctx.columnModel.setColumnDefs(ctx.options.get('columnDefs') ?? []);
-  ctx.rowModel.start();
+  start();
   return { ctx, selection };
 }
 

@@ -143,8 +143,7 @@ export class RowDragService<TData = unknown> {
         return;
       }
       if (this.canManageReorder() && slot >= 0) {
-        (this.ctx.rowModel as { moveRowToIndex?: (n: RowNode<TData>, slot: number) => void })
-          .moveRowToIndex?.(node, slot);
+        this.ctx.rowModel.moveRowToIndex?.(node, slot);
       }
       dispatch('rowDragEnd', e, slot);
     };

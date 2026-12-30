@@ -1,11 +1,11 @@
 import { whenRowsRefreshed } from '../rows/rowModel.js';
-import type { ColDef, ColDefOrGroup, ColGroupDef } from '../types/colDef.js';
+import type { ColDef, ColDefOrGroup } from '../types/colDef.js';
 import { isColGroupDef } from '../types/colDef.js';
 import type { ColumnGroupStateItem, ColumnStateItem, PinnedPosition } from '../types/base.js';
 import type { ColumnGroupPlace } from '../types/cellStates.js';
 import type { GridContext } from '../context.js';
-import { Column, type CellDataType } from './column.js';
-import { clamp, humanize, nextId } from '../utils/general.js';
+import { Column } from './column.js';
+import { clamp, nextId } from '../utils/general.js';
 
 export interface HeaderGroupNode<TData = unknown> {
   kind: 'group';
@@ -78,8 +78,6 @@ export class ColumnModel<TData = unknown> {
   private autoGroupColumns: Column<TData>[] = [];
   /** colId → group level for auto group columns (renderer queries this). */
   private autoGroupLevels = new Map<string, number>();
-  /** colId → source rowGroup colId (null for the single/treeData auto column). */
-  private autoGroupSourceIds = new Map<string, string | null>();
   /** Identity of the current auto column set; rebuild only when it changes. */
   private autoGroupSignature = '';
   /** The autoGroupColumnDef the current auto columns were built from. */
@@ -249,10 +247,8 @@ export class ColumnModel<TData = unknown> {
     if (changed) this.ctx.renderer?.markHeaderDirty(); // header alignment follows the type
   }
 
-  private sampleNodeCache: { data: TData } | null = null;
   private sampleNode(data: TData): never {
     // Lightweight fake node good enough for valueGetter field paths.
-    this.sampleNodeCache = { data };
     return { data, id: '__sample', level: 0, group: false } as never;
   }
 
@@ -306,12 +302,6 @@ export class ColumnModel<TData = unknown> {
     if (!this.displayedCache) this.syncAutoGroupColumn();
   }
 
-  /** First auto group column (compat accessor). */
-  getAutoGroupColumn(): Column<TData> | null {
-    this.ensureAutoGroupSynced();
-    return this.autoGroupColumns[0] ?? null;
-  }
-
   /** All auto group columns in group-level order. */
   getAutoGroupColumns(): Column<TData>[] {
     this.ensureAutoGroupSynced();
@@ -322,15 +312,6 @@ export class ColumnModel<TData = unknown> {
   getAutoGroupLevel(colId: string): number | null {
     this.ensureAutoGroupSynced();
     return this.autoGroupLevels.get(colId) ?? null;
-  }
-
-  /**
-   * Source rowGroup colId for a 'multipleColumns' auto group column; null for
-   * the single auto column or unknown colIds.
-   */
-  getAutoGroupSourceColId(colId: string): string | null {
-    this.ensureAutoGroupSynced();
-    return this.autoGroupSourceIds.get(colId) ?? null;
   }
 
   /* ----------------------------------------------------------- column groups */
@@ -567,18 +548,10 @@ export class ColumnModel<TData = unknown> {
 
   /** After reorder, header tree groups keep their columns; ungrouped flat list rebuilt. */
   private rebuildFlatTreeAfterReorder(): void {
-    const grouped = new Set<Column<TData>>();
-    const visit = (nodes: HeaderNode<TData>[]) => {
-      for (const n of nodes) {
-        if (n.kind === 'group') visit(n.children);
-      }
-    };
-    visit(this.primaryHeaderTree);
     const hasGroups = this.primaryHeaderTree.some((n) => n.kind === 'group');
     if (!hasGroups) {
       this.primaryHeaderTree = this.primaryColumns.map((column) => ({ kind: 'col' as const, column }));
     }
-    void grouped;
   }
 
   setColumnWidths(widths: { colId: string; width: number }[], finished = true, source = 'ui'): void {
@@ -798,7 +771,7 @@ export class ColumnModel<TData = unknown> {
       colId: string;
       headerName: string | undefined;
       level: number;
-      sourceColId: string | null;
+      
     }
     const specs: AutoSpec[] = [];
     if (grouping && displayType !== 'groupRows') {
@@ -810,12 +783,11 @@ export class ColumnModel<TData = unknown> {
             colId: `au-group-col-${src.colId}`,
             headerName: src.getHeaderName(),
             level,
-            sourceColId: src.colId,
           });
         }
       } else {
         // 'singleColumn', or treeData under 'multipleColumns' (no source cols).
-        specs.push({ colId: 'au-group-col', headerName: undefined, level: 0, sourceColId: null });
+        specs.push({ colId: 'au-group-col', headerName: undefined, level: 0 });
       }
     }
 
@@ -829,7 +801,6 @@ export class ColumnModel<TData = unknown> {
 
     const prevById = new Map(this.autoGroupColumns.map((c) => [c.colId, c]));
     this.autoGroupLevels.clear();
-    this.autoGroupSourceIds.clear();
     const userDef = userDefOption ?? {};
     if (userDef.cellRenderer && !this.warnedAutoGroupRenderer) {
       // Accepted-and-ignored config is worse than a loud one: a consumer
@@ -871,7 +842,6 @@ export class ColumnModel<TData = unknown> {
         if (same('pinned')) col.pinned = prev.pinned;
       }
       this.autoGroupLevels.set(spec.colId, spec.level);
-      this.autoGroupSourceIds.set(spec.colId, spec.sourceColId);
       return col;
     });
   }

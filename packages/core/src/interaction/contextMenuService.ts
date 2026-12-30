@@ -7,7 +7,6 @@ import type {
 } from '../types/menu.js';
 import type { Column } from '../columns/column.js';
 import type { RowNode } from '../rows/rowNode.js';
-import type { ClientSideRowModel } from '../rows/clientSideRowModel.js';
 import { buildPivotCellContext } from '../values/pivotContext.js';
 import { MenuPopup, type ResolvedMenuItem } from './menuPopup.js';
 
@@ -164,7 +163,7 @@ export class ContextMenuService<TData = unknown> implements IContextMenuService<
     const column = (pos.colId !== 'au-selection-col' && ctx.columnModel.getColumn(pos.colId)) || null;
     const node: RowNode<TData> | undefined =
       pos.rowPinned != null
-        ? (ctx.rowModel as ClientSideRowModel<TData>).getPinnedRow?.(pos.rowPinned, pos.rowIndex)
+        ? ctx.rowModel.getPinnedRow?.(pos.rowPinned, pos.rowIndex)
         : ctx.rowModel.getRow(pos.rowIndex);
 
     const defaultItems = buildDefaultItems(ctx, column);

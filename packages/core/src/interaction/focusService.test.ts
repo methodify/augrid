@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { FocusService } from './focusService.js';
-import type { GridContext, IRangeService } from '../context.js';
+import type { IRangeService } from '../context.js';
 import type { GridOptions } from '../types/gridOptions.js';
 import type { CellFocusedEvent } from '../types/events.js';
 import type { CellPosition, CellRange } from '../types/base.js';

@@ -464,9 +464,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
       const pivotActive = this.ctx.columnModel.isPivotMode() && this.ctx.columnModel.getPivotColumns().length > 0;
       const masterDetail = this.ctx.options.is('masterDetail');
       const isRowMaster = this.ctx.options.get('isRowMaster');
-      const groupRowsMode = this.ctx.options.get('groupDisplayType') === 'groupRows';
       const groupTotal = this.ctx.options.get('groupTotalRow');
-      void groupRowsMode;
 
       const visit = (node: RowNode<TData>): void => {
         const children = node.childrenAfterSort ?? node.childrenAfterFilter ?? [];

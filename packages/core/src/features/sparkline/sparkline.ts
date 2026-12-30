@@ -1,5 +1,4 @@
 import type {
-  SparklineDatum,
   SparklineOptions,
   SparklinePoint,
   SparklineSummary,
@@ -189,7 +188,7 @@ export function columnPaths(
   box: Box,
   gapRatio = 0.25,
 ): { positive: string; negative: string } {
-  const { width, height, padding } = box;
+  const { width, padding } = box;
   const innerW = Math.max(1, width - padding * 2);
   const n = values.length;
   if (n === 0) return { positive: '', negative: '' };

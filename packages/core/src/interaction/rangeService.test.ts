@@ -1,16 +1,4 @@
-/**
- * NOTE ON HARNESS: this test should use createMockContext from ../test/mockContext,
- * but that harness value-imports rows/clientSideRowModel.ts, which currently has a
- * syntax error (line 415: `?? r.rowHeight || def` — mixing `??` with `||` without
- * parentheses is invalid JS/TS), so any module graph containing it fails to
- * transform. Until the kernel is fixed, this file assembles an equivalent context
- * from the real kernel pieces (OptionsService, EventService, ValueService,
- * ColumnModel, gridApi, RowNode) plus a minimal flat row model covering the
- * IRowModel methods RangeService uses (getRow, getRowCount, onRowDataPatched).
- */
 import { describe, expect, it, vi } from 'vitest';
-import type { GridContext } from '../context.js';
-import { RangeService } from './rangeService.js';
 import {
   RANGE_IN,
   RANGE_TOP,
@@ -19,14 +7,10 @@ import {
   RANGE_LEFT,
   RANGE_HANDLE,
 } from '../context.js';
-import { OptionsService } from '../options.js';
-import { EventService } from '../events/eventService.js';
-import { ValueService } from '../values/valueService.js';
-import { ColumnModel } from '../columns/columnModel.js';
-import { createGridApi } from '../gridApi.js';
-import { RowNode } from '../rows/rowNode.js';
 import type { GridOptions } from '../types/gridOptions.js';
 import type { CellPosition } from '../types/base.js';
+import { createMockContext } from '../test/mockContext.js';
+import { RangeService } from './rangeService.js';
 
 interface Row {
   a: number;
@@ -49,67 +33,13 @@ function rows(): Row[] {
 }
 
 function setup(extra: Partial<GridOptions<Row>> = {}) {
-  const ctx = { gridId: 'test-grid', destroyed: false } as unknown as GridContext<Row>;
-  ctx.options = new OptionsService<Row>({
+  const { ctx, start } = createMockContext<Row>({
     cellSelection: true,
     columnDefs,
     rowData: rows(),
     ...extra,
   });
-  ctx.events = new EventService<Row>();
-  ctx.values = new ValueService(ctx);
-  ctx.columnModel = new ColumnModel(ctx);
-  ctx.scheduleRender = () => {};
-  ctx.renderNow = () => {};
-  ctx.selection = null as unknown as GridContext<Row>['selection'];
-  ctx.editing = {
-    isEditing: () => false,
-    isEditingCell: () => false,
-    getEditingCells: () => [],
-    ownsElement: () => false,
-    startEditing: () => false,
-    stopEditing: () => false,
-    mountEditorInto: () => {},
-    commitValue: (node, colId, newValue, source) => ctx.values.setValue(node, colId, newValue, source),
-    batch: (fn) => {
-      fn();
-      return 1;
-    },
-    destroy: () => {},
-  };
-  ctx.renderer = {
-    eRoot: document.createElement('div'),
-  } as unknown as GridContext<Row>['renderer'];
-
-  const nodes = (ctx.options.get('rowData') ?? []).map((d, i) => {
-    const n = new RowNode<Row>(ctx);
-    n.data = d;
-    n.rowIndex = i;
-    n.__sourceIndex = i;
-    return n;
-  });
-  ctx.rowModel = {
-    type: 'clientSide',
-    start: () => {},
-    destroy: () => {},
-    getRowCount: () => nodes.length,
-    getRow: (i: number) => nodes[i],
-    getRowNode: (id: string) => nodes.find((n) => n.id === id),
-    getTotalHeight: () => nodes.length * 32,
-    getRowTop: (i: number) => i * 32,
-    getRowHeightAt: () => 32,
-    getRowIndexAtPixel: (y: number) => Math.floor(y / 32),
-    isDataLoaded: () => true,
-    forEachNode: (fn: (node: RowNode<Row>, index: number) => void) =>
-      nodes.forEach((n, i) => fn(n, i)),
-    onGroupExpandedChanged: () => {},
-    onRowDataPatched: () => {},
-    onSortChanged: () => {},
-    onFilterChanged: () => {},
-  } as unknown as GridContext<Row>['rowModel'];
-  ctx.api = createGridApi(ctx);
-  ctx.columnModel.setColumnDefs(ctx.options.get('columnDefs') ?? []);
-
+  start();
   const svc = new RangeService<Row>(ctx);
   ctx.range = svc;
   return { ctx, svc };

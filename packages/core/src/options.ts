@@ -1,6 +1,5 @@
 import type { GridOptions } from './types/gridOptions.js';
 import { themeGeometry } from './style/theme.js';
-import { signal, type Signal } from './state/store.js';
 
 const DEFAULTS = {
   rowHeight: 32,
@@ -27,19 +26,14 @@ const DEFAULTS = {
 
 type DefaultedKey = keyof typeof DEFAULTS;
 
-/**
- * Holds live grid options. `get` reads current value (no reactivity);
- * `changed` signal ticks with the list of changed keys for subscribers.
- */
+/** Holds the live grid options. `Grid` sets `onChanged` and applies each change to the other services. */
 export class OptionsService<TData = unknown> {
   private opts: GridOptions<TData>;
-  /** Bumps on every option update with the changed keys. */
-  readonly changed: Signal<{ keys: (keyof GridOptions<TData>)[]; tick: number }>;
-  private tick = 0;
+  /** Called with the keys that changed, before `update()` returns. */
+  onChanged: ((keys: (keyof GridOptions<TData>)[]) => void) | null = null;
 
   constructor(initial: GridOptions<TData>) {
     this.opts = { ...initial };
-    this.changed = signal({ keys: [] as (keyof GridOptions<TData>)[], tick: 0 });
   }
 
   get<K extends keyof GridOptions<TData>>(key: K): GridOptions<TData>[K] {
@@ -68,7 +62,7 @@ export class OptionsService<TData = unknown> {
         keys.push(key);
       }
     }
-    if (keys.length > 0) this.changed.set({ keys, tick: ++this.tick });
+    if (keys.length > 0) this.onChanged?.(keys);
   }
 
   is(key: keyof GridOptions<TData>): boolean {

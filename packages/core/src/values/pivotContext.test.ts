@@ -130,7 +130,7 @@ describe('buildPivotCellContext', () => {
   it('auto group column context uses the grouped source colId', () => {
     const ctx = pivotSetup();
     const shirt = ctx.rowModel.getRow(0)!;
-    const groupCol = ctx.columnModel.getAutoGroupColumn()!;
+    const groupCol = ctx.columnModel.getAutoGroupColumns()[0];
     const pc = buildPivotCellContext(ctx, shirt, groupCol)!;
     expect(pc.valueColId).toBe('item');
     expect(pc.rowKeys).toEqual([{ colId: 'item', key: 'Shirt' }]);
@@ -142,7 +142,7 @@ describe('isAggregateTarget', () => {
     const ctx = pivotSetup();
     const shirt = ctx.rowModel.getRow(0)!;
     const secondary = ctx.columnModel.getSecondaryColumns()![0];
-    const groupCol = ctx.columnModel.getAutoGroupColumn()!;
+    const groupCol = ctx.columnModel.getAutoGroupColumns()[0];
     expect(isAggregateTarget(shirt, secondary)).toBe(true);
     expect(isAggregateTarget(shirt, groupCol)).toBe(true);
 

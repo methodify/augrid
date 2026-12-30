@@ -7,9 +7,8 @@ import { SparklineCell } from '../features/sparkline/sparklineRenderer.js';
 const SPARKLINE_INSET = 8;
 import { RANGE_BOTTOM, RANGE_IN, RANGE_LEFT, RANGE_RIGHT, RANGE_TOP } from '../context.js';
 import { el } from '../utils/dom.js';
-import { sameValue, toDisplayString } from '../utils/general.js';
+import { sameValue } from '../utils/general.js';
 import type { AutoGroupCellRendererParams, CellRendererComp, CellRendererParams } from '../types/colDef.js';
-import type { IColumn } from '../types/column.js';
 import type { PendingCellInfo } from '../types/cellStates.js';
 import type { ResolvedCellStates } from '../features/cellStates.js';
 
@@ -669,7 +668,7 @@ export class CellCtrl<TData> {
         context: this.ctx.options.get('context'),
         data: node.data,
         node,
-        column: column as unknown as IColumn<TData>,
+        column,
         colDef: column.getColDef(),
         value: node.key,
         valueFormatted: keyText,
@@ -853,7 +852,7 @@ class RegionRow<TData> {
           context: this.ctx.options.get('context'),
           data: node.data,
           node,
-          column: col as unknown as import('../types/column.js').IColumn<TData>,
+          column: col,
           colDef: def,
           value: this.ctx.values.getValue(node, col),
           rowIndex: displayIndex,

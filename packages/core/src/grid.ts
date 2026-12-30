@@ -4,7 +4,6 @@ import type { GridApi } from './types/api.js';
 import type { GridContext } from './context.js';
 import { OptionsService } from './options.js';
 import { EventService } from './events/eventService.js';
-import { effect } from './state/store.js';
 import { ValueService } from './values/valueService.js';
 import { ColumnModel } from './columns/columnModel.js';
 import { ClientSideRowModel } from './rows/clientSideRowModel.js';
@@ -106,7 +105,7 @@ export class Grid<TData = unknown> {
     this.sparklineInteraction = new SparklineInteraction(ctx);
     ctx.frameworkAdapter = null;
 
-    (ctx as unknown as { __destroyGrid: () => void }).__destroyGrid = () => this.destroy();
+    ctx.destroyGrid = () => this.destroy();
 
     // Bridge events to GridOptions `onXxx` callbacks (looked up per dispatch so
     // updated options keep working).
@@ -130,7 +129,7 @@ export class Grid<TData = unknown> {
 
     this.lastRowHeight = ctx.options.get('rowHeight') ?? 32;
     this.lastHeaderHeight = ctx.options.get('headerHeight') ?? 36;
-    this.wireOptionChanges();
+    ctx.options.onChanged = (keys) => this.onOptionsChanged(keys);
 
     // Apply initial state before first data; expansion and page need the rows.
     const initialState = ctx.options.get('initialState');
@@ -160,20 +159,8 @@ export class Grid<TData = unknown> {
 
   private lastRowHeight = 32;
   private lastHeaderHeight = 36;
-  private stopOptionsEffect: (() => void) | null = null;
   private sparklineInteraction: SparklineInteraction<TData> | null = null;
   private stateWatcher: StateWatcher<TData> | null = null;
-
-  private wireOptionChanges(): void {
-    const ctx = this.ctx;
-    let lastTick = 0;
-    this.stopOptionsEffect = effect(() => {
-      const { keys, tick } = ctx.options.changed();
-      if (tick === lastTick) return;
-      lastTick = tick;
-      this.onOptionsChanged(keys);
-    });
-  }
 
   private onOptionsChanged(keys: (keyof GridOptions<TData>)[]): void {
     const ctx = this.ctx;
@@ -201,7 +188,7 @@ export class Grid<TData = unknown> {
         if (data && ctx.rowModel.setRowData) ctx.rowModel.setRowData(data);
       }
       if (has('pinnedTopRowData') || has('pinnedBottomRowData')) {
-        (ctx.rowModel as ClientSideRowModel<TData>).refreshPinnedRows?.();
+        ctx.rowModel.refreshPinnedRows?.();
       }
       if (has('quickFilterText')) {
         ctx.rowModel.onFilterChanged();
@@ -247,7 +234,7 @@ export class Grid<TData = unknown> {
       } else if (!ctx.options.is('pagination') && ctx.pagination) {
         ctx.pagination.destroy();
         ctx.pagination = null;
-        (ctx.rowModel as ClientSideRowModel<TData>).clearPageWindow?.();
+        ctx.rowModel.clearPageWindow?.();
       }
     }
     if (has('paginationPageSize')) {
@@ -297,7 +284,7 @@ export class Grid<TData = unknown> {
     this.stateWatcher?.flush(); // a change made just before teardown still reports
     this.stateWatcher?.destroy();
     ctx.destroyed = true;
-    this.stopOptionsEffect?.();
+    ctx.options.onChanged = null;
     ctx.events.dispatch({
       type: 'gridPreDestroyed',
       api: ctx.api,

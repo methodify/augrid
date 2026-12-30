@@ -14,9 +14,6 @@ export type SparklineType =
   | 'bullet'
   | 'delta';
 
-/** Types whose cell value is a single number rather than a series. */
-export const SCALAR_SPARKLINE_TYPES = ['bar', 'bullet', 'delta'] as const;
-
 /**
  * One entry of a series: a number, `null` for a gap, or an `{x, y}` object. An explicit `x` plots
  * irregular axes, such as dates with missing buckets, at their true spacing.

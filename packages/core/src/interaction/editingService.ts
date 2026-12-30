@@ -2,7 +2,6 @@ import { holdRows } from '../rows/rowModel.js';
 import type { FrameworkAdapter, GridContext, IEditingService, StartEditParams } from '../context.js';
 import type { CellPosition } from '../types/base.js';
 import type { CellEditorComp, CellEditorParams } from '../types/colDef.js';
-import type { IColumn } from '../types/column.js';
 import type { Column } from '../columns/column.js';
 import type { RowNode } from '../rows/rowNode.js';
 import { buildPivotCellContext, isAggregateTarget } from '../values/pivotContext.js';
@@ -229,8 +228,7 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
       context: this.ctx.options.get('context'),
       data: node.data,
       node,
-      // Cast: kernel-wide IColumn.getAggFunc variance mismatch (see valueService).
-      column: column as unknown as IColumn<TData>,
+      column,
       colDef,
       // Open on what the cell shows, so a previewed value can be adjusted.
       value: (this.ctx.pending?.get(node.id, column.colId) ?? { value: this.ctx.values.getStoredValue(node, column) }).value,
@@ -645,7 +643,7 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
       context: this.ctx.options.get('context'),
       node,
       data: node.data,
-      column: column as unknown as IColumn<TData>,
+      column,
       colDef: column.getColDef(),
       colId: column.colId,
       value: oldValue,
@@ -673,7 +671,7 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
         context: this.ctx.options.get('context'),
         data: node.data,
         node,
-        column: column as unknown as IColumn<TData>,
+        column,
         colDef,
         pivot: aggregate ? (buildPivotCellContext(this.ctx, node, column) ?? undefined) : undefined,
       });
@@ -697,7 +695,7 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
       context: this.ctx.options.get('context'),
       node: st.node,
       data: st.node.data,
-      column: st.column as unknown as IColumn<TData>,
+      column: st.column,
       colDef: st.column.getColDef(),
       colId: st.colId,
       value: this.ctx.values.getValue(st.node, st.column),

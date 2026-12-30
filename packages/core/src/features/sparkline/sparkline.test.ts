@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { createMockContext } from '../../test/mockContext.js';
 import { Grid } from '../../grid.js';
 import {
   areaPath,

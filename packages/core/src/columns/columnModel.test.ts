@@ -255,8 +255,8 @@ describe('ColumnModel — auto group & selection columns', () => {
       columnDefs: [{ field: 'country', rowGroup: true }, { field: 'name' }],
     });
     const cm = ctx.columnModel;
-    expect(cm.getAutoGroupColumn()).not.toBeNull();
-    expect(cm.getAutoGroupColumn()!.isAutoGroupCol).toBe(true);
+    expect(cm.getAutoGroupColumns()).toHaveLength(1);
+    expect(cm.getAutoGroupColumns()[0].isAutoGroupCol).toBe(true);
     const ids = cm.getDisplayedColumns().map((c) => c.colId);
     expect(ids[0]).toBe('au-group-col');
     expect(ids).not.toContain('country'); // group col hidden in singleColumn mode
@@ -269,7 +269,7 @@ describe('ColumnModel — auto group & selection columns', () => {
       columnDefs: [{ field: 'country', rowGroup: true }, { field: 'name' }],
     });
     ctx.columnModel.setRowGroupColumns([]);
-    expect(ctx.columnModel.getAutoGroupColumn()).toBeNull();
+    expect(ctx.columnModel.getAutoGroupColumns()).toEqual([]);
     expect(ctx.columnModel.getDisplayedColumns().map((c) => c.colId)).toEqual(['country', 'name']);
   });
 
@@ -368,10 +368,6 @@ describe('ColumnModel — groupDisplayType (C4, column side)', () => {
     expect(cm.getAutoGroupLevel('au-group-col-country')).toBe(0);
     expect(cm.getAutoGroupLevel('au-group-col-year')).toBe(1);
     expect(cm.getAutoGroupLevel('name')).toBeNull();
-    expect(cm.getAutoGroupSourceColId('au-group-col-country')).toBe('country');
-    expect(cm.getAutoGroupSourceColId('au-group-col-year')).toBe('year');
-    // compat: singular accessor returns the first (level 0) auto column
-    expect(cm.getAutoGroupColumn()).toBe(autos[0]);
     // lookups resolve auto columns by id
     expect(cm.getColumn('au-group-col-year')).toBe(autos[1]);
     // grouped source columns hidden; auto columns first in level order
@@ -389,7 +385,6 @@ describe('ColumnModel — groupDisplayType (C4, column side)', () => {
     });
     const cm = ctx.columnModel;
     expect(cm.getAutoGroupColumns()).toEqual([]);
-    expect(cm.getAutoGroupColumn()).toBeNull();
     expect(cm.getDisplayedColumns().map((c) => c.colId)).toEqual(['name']);
   });
 
@@ -400,7 +395,6 @@ describe('ColumnModel — groupDisplayType (C4, column side)', () => {
     const cm = ctx.columnModel;
     expect(cm.getAutoGroupColumns().map((c) => c.colId)).toEqual(['au-group-col']);
     expect(cm.getAutoGroupLevel('au-group-col')).toBe(0);
-    expect(cm.getAutoGroupSourceColId('au-group-col')).toBeNull();
   });
 
   it('rebuilds auto columns when the rowGroup set changes, preserving surviving state', () => {
