@@ -1,3 +1,4 @@
+import { loadedRow } from '../rows/rowModel.js';
 import type { GridContext } from '../context.js';
 import type { CellRange } from '../types/base.js';
 import type { RangeSummary, StatusBarRule } from '../types/statusBar.js';
@@ -23,13 +24,6 @@ function normalize<TData>(ctx: GridContext<TData>, ranges: readonly CellRange[])
     if (max >= min && cols.length > 0) out.push({ min, max, cols });
   }
   return out;
-}
-
-/** Row at `index` if its data is here; never triggers a load. */
-export function loadedRow<TData>(ctx: GridContext<TData>, index: number) {
-  const m = ctx.rowModel;
-  const node = m.peekRow ? m.peekRow(index) : m.getRow(index);
-  return node && !node.__loading ? node : undefined;
 }
 
 interface Bands<TData> {
@@ -66,7 +60,7 @@ function walkNumbers<TData>(
   let unloaded = 0;
   for (const b of bands) {
     for (let i = b.min; i <= b.max; i++) {
-      const node = loadedRow(ctx, i);
+      const node = loadedRow(ctx.rowModel, i);
       if (!node) {
         unloaded++;
         continue;
@@ -87,7 +81,7 @@ export function rowsInRanges<TData>(ctx: GridContext<TData>, ranges: readonly Ce
   if (cellCount > RANGE_CELL_LIMIT) return out;
   for (const b of bands) {
     for (let i = b.min; i <= b.max; i++) {
-      const node = loadedRow(ctx, i);
+      const node = loadedRow(ctx.rowModel, i);
       if (node) out.push(node);
     }
   }

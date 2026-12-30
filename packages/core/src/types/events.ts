@@ -326,6 +326,12 @@ export interface PendingValuesChangedEvent<TData = unknown> extends AuEvent<TDat
   summary: PendingSummary;
 }
 
+/** Copied text has blank lines for rows that haven't loaded. */
+export interface CopyIncompleteEvent<TData = unknown> extends AuEvent<TData> {
+  /** How many rows are blank. */
+  unloadedRows: number;
+}
+
 /** A row drag is in progress or ended. */
 export interface RowDragEvent<TData = unknown> extends AuEvent<TData> {
   /** Row being dragged. */
@@ -334,7 +340,7 @@ export interface RowDragEvent<TData = unknown> extends AuEvent<TData> {
   data: TData | undefined;
   /** Displayed index of the drop slot, limited to the last row. `-1` when the drag is canceled. */
   overIndex: number;
-  /** Row at `overIndex`. */
+  /** Row at `overIndex`. Undefined if a server-backed model hasn't loaded it. */
   overNode?: IRowNode<TData>;
   /**
    * Side of `overNode` the row would land on: `'after'` only below the last row, or `null` when the
@@ -441,6 +447,11 @@ export interface GridEventMap<TData = unknown> {
   pendingValuesChanged: PendingValuesChangedEvent<TData>;
   /** Full-row editing stopped and at least one value changed. Requires `editType: 'fullRow'`. */
   rowValueChanged: RowEvent<TData>;
+  /**
+   * A copy or cut included rows that a server-backed model hasn't loaded. Their lines are blank in
+   * the copied text. Tell the person, or load the rows and copy again.
+   */
+  copyIncomplete: CopyIncompleteEvent<TData>;
   /** A paste started, before any cell changes. */
   pasteStart: PasteEvent<TData>;
   /** A paste finished. Follows every `pasteStart`, also when nothing was pasted. */

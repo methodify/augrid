@@ -4,19 +4,31 @@ import { dropSlotAtY } from './rowDragService.js';
 import type { ClientSideRowModel } from '../rows/clientSideRowModel.js';
 
 describe('dropSlotAtY (pure)', () => {
-  const tops = [0, 32, 64, 96, 128];
+  const model = (tops: number[]) => {
+    const count = tops.length - 1;
+    return {
+      getRowCount: () => count,
+      getRowIndexAtPixel: (y: number) => Math.max(0, tops.slice(0, count).filter((t) => t <= y).length - 1),
+      getRowTop: (i: number) => tops[i],
+      getRowHeightAt: (i: number) => tops[i + 1] - tops[i],
+    };
+  };
   it('maps y to the nearest slot boundary by row midpoints', () => {
-    expect(dropSlotAtY(tops, 4, -5)).toBe(0);
-    expect(dropSlotAtY(tops, 4, 10)).toBe(0);
-    expect(dropSlotAtY(tops, 4, 20)).toBe(1); // past row 0's midpoint
-    expect(dropSlotAtY(tops, 4, 79)).toBe(2);
-    expect(dropSlotAtY(tops, 4, 80)).toBe(3); // exactly on the midpoint → after
-    expect(dropSlotAtY(tops, 4, 999)).toBe(4); // end slot
+    const m = model([0, 32, 64, 96, 128]);
+    expect(dropSlotAtY(m, -5)).toBe(0);
+    expect(dropSlotAtY(m, 10)).toBe(0);
+    expect(dropSlotAtY(m, 20)).toBe(1); // past row 0's midpoint
+    expect(dropSlotAtY(m, 79)).toBe(2);
+    expect(dropSlotAtY(m, 80)).toBe(3); // exactly on the midpoint → after
+    expect(dropSlotAtY(m, 999)).toBe(4); // end slot
   });
   it('handles variable heights', () => {
-    const t = [0, 32, 152, 184, 216]; // row 1 is 120 tall
-    expect(dropSlotAtY(t, 4, 90)).toBe(1);
-    expect(dropSlotAtY(t, 4, 100)).toBe(2);
+    const m = model([0, 32, 152, 184, 216]); // row 1 is 120 tall
+    expect(dropSlotAtY(m, 90)).toBe(1);
+    expect(dropSlotAtY(m, 100)).toBe(2);
+  });
+  it('has one slot in an empty grid', () => {
+    expect(dropSlotAtY(model([0]), 50)).toBe(0);
   });
 });
 

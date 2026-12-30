@@ -9,6 +9,7 @@ import {
 } from '../context.js';
 import type { CellPosition, CellRange } from '../types/base.js';
 import type { CellSelectionOptions } from '../types/gridOptions.js';
+import { loadedRow } from '../rows/rowModel.js';
 import type { RowNode } from '../rows/rowNode.js';
 import { closestWithAttr } from '../utils/dom.js';
 
@@ -380,8 +381,8 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
       if (cols.length === 0 || maxRow < minRow) continue;
       if (down) {
         // A detail row has no cells to copy from.
-        while (minRow < maxRow && this.ctx.rowModel.getRow(minRow)?.detail) minRow++;
-        if (minRow === maxRow) while (--minRow >= 0 && this.ctx.rowModel.getRow(minRow)?.detail);
+        while (minRow < maxRow && loadedRow(this.ctx.rowModel, minRow)?.detail) minRow++;
+        if (minRow === maxRow) while (--minRow >= 0 && loadedRow(this.ctx.rowModel, minRow)?.detail);
         if (minRow < 0) continue;
         jobs.push({ source: { minRow, maxRow: minRow, colIds: cols }, cols, count: maxRow - minRow });
       } else {
@@ -496,9 +497,13 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
         for (let i = 0; i < count; i++) {
           const rowIndex =
             direction === 'down' ? source.maxRow + 1 + i : source.minRow - 1 - i;
-          const node = this.ctx.rowModel.getRow(rowIndex);
-          if (!node) break;
-          if (node.detail) continue; // no cells: the series goes on after it
+          if (rowIndex < 0 || rowIndex >= this.ctx.rowModel.getRowCount()) break;
+          const node = loadedRow(this.ctx.rowModel, rowIndex);
+          if (node?.detail) continue; // no cells: the series goes on after it
+          if (!node) {
+            filled++; // not loaded: the rows after it keep their place in the series
+            continue;
+          }
           const value = this.fillValue(initialValues, filled++, direction, colId, node);
           this.ctx.editing.commitValue(node, colId, value, 'fill');
         }
@@ -522,7 +527,7 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
 
   private fillAcross(source: FillSource, direction: FillDirection, newCols: string[]): void {
     for (let r = source.minRow; r <= source.maxRow; r++) {
-      const node = this.ctx.rowModel.getRow(r);
+      const node = loadedRow(this.ctx.rowModel, r);
       if (!node || node.detail) continue;
       const initialValues = this.rowValues(node, source.colIds, direction === 'left');
       if (initialValues.length === 0) continue;
@@ -575,7 +580,7 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
     if (!column) return [];
     const values: unknown[] = [];
     for (let r = source.minRow; r <= source.maxRow; r++) {
-      const node = this.ctx.rowModel.getRow(r);
+      const node = loadedRow(this.ctx.rowModel, r);
       if (!node || node.detail) continue;
       values.push(this.ctx.values.getValue(node, column));
     }

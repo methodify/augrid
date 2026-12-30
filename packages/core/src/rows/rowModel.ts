@@ -10,6 +10,12 @@ export function peekRow<TData>(model: IRowModel<TData>, index: number): RowNode<
   return model.peekRow ? model.peekRow(index) : model.getRow(index);
 }
 
+/** Row at a display index if its data is here. Requests nothing, and skips the rows that stand in for data on its way. */
+export function loadedRow<TData>(model: IRowModel<TData>, index: number): RowNode<TData> | undefined {
+  const node = peekRow(model, index);
+  return node?.__loading ? undefined : node;
+}
+
 /**
  * Rows for an export, in display order: the filtered and sorted rows, or the
  * loaded ones on models that don't hold them all. Synthetic group rows carry no

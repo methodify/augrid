@@ -4,7 +4,8 @@ import type { RowNode } from '../rows/rowNode.js';
 import type { StatusBarFormatParams, StatusBarOptions, StatusBarSlot } from '../types/statusBar.js';
 import { el } from '../utils/dom.js';
 import { toDisplayString } from '../utils/general.js';
-import { loadedRow, rowsInRanges, summarizeByRule, summarizeRanges, type RuleFigure } from './rangeStats.js';
+import { loadedRow } from '../rows/rowModel.js';
+import { rowsInRanges, summarizeByRule, summarizeRanges, type RuleFigure } from './rangeStats.js';
 
 type Figure = StatusBarFormatParams['aggregate'];
 type Label = Exclude<Figure, 'custom'> | 'partial';
@@ -165,7 +166,7 @@ export class StatusBar<TData = unknown> {
     } else if (aggregate !== 'count') {
       const r = this.ctx.range!.getCellRanges()[0]!;
       const col = this.ctx.columnModel.getColumn(r.colIds[0]!);
-      const node = loadedRow(this.ctx, Math.min(r.startRowIndex, r.endRowIndex));
+      const node = loadedRow(this.ctx.rowModel, Math.min(r.startRowIndex, r.endRowIndex));
       if (node && col?.getColDef().valueFormatter) return this.ctx.values.formatValue(node, col, value);
     }
     return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -177,7 +178,7 @@ export class StatusBar<TData = unknown> {
     const r = ranges[ranges.length - 1]!;
     const span = (a: string, b: string): string => (a === b ? a : `${a} : ${b}`);
     const rowName = (i: number): string => {
-      const node = loadedRow(this.ctx, i);
+      const node = loadedRow(this.ctx.rowModel, i);
       return node ? this.rowLabel(node) : '…';
     };
     const colName = (id: string | undefined): string =>

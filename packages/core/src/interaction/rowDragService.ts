@@ -1,18 +1,19 @@
 import { carryTheme } from '../style/theme.js';
 import type { GridContext } from '../context.js';
+import { peekRow, type IRowModel } from '../rows/rowModel.js';
 import type { RowNode } from '../rows/rowNode.js';
 
 /**
- * Pure: drop slot (0..rowCount) for a y offset into the body.
- * `rowTops` has rowCount+1 entries — tops of each row plus the end (total
- * height). Slot i means "insert before row i"; slot rowCount = append.
+ * Drop slot (0..rowCount) for a y offset into the body. Slot i means "insert before row i"; the
+ * last one appends. Reads positions only, so no row is requested from a server.
  */
-export function dropSlotAtY(rowTops: number[], totalRows: number, y: number): number {
-  for (let i = 0; i < totalRows; i++) {
-    const mid = (rowTops[i]! + rowTops[i + 1]!) / 2;
-    if (y < mid) return i;
-  }
-  return totalRows;
+export function dropSlotAtY(
+  model: Pick<IRowModel, 'getRowCount' | 'getRowIndexAtPixel' | 'getRowTop' | 'getRowHeightAt'>,
+  y: number,
+): number {
+  if (model.getRowCount() === 0) return 0;
+  const i = model.getRowIndexAtPixel(y);
+  return y < model.getRowTop(i) + model.getRowHeightAt(i) / 2 ? i : i + 1;
 }
 
 /**
@@ -74,7 +75,7 @@ export class RowDragService<TData = unknown> {
         node,
         data: node.data,
         overIndex,
-        overNode: overIndex >= 0 ? ctx.rowModel.getRow(overIndex) : undefined,
+        overNode: overIndex >= 0 ? peekRow(ctx.rowModel, overIndex) : undefined,
         dropPosition: slot < 0 ? null : slot > overIndex ? 'after' : 'before',
         y: e.clientY,
         vDirection: e.clientY > startY ? 'down' : e.clientY < startY ? 'up' : null,
@@ -85,15 +86,6 @@ export class RowDragService<TData = unknown> {
     const bodyY = (e: MouseEvent): number => {
       const rect = ctx.renderer.eRoot.getBoundingClientRect();
       return e.clientY - rect.top - this.bodyTop() + ctx.renderer.getScroll().top;
-    };
-
-    const slotFromEvent = (e: MouseEvent): number => {
-      const count = ctx.rowModel.getRowCount();
-      const tops: number[] = [];
-      for (let i = 0; i < count; i++) tops.push(ctx.rowModel.getRow(i)?.rowTop ?? 0);
-      const last = ctx.rowModel.getRow(count - 1);
-      tops.push((last?.rowTop ?? 0) + (last?.rowHeight ?? 0));
-      return dropSlotAtY(tops, count, bodyY(e));
     };
 
     const onMove = (e: MouseEvent): void => {
@@ -116,16 +108,12 @@ export class RowDragService<TData = unknown> {
         ghost.style.left = `${e.clientX + 12}px`;
         ghost.style.top = `${e.clientY + 12}px`;
       }
-      const slot = slotFromEvent(e);
+      const slot = dropSlotAtY(ctx.rowModel, bodyY(e));
       if (slot !== lastSlot) {
         lastSlot = slot;
         if (indicator) {
-          const count = ctx.rowModel.getRowCount();
-          const yTop =
-            slot >= count
-              ? (ctx.rowModel.getRow(count - 1)?.rowTop ?? 0) +
-                (ctx.rowModel.getRow(count - 1)?.rowHeight ?? 0)
-              : (ctx.rowModel.getRow(slot)?.rowTop ?? 0);
+          const { rowModel } = ctx;
+          const yTop = slot < rowModel.getRowCount() ? rowModel.getRowTop(slot) : rowModel.getTotalHeight();
           indicator.style.top = `${this.bodyTop() + yTop - ctx.renderer.getScroll().top}px`;
         }
       }

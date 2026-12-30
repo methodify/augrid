@@ -1,5 +1,6 @@
 import type { GridContext } from '../context.js';
 import type { IRowModel } from './rowModel.js';
+import { countBlock, type RowCount } from './rowCount.js';
 import { RowNode } from './rowNode.js';
 import { binarySearchLE } from '../utils/general.js';
 import type {
@@ -34,10 +35,7 @@ interface SSStore<TData> {
   level: number;
   parentNode: RowNode<TData> | null;
   blocks: Map<number, SSBlock<TData>>;
-  /** Exact child count when the datasource reported it. */
-  rowCount: number | null;
-  /** Speculative count while unknown (grows as blocks load; never synthesized). */
-  virtualCount: number;
+  count: RowCount;
 }
 
 interface Slot<TData> {
@@ -162,8 +160,7 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
         level: path.length,
         parentNode,
         blocks: new Map(),
-        rowCount: null,
-        virtualCount: known > 0 ? known : 1,
+        count: { known: null, inferred: false, virtual: known > 0 ? known : 1 },
       };
       this.stores.set(key, store);
     } else if (parentNode) {
@@ -173,7 +170,7 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
   }
 
   private storeSize(store: SSStore<TData>): number {
-    return store.rowCount ?? store.virtualCount;
+    return store.count.known ?? store.count.virtual;
   }
 
   private loadedNode(store: SSStore<TData>, childIdx: number): RowNode<TData> | undefined {
@@ -292,7 +289,9 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
   peekRow(index: number): RowNode<TData> | undefined {
     this.ensureSlots();
     const slot = this.slots[index];
-    return slot && this.loadedNode(slot.store, slot.childIdx);
+    const node = slot && this.loadedNode(slot.store, slot.childIdx);
+    if (node) node.rowIndex = index; // it may never have been drawn
+    return node;
   }
 
   getRow(index: number): RowNode<TData> | undefined {
@@ -640,7 +639,7 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
           if (child.blocks.size === 0) this.loadBlock(child, 0);
         }
         const child = this.stores.get(childKey);
-        node.allChildrenCount = child?.rowCount ?? 0;
+        node.allChildrenCount = child?.count.known ?? 0;
       }
       nodes[i] = node;
     }
@@ -649,19 +648,11 @@ export class ServerSideRowModel<TData = unknown> implements IRowModel<TData> {
     if (getRowId) this.ctx.selection.adoptNodes(nodes);
     this.anyLoaded = true;
 
-    if (result.rowCount != null && result.rowCount >= 0) {
-      store.rowCount = result.rowCount;
-    } else if (store.rowCount == null) {
-      // Honest speculation: grow only by evidence (full block → assume more).
-      store.virtualCount = Math.max(
-        store.virtualCount,
-        startRow + result.rowData.length + (result.rowData.length === size ? size : 0),
-      );
-      if (result.rowData.length < size) store.rowCount = startRow + result.rowData.length;
-    }
+    countBlock(store.count, startRow, size, result.rowData.length, result.rowCount);
     const parent = store.parentNode;
-    if (parent && store.rowCount != null && parent.allChildrenCount !== store.rowCount) {
-      parent.allChildrenCount = store.rowCount;
+    const children = store.count.known ?? 0; // no number while the end is unknown
+    if (parent && parent.allChildrenCount !== children) {
+      parent.allChildrenCount = children;
       parent.__version++; // its cell shows the count
     }
 

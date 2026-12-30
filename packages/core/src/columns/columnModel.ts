@@ -656,7 +656,11 @@ export class ColumnModel<TData = unknown> {
   updateSecondaryColDefs(defs: ColDef<TData>[]): void {
     for (const def of defs) {
       const col = this.secondaryColumns?.find((c) => c.colId === def.colId);
-      if (col) col.colDef = def;
+      if (!col) continue;
+      col.colDef = def;
+      const { minWidth, maxWidth } = new Column<TData>(col.colId, def);
+      col.minWidth = minWidth;
+      col.maxWidth = maxWidth;
     }
     this.invalidate();
     this.ctx.renderer?.markHeaderDirty();
@@ -678,7 +682,7 @@ export class ColumnModel<TData = unknown> {
       this.emitDisplayedChanged();
       return;
     }
-    // Carry sort/width state over from previous secondary columns by colId so
+    // Carry sort, width, and pin over from previous secondary columns by colId so
     // regenerating the pivot result (path set changed) does not wipe user state.
     const prevSecondaryById = this.secondaryColumns
       ? new Map(this.secondaryColumns.map((c) => [c.colId, c]))
@@ -697,6 +701,7 @@ export class ColumnModel<TData = unknown> {
         col.width = prev.width;
         col.actualWidth = prev.actualWidth;
         col.flex = prev.flex;
+        col.pinned = prev.pinned;
       }
       col.secondary = true;
       col.pivotKeys = def.keys;
@@ -951,6 +956,7 @@ export class ColumnModel<TData = unknown> {
       c.width = d.width;
       c.actualWidth = d.width;
       c.flex = d.flex;
+      c.pinned = d.pinned;
       c.sort = d.sort;
       c.sortIndex = d.sortIndex;
     }

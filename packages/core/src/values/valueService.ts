@@ -184,7 +184,8 @@ export class ValueService<TData = unknown> {
       return true;
     }
 
-    if (Object.is(oldValue, newValue)) return false;
+    const sameDate = oldValue instanceof Date && newValue instanceof Date && oldValue.getTime() === newValue.getTime();
+    if (sameDate || Object.is(oldValue, newValue)) return false;
 
     let written = false;
     if (colDef.valueSetter) {

@@ -9,6 +9,21 @@ import type { ColDef } from '../types/colDef.js';
 
 const STEP_ORDER: PipelineStep[] = ['group', 'filter', 'pivot', 'aggregate', 'sort', 'flatten'];
 
+/**
+ * What a pivot result column takes over from its value column: everything but the settings that
+ * need a row's own data, or that say which role the value column has.
+ */
+function forPivotResult<TData>(def: ColDef<TData>): ColDef<TData> {
+  const {
+    field, valueGetter, valueSetter, tooltipField, colSpan, rowSpan, rowDrag,
+    filter, filterParams, floatingFilter, suppressQuickFilter,
+    rowGroup, rowGroupIndex, pivot, pivotIndex, aggFunc,
+    hide, sort, sortIndex, lockPosition, columnGroupShow,
+    ...rest
+  } = def;
+  return rest;
+}
+
 export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
   readonly type = 'clientSide' as const;
 
@@ -81,6 +96,12 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     let i = 0;
     for (const item of data) {
       const id = getRowId ? getRowId({ data: item, level: 0 }) : undefined;
+      const twin = id != null ? this.nodesById.get(id) : undefined;
+      if (twin) {
+        twin.data = item;
+        this.warnDuplicateId(twin.id);
+        continue;
+      }
       const node = new RowNode<TData>(this.ctx, id);
       node.data = item;
       node.__sourceIndex = i++;
@@ -93,6 +114,15 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     this.dispatchRowDataUpdated();
   }
 
+  private warnedDuplicateId = false;
+
+  /** Ids are unique, so the later row replaces the earlier one's data. Said once per grid. */
+  private warnDuplicateId(id: string): void {
+    if (this.warnedDuplicateId) return;
+    this.warnedDuplicateId = true;
+    console.warn(`[AuGrid] getRowId returned '${id}' for more than one row. The grid shows one row for each id, with the last data.`);
+  }
+
   /** Diff by id: keep node identity (selection, expansion) for surviving rows. */
   private setRowDataImmutable(data: TData[], getRowId: NonNullable<ReturnType<GridContext<TData>['options']['get']>> & ((p: { data: TData; level: number }) => string)): void {
     const next: RowNode<TData>[] = [];
@@ -100,6 +130,13 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     let i = 0;
     for (const item of data) {
       const id = getRowId({ data: item, level: 0 });
+      const twin = nextById.get(id);
+      if (twin) {
+        twin.data = item;
+        twin.__version++;
+        this.warnDuplicateId(id);
+        continue;
+      }
       const existing = this.nodesById.get(id);
       if (existing) {
         if (existing.data !== item) {
@@ -196,6 +233,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
           // be updated or removed. Keep the row and take the newer data.
           existing.data = item;
           existing.__version++;
+          if (fresh.has(existing)) this.warnDuplicateId(existing.id);
           if (!changed.has(existing) && !fresh.has(existing)) {
             changed.add(existing);
             result.update.push(existing);
@@ -248,9 +286,9 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     for (const { tx } of queue) {
       const r = this.applyDataChanges(tx);
       results.push(r);
-      merged.add.push(...r.add);
-      merged.update.push(...r.update);
-      merged.remove.push(...r.remove);
+      insertArray(merged.add, r.add);
+      insertArray(merged.update, r.update);
+      insertArray(merged.remove, r.remove);
     }
     this.ctx.renderer?.flashChangedCells?.(merged.update);
     this.finalizeDataChanges();
@@ -404,7 +442,8 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
       return;
     }
     const valueCols = this.ctx.columnModel.getValueColumns();
-    const signature = pivotPaths.map((p) => p.join(PIVOT_SEP)).join('\n') + '::' + valueCols.map((c) => c.colId + ':' + String(c.aggFunc)).join(',');
+    const suppressAgg = this.ctx.options.get('suppressAggFuncInHeader') === true;
+    const signature = pivotPaths.map((p) => p.join(PIVOT_SEP)).join('\n') + `::${suppressAgg}::` + valueCols.map((c) => c.colId + ':' + String(c.aggFunc)).join(',');
     const sourceDefs = valueCols.map((c) => c.getColDef());
     const sameColumns = signature === this.lastPivotSignature;
     if (
@@ -415,46 +454,16 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
       return;
     this.lastPivotSignature = signature;
     this.lastPivotSourceDefs = sourceDefs;
-    const suppressAgg = this.ctx.options.get('suppressAggFuncInHeader') === true;
     const defs = pivotPaths.flatMap((keys) =>
       valueCols.map((vc) => {
         const headerBase = vc.getHeaderName();
         const aggName = typeof vc.aggFunc === 'string' ? vc.aggFunc : 'agg';
-        const src = vc.getColDef();
         const colDef: ColDef<TData> = {
+          ...forPivotResult(vc.getColDef()),
           colId: pivotColId(keys, vc.colId),
           headerName: suppressAgg || valueCols.length === 1 ? headerBase : `${aggName}(${headerBase})`,
           width: vc.width,
-          minWidth: vc.minWidth,
-          valueFormatter: src.valueFormatter,
-          cellClass: src.cellClass,
-          cellClassRules: src.cellClassRules,
-          cellStyle: src.cellStyle,
-          cellRenderer: src.cellRenderer,
-          cellRendererParams: src.cellRendererParams,
-          sparkline: src.sparkline,
-          headerClass: src.headerClass,
-          headerTooltip: src.headerTooltip,
-          // tooltipField is omitted: it reads row data, which aggregate rows lack.
-          tooltipValueGetter: src.tooltipValueGetter,
-          tooltipComponent: src.tooltipComponent,
-          cellState: src.cellState,
-          cellMeter: src.cellMeter,
-          columnGround: src.columnGround,
-          columnRule: src.columnRule,
-          headerOverline: src.headerOverline,
-          enableCellChangeFlash: src.enableCellChangeFlash,
-          excelNumberFormat: src.excelNumberFormat,
-          sortable: true,
-          // Editability and editor config inherit from the source value
-          // column; commits to pivot cells are event-routed (cellEditRequest
-          // with intersection context), never local mutations.
-          editable: src.editable,
-          cellEditor: src.cellEditor,
-          cellEditorParams: src.cellEditorParams,
-          cellEditorPopup: src.cellEditorPopup,
-          singleClickEdit: src.singleClickEdit,
-          valueParser: src.valueParser,
+          flex: vc.flex ?? undefined, // a value column that was resized no longer flexes
         };
         return { keys, valueCol: vc, colDef };
       }),
@@ -493,7 +502,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
               if (groupTotal === 'bottom') out.push(this.getFooterNode(ch));
             }
           } else if (!pivotActive) {
-            if (masterDetail) ch.master = isRowMaster ? isRowMaster(ch.data) !== false : true;
+            ch.master = masterDetail && (!isRowMaster || isRowMaster(ch.data) !== false);
             out.push(ch);
             // Detail panel rides the full-width machinery as a synthetic node.
             if (ch.master && ch.expanded) out.push(this.getDetailNode(ch));

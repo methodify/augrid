@@ -1,6 +1,7 @@
 import type { GridContext, IClipboardService } from '../context.js';
 import type { CellRange } from '../types/base.js';
 import type { Column } from '../columns/column.js';
+import { loadedRow } from '../rows/rowModel.js';
 import type { RowNode } from '../rows/rowNode.js';
 import { seriesText, toIsoDay } from '../utils/general.js';
 
@@ -22,10 +23,22 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
   /* ------------------------------------------------------------------ copy */
 
   getCopyText(includeHeaders?: boolean): string {
+    return this.collect(includeHeaders).text;
+  }
+
+  /** Text to copy. Rows that haven't loaded are blank lines, so the others keep their place. */
+  private collect(includeHeaders?: boolean): { text: string; unloadedRows: number } {
     const withHeaders =
       includeHeaders ?? this.ctx.options.get('copyHeadersToClipboard') === true;
     const delimiter = this.ctx.options.get('clipboardDelimiter') ?? '\t';
     const rows: string[] = [];
+    const { rowModel } = this.ctx;
+    const rowCount = rowModel.getRowCount();
+    let unloadedRows = 0;
+    const blank = (cols: number): string => {
+      unloadedRows++;
+      return delimiter.repeat(cols - 1);
+    };
 
     const ranges = this.ctx.range ? this.ctx.range.getCellRanges() : [];
     if (this.ctx.range && ranges.length > 0) {
@@ -37,12 +50,12 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
         const r0 = Math.min(range.startRowIndex, range.endRowIndex);
         const r1 = Math.max(range.startRowIndex, range.endRowIndex);
         for (let r = r0; r <= r1; r++) {
-          const node = this.ctx.rowModel.getRow(r);
-          if (!node || node.detail) continue;
-          rows.push(this.rowText(node, cols, delimiter));
+          const node = loadedRow(rowModel, r);
+          if (node?.detail || r < 0 || r >= rowCount) continue;
+          rows.push(node ? this.rowText(node, cols, delimiter) : blank(cols.length));
         }
       }
-      return rows.join('\n');
+      return { text: rows.join('\n'), unloadedRows };
     }
 
     const cell = this.ctx.focus.getFocusedCell();
@@ -54,27 +67,35 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
       for (const node of this.inDisplayOrder(selected)) {
         rows.push(this.rowText(node, cols, delimiter));
       }
-      return rows.join('\n');
+      return { text: rows.join('\n'), unloadedRows };
     }
 
     if (cell) {
       const node = cell.rowPinned
         ? (this.ctx.api.getPinnedRow(cell.rowPinned, cell.rowIndex) as RowNode<TData> | undefined)
-        : this.ctx.rowModel.getRow(cell.rowIndex);
+        : loadedRow(rowModel, cell.rowIndex);
       const column = this.ctx.columnModel.getColumn(cell.colId);
-      if (node && column) {
+      if (column && (node || (!cell.rowPinned && cell.rowIndex < rowCount))) {
         if (withHeaders) rows.push(this.headerRow([column], delimiter));
-        rows.push(this.rowText(node, [column], delimiter));
+        rows.push(node ? this.rowText(node, [column], delimiter) : blank(1));
       }
-      return rows.join('\n');
+      return { text: rows.join('\n'), unloadedRows };
     }
-    return '';
+    return { text: '', unloadedRows };
   }
 
   copy(includeHeaders?: boolean): void {
-    const text = this.getCopyText(includeHeaders);
+    const { text, unloadedRows } = this.collect(includeHeaders);
     this.lastCopied = text;
     this.writeToClipboard(text);
+    if (unloadedRows > 0) {
+      this.ctx.events.dispatch({
+        type: 'copyIncomplete',
+        api: this.ctx.api,
+        context: this.ctx.options.get('context'),
+        unloadedRows,
+      });
+    }
   }
 
   /* ------------------------------------------------------------------- cut */
@@ -92,7 +113,7 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
         const r0 = Math.min(range.startRowIndex, range.endRowIndex);
         const r1 = Math.max(range.startRowIndex, range.endRowIndex);
         for (let r = r0; r <= r1; r++) {
-          const node = this.ctx.rowModel.getRow(r);
+          const node = loadedRow(this.ctx.rowModel, r);
           if (!node) continue;
           for (const colId of range.colIds) {
             this.ctx.editing.commitValue(node, colId, null, 'cut');
@@ -112,7 +133,7 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
       } else {
         const cell = this.ctx.focus.getFocusedCell();
         if (cell) {
-          const node = this.ctx.rowModel.getRow(cell.rowIndex);
+          const node = loadedRow(this.ctx.rowModel, cell.rowIndex);
           if (node) this.ctx.editing.commitValue(node, cell.colId, null, 'cut');
         }
       }
@@ -187,7 +208,7 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
       const r0 = Math.min(latest.startRowIndex, latest.endRowIndex);
       const r1 = Math.max(latest.startRowIndex, latest.endRowIndex);
       for (let r = r0; r <= r1; r++) {
-        const node = this.ctx.rowModel.getRow(r);
+        const node = loadedRow(this.ctx.rowModel, r);
         if (!node) continue;
         for (const colId of latest.colIds) commit(node, colId, value);
       }
@@ -197,9 +218,9 @@ export class ClipboardService<TData = unknown> implements IClipboardService<TDat
       let targetRow = anchorRow - 1;
       for (const line of matrix) {
         // An open detail panel takes no line; copying leaves it out as well.
-        while (++targetRow < rowCount && this.ctx.rowModel.getRow(targetRow)?.detail);
+        while (++targetRow < rowCount && loadedRow(this.ctx.rowModel, targetRow)?.detail);
         if (targetRow >= rowCount) break;
-        const node = this.ctx.rowModel.getRow(targetRow);
+        const node = loadedRow(this.ctx.rowModel, targetRow);
         if (!node) continue;
         if (line.length > maxCols) maxCols = line.length;
         for (let c = 0; c < line.length; c++) {

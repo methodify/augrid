@@ -1,5 +1,6 @@
 import type { GridContext } from '../context.js';
 import type { IRowModel } from './rowModel.js';
+import { countBlock, type RowCount } from './rowCount.js';
 import { RowNode } from './rowNode.js';
 import type { Datasource, GetRowsParams } from '../types/gridOptions.js';
 
@@ -24,12 +25,7 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
 
   private ctx: GridContext<TData>;
   private blocks = new Map<number, Block<TData>>();
-  /** Exact total row count once the datasource reports lastRow. */
-  private knownRowCount: number | null = null;
-  /** knownRowCount was read off a short block, not reported by the datasource. */
-  private inferredEnd = false;
-  /** Speculative count while total is unknown (grows as blocks load). */
-  private virtualRowCount: number;
+  private count: RowCount;
   /** Monotonic counter for LRU touch stamps. */
   private touchCounter = 0;
   /** Bumped on purge/destroy; stale datasource callbacks are dropped. */
@@ -40,7 +36,11 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
 
   constructor(ctx: GridContext<TData>) {
     this.ctx = ctx;
-    this.virtualRowCount = this.blockSize();
+    this.count = this.unknownCount();
+  }
+
+  private unknownCount(): RowCount {
+    return { known: null, inferred: false, virtual: this.blockSize() };
   }
 
   /* ---------------------------------------------------------------- helpers */
@@ -80,7 +80,7 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
   /* ----------------------------------------------------------- row access */
 
   getRowCount(): number {
-    return this.knownRowCount ?? this.virtualRowCount;
+    return this.count.known ?? this.count.virtual;
   }
 
   peekRow(index: number): RowNode<TData> | undefined {
@@ -214,9 +214,7 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
   purgeCache(): void {
     this.generation++;
     this.blocks.clear();
-    this.knownRowCount = null;
-    this.inferredEnd = false;
-    this.virtualRowCount = this.blockSize();
+    this.count = this.unknownCount();
     if (this.started) this.loadBlock(0);
     this.ctx.scheduleRender();
   }
@@ -292,27 +290,7 @@ export class InfiniteRowModel<TData = unknown> implements IRowModel<TData> {
     if (getRowId) this.ctx.selection.adoptNodes(nodes);
     block.lastTouched = ++this.touchCounter;
 
-    if (lastRow != null && lastRow >= 0) {
-      this.knownRowCount = lastRow;
-      this.inferredEnd = false;
-    } else if (rowData.length < size && (this.knownRowCount == null || this.inferredEnd)) {
-      // A short block is the last one. Blocks beyond the end come back empty,
-      // so an earlier end wins, and this block may move an end inside it.
-      const end = startRow + rowData.length;
-      const known = this.knownRowCount;
-      if (known == null || end < known || known <= startRow + size) this.knownRowCount = end;
-      this.inferredEnd = true;
-    } else if (this.inferredEnd && startRow + size >= this.knownRowCount!) {
-      // A refreshed block filled up: there may be more rows again.
-      this.knownRowCount = null;
-      this.inferredEnd = false;
-      this.virtualRowCount = startRow + size * 2;
-    } else if (this.knownRowCount == null) {
-      this.virtualRowCount = Math.max(
-        this.virtualRowCount,
-        startRow + rowData.length + (rowData.length === size ? size : 0),
-      );
-    }
+    countBlock(this.count, startRow, size, rowData.length, lastRow);
 
     this.evictLru();
     this.ctx.events.dispatch({

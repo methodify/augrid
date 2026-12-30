@@ -1,3 +1,4 @@
+import { loadedRow } from '../rows/rowModel.js';
 import type { GridContext, IFocusService } from '../context.js';
 import type { CellPosition, RowPinnedPosition } from '../types/base.js';
 import { isNodeExpandable, type RowNode } from '../rows/rowNode.js';
@@ -519,7 +520,7 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
         const lo = Math.min(range.startRowIndex, range.endRowIndex);
         const hi = Math.max(range.startRowIndex, range.endRowIndex);
         for (let i = lo; i <= hi; i++) {
-          const node = ctx.rowModel.getRow(i);
+          const node = loadedRow(ctx.rowModel, i);
           if (!node) continue;
           for (const colId of range.colIds) {
             ctx.editing.commitValue(node, colId, null, 'edit');
@@ -527,7 +528,7 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
         }
       }
     } else if (this.focused && this.focused.rowPinned == null) {
-      const node = ctx.rowModel.getRow(this.focused.rowIndex);
+      const node = loadedRow(ctx.rowModel, this.focused.rowIndex);
       if (node) ctx.editing.commitValue(node, this.focused.colId, null, 'edit');
     }
   }

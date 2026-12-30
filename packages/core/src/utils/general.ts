@@ -80,9 +80,11 @@ export function nextId(prefix: string): string {
   return `${prefix}-${++idCounter}`;
 }
 
-export function insertArray<T>(arr: T[], items: T[], index: number | undefined): void {
-  if (index == null || index < 0 || index >= arr.length) arr.push(...items);
-  else arr.splice(index, 0, ...items);
+/** Changes `arr` in place. No spread: a very long list doesn't fit in a call's arguments. */
+export function insertArray<T>(arr: T[], items: readonly T[], index?: number): void {
+  const tail = index == null || index < 0 || index >= arr.length ? [] : arr.splice(index);
+  for (const item of items) arr.push(item);
+  for (const item of tail) arr.push(item);
 }
 
 /** Binary search: greatest index i such that arr[i] <= value. arr ascending. */
