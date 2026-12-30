@@ -68,3 +68,48 @@ describe('changes made together refresh the rows once', () => {
     expect(seen).toEqual([5]); // one group and its four rows
   });
 });
+
+describe('a row is read once', () => {
+  it('for each sorted column, whatever the number of comparisons', () => {
+    const m = mount();
+    const read = vi.fn((p: { data?: Row }) => (p.data!.amount * 7) % 40);
+    m.api.setGridOption('columnDefs', [{ field: 'id' }, { colId: 'x', valueGetter: read }]);
+    read.mockClear();
+    m.api.applyColumnState({ state: [{ colId: 'x', sort: 'asc' }] });
+    expect(read).toHaveBeenCalledTimes(rowData.length);
+  });
+
+  it('for each total, whatever the number of group levels', () => {
+    const m = mount();
+    const read = vi.fn((p: { data?: Row }) => p.data!.amount);
+    const defs: ColDef<Row>[] = [
+      { field: 'region', rowGroup: true },
+      { field: 'id', rowGroup: true },
+      { colId: 'x', valueGetter: read, aggFunc: 'sum' },
+    ];
+    m.api.setGridOption('columnDefs', defs);
+    read.mockClear();
+    m.ctx.rowModel.refreshModel!('aggregate');
+    expect(read).toHaveBeenCalledTimes(rowData.length);
+  });
+
+  it('and an app function that reorders its values does not disturb the group above', () => {
+    const m = mount();
+    const seen: string[] = [];
+    m.api.updateGridOptions({
+      rowData: rowData.slice(0, 4),
+      columnDefs: [
+        { colId: 'by', field: 'region', rowGroup: true },
+        {
+          colId: 'total',
+          field: 'amount',
+          aggFunc: ({ values }) => {
+            seen.push(values.join());
+            return values.reverse()[0];
+          },
+        },
+      ],
+    });
+    expect(seen).toEqual(['0,2', '1,3', '0,2,1,3']);
+  });
+});

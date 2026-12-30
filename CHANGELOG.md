@@ -5,6 +5,9 @@ All notable changes to AuGrid will be documented in this file. Versions follow
 
 ## Unreleased
 
+- Sorting is about four times faster, and so are totals and pivoting with several group levels.
+  The grid reads each value once instead of once per comparison or per level, so a `valueGetter`
+  runs far less often.
 - `api.applyState()`, and changing several options in one `updateGridOptions()` call or React
   render, refresh the rows once. **Behaviour change:** `modelUpdated` fires once instead of once
   per part, and `sortChanged`, `filterChanged`, `pivotModeChanged`, and `rowDataUpdated` fire

@@ -294,10 +294,10 @@ function resolveAggFn<TData>(
   aggFunc: ColDef<TData>['aggFunc'],
 ): ((params: AggFuncParams<TData>) => unknown) | null {
   if (aggFunc == null) return null;
-  if (typeof aggFunc === 'function') return aggFunc;
-  const custom = ctx.options.get('aggFuncs');
-  if (custom && custom[aggFunc]) return custom[aggFunc];
-  const provided = PROVIDED_AGGS[aggFunc];
+  const custom = typeof aggFunc === 'function' ? aggFunc : ctx.options.get('aggFuncs')?.[aggFunc];
+  // The values are read again for the parent group, and the app's function may sort them.
+  if (custom) return (p) => custom({ ...p, values: p.values.slice() });
+  const provided = PROVIDED_AGGS[aggFunc as string];
   if (provided) return (p) => provided(p.values);
   return null;
 }
@@ -320,83 +320,58 @@ export function runAggStage<TData>(ctx: GridContext<TData>, root: RowNode<TData>
     return [];
   }
 
-  const leafPivotKey = new Map<RowNode<TData>, string[]>();
-  const getPivotPath = (leaf: RowNode<TData>): string[] => {
-    let p = leafPivotKey.get(leaf);
-    if (!p) {
-      p = pivotCols.map((c) => toDisplayString(ctx.values.getValue(leaf, c, true)));
-      leafPivotKey.set(leaf, p);
-      const joined = p.join(PIVOT_SEP);
-      if (!pathSet.has(joined)) pathSet.set(joined, p);
-    }
-    return p;
+  const cols = valueCols.flatMap((column) => {
+    const fn = resolveAggFn(ctx, column.aggFunc);
+    return fn ? [{ column, fn }] : [];
+  });
+
+  /** The rows of one subtree, in order: their values per column, and their pivot keys. */
+  interface Rows {
+    values: unknown[][];
+    keys: string[];
+  }
+  const noRows = (): Rows => ({ values: cols.map(() => []), keys: [] });
+
+  const readRow = (row: RowNode<TData>, out: Rows): void => {
+    for (let i = 0; i < cols.length; i++) out.values[i].push(ctx.values.getValue(row, cols[i].column, true));
+    if (!pivotActive) return;
+    const path = pivotCols.map((c) => toDisplayString(ctx.values.getValue(row, c, true)));
+    const key = path.join(PIVOT_SEP);
+    if (!pathSet.has(key)) pathSet.set(key, path);
+    out.keys.push(key);
   };
 
-  const collectLeaves = (node: RowNode<TData>, out: RowNode<TData>[]): void => {
-    for (const ch of node.childrenAfterFilter ?? []) {
-      if (!ch.group || ch.data !== undefined) out.push(ch);
-      if (ch.group) collectLeaves(ch, out);
-    }
-  };
-
-  const visit = (node: RowNode<TData>): void => {
-    for (const ch of node.childrenAfterFilter ?? []) if (ch.group) visit(ch);
+  // Each row is read once, and its values are handed up to every group above it.
+  const visit = (node: RowNode<TData>): Rows => {
+    const rows = noRows();
     // Tree data: a parent's own value counts too, once, as every descendant's does.
-    const leaves: RowNode<TData>[] = node.data !== undefined ? [node] : [];
-    collectLeaves(node, leaves);
-    const agg: Record<string, unknown> = {};
-    if (pivotActive) {
-      // bucket leaves per pivot path
-      const buckets = new Map<string, RowNode<TData>[]>();
-      for (const leaf of leaves) {
-        const path = getPivotPath(leaf);
-        const k = path.join(PIVOT_SEP);
-        let arr = buckets.get(k);
-        if (!arr) {
-          arr = [];
-          buckets.set(k, arr);
-        }
-        arr.push(leaf);
+    if (node.data !== undefined) readRow(node, rows);
+    for (const ch of node.childrenAfterFilter ?? []) {
+      if (!ch.group) {
+        readRow(ch, rows);
+        continue;
       }
-      for (const vc of valueCols) {
-        const fn = resolveAggFn(ctx, vc.aggFunc);
-        if (!fn) continue;
-        for (const [k, bucket] of buckets) {
-          const values = bucket.map((l) => ctx.values.getValue(l, vc, true));
-          agg[pivotColId(k.split(PIVOT_SEP), vc.colId)] = fn({
-            values,
-            colId: vc.colId,
-            rowNode: node,
-            api: ctx.api,
-            context: ctx.options.get('context'),
-          });
-        }
-        // Row total across all buckets
-        const values = leaves.map((l) => ctx.values.getValue(l, vc, true));
-        agg[vc.colId] = fn({
-          values,
-          colId: vc.colId,
-          rowNode: node,
-          api: ctx.api,
-          context: ctx.options.get('context'),
-        });
-      }
-    } else {
-      for (const vc of valueCols) {
-        const fn = resolveAggFn(ctx, vc.aggFunc);
-        if (!fn) continue;
-        const values = leaves.map((l) => ctx.values.getValue(l, vc, true));
-        agg[vc.colId] = fn({
-          values,
-          colId: vc.colId,
-          rowNode: node,
-          api: ctx.api,
-          context: ctx.options.get('context'),
-        });
-      }
+      const below = visit(ch);
+      for (let i = 0; i < cols.length; i++) for (const v of below.values[i]) rows.values[i].push(v);
+      for (const k of below.keys) rows.keys.push(k);
     }
+
+    const agg: Record<string, unknown> = {};
+    const buckets = new Map<string, unknown[][]>();
+    rows.keys.forEach((key, r) => {
+      let bucket = buckets.get(key);
+      if (!bucket) buckets.set(key, (bucket = cols.map(() => [])));
+      for (let i = 0; i < cols.length; i++) bucket[i].push(rows.values[i][r]);
+    });
+    cols.forEach(({ column: { colId }, fn }, i) => {
+      const total = (values: unknown[]): unknown =>
+        fn({ values, colId, rowNode: node, api: ctx.api, context: ctx.options.get('context') });
+      for (const [key, bucket] of buckets) agg[pivotColId(key.split(PIVOT_SEP), colId)] = total(bucket[i]);
+      agg[colId] = total(rows.values[i]); // in pivot mode, the total across all buckets
+    });
     if (!sameValues(node.aggData, agg)) node.__version++; // repaint the group's cells
     node.aggData = agg;
+    return rows;
   };
   visit(root);
 
@@ -455,41 +430,34 @@ export function runSortStage<TData>(
     return ctx.values.getValue(node, col);
   };
 
-  /**
-   * Sparkline columns sort by a summary of their series. Reducing inside the
-   * comparator would re-parse both series on every one of O(n log n)
-   * comparisons — at 100k rows that is millions of passes over the data. So
-   * each node's summary is computed ONCE here and looked up during the sort.
-   */
-  const sparklineSummaries = new Map<Column<TData>, WeakMap<RowNode<TData>, number | null>>();
-  const summaryFor = (node: RowNode<TData>, spec: SortSpec<TData>, raw: unknown): number | null => {
-    let perNode = sparklineSummaries.get(spec.column);
-    if (!perNode) {
-      perNode = new WeakMap();
-      sparklineSummaries.set(spec.column, perNode);
-    }
-    const cached = perNode.get(node);
-    if (cached !== undefined) return cached;
-    const by = spec.column.getColDef().sparkline!.sortBy ?? 'last';
-    const value = summarize(toSeries(raw).values, by);
-    perNode.set(node, value);
-    return value;
-  };
+  const specs = sortSpecs.map((spec) => {
+    const { comparator, sparkline } = spec.column.getColDef();
+    return { spec, comparator, sparkline, sign: spec.direction === 'desc' ? -1 : 1 };
+  });
 
-  const compare = (a: RowNode<TData>, b: RowNode<TData>): number => {
-    for (const spec of sortSpecs) {
-      const av = valueFor(a, spec);
-      const bv = valueFor(b, spec);
-      const colDef = spec.column.getColDef();
-      const userCmp = colDef.comparator;
-      let c: number;
-      if (userCmp) c = userCmp(av, bv, a, b, spec.direction === 'desc');
-      else if (colDef.sparkline) {
-        c = defaultCompare(summaryFor(a, spec, av), summaryFor(b, spec, bv), accented);
-      } else c = defaultCompare(av, bv, accented);
-      if (c !== 0) return spec.direction === 'desc' ? -c : c;
-    }
-    return a.__sourceIndex - b.__sourceIndex;
+  /** Reads each value once, then sorts positions: a comparison reads no values. */
+  const sorted = (nodes: RowNode<TData>[]): RowNode<TData>[] => {
+    if (nodes.length < 2) return [...nodes];
+    const keys = specs.map(({ spec, comparator, sparkline }) =>
+      nodes.map((node) => {
+        const value = valueFor(node, spec);
+        // Sparkline columns sort by a summary of their series.
+        return sparkline && !comparator ? summarize(toSeries(value).values, sparkline.sortBy ?? 'last') : value;
+      }),
+    );
+    const compare = (a: number, b: number): number => {
+      for (let s = 0; s < specs.length; s++) {
+        const { comparator, sign } = specs[s];
+        const av = keys[s][a];
+        const bv = keys[s][b];
+        const c = comparator
+          ? comparator(av, bv, nodes[a], nodes[b], sign < 0)
+          : defaultCompare(av, bv, accented);
+        if (c !== 0) return c * sign;
+      }
+      return nodes[a].__sourceIndex - nodes[b].__sourceIndex;
+    };
+    return nodes.map((_, i) => i).sort(compare).map((i) => nodes[i]);
   };
 
   // C42: with no explicit sort, group levels honor initialGroupOrderComparator
@@ -510,7 +478,7 @@ export function runSortStage<TData>(
         node.childrenAfterSort = node.childrenAfterFilter;
       }
     } else {
-      node.childrenAfterSort = [...node.childrenAfterFilter].sort(compare);
+      node.childrenAfterSort = sorted(node.childrenAfterFilter);
     }
     for (const ch of node.childrenAfterSort) if (ch.group) visit(ch);
   };
