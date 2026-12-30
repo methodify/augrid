@@ -3,7 +3,7 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
-## Unreleased
+## 0.15.1 — 2026-12-30
 
 - Fixed: Delete, cut, or paste over several cells could change rows you hadn't selected. It
   happened when the edited column was sorted or filtered, because the rows moved after each cell.
