@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body { margin: 0; }
+  #host { width: 1100px; height: 640px; }
+  .list { height: 100%; overflow: auto; position: relative; font: 13px sans-serif; }
+  .list .row { position: absolute; top: 0; left: 0; display: flex; }
+  .list .cell { width: 110px; overflow: hidden; white-space: nowrap; }
+</style>
+<div id="host"></div>
+<script type="module">
+  import { createGrid } from '/packages/core/dist/index.js';
+  const q = new URLSearchParams(location.search);
+  const rows = Number(q.get('rows'));
+  const height = Number(q.get('height') ?? 32);
+  const kind = q.get('kind');
+  const host = document.getElementById('host');
+  const COLS = 9;
+  const text = (r, c) => `r${r} c${c}`;
+
+  if (kind === 'list') {
+    // The least a virtual list can do: a tall spacer, and rows that move and change their text.
+    host.innerHTML = `<div class="list au-body-center-vp"><div style="height:${rows * height}px;width:990px"></div></div>`;
+    const vp = host.firstChild;
+    const pool = Array.from({ length: Math.ceil(640 / height) + 7 }, () => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.style.height = `${height}px`;
+      for (let c = 0; c < COLS; c++) row.append(Object.assign(document.createElement('div'), { className: 'cell' }));
+      vp.append(row);
+      return row;
+    });
+    let queued = false;
+    const draw = () => {
+      queued = false;
+      const first = Math.max(0, Math.floor(vp.scrollTop / height) - 3);
+      for (let i = first; i < Math.min(rows, first + pool.length); i++) {
+        const row = pool[i % pool.length];
+        if (row.index === i) continue;
+        row.index = i;
+        row.style.transform = `translateY(${i * height}px)`;
+        for (let c = 0; c < COLS; c++) row.children[c].textContent = text(i, c);
+      }
+    };
+    vp.addEventListener('scroll', () => queued || ((queued = true), requestAnimationFrame(draw)), { passive: true });
+    draw();
+  } else {
+    const rowData = Array.from({ length: rows }, (_, r) => {
+      const row = { id: r };
+      for (let c = 0; c < COLS; c++) row['c' + c] = c < 4 ? text(r, c) : (r * (c + 7)) % 1000;
+      return row;
+    });
+    createGrid(host, {
+      rowHeight: height,
+      rowData,
+      columnDefs: Array.from({ length: COLS }, (_, c) => ({
+        field: 'c' + c,
+        width: 110,
+        filter: kind === 'full',
+        ...(kind === 'full' && c > 3 && { cellClassRules: { high: (p) => p.value > 900 }, aggFunc: 'sum' }),
+      })),
+      ...(kind === 'full' && {
+        floatingFilter: true,
+        sideBar: { defaultOpen: 'columns' },
+        rowSelection: { mode: 'multiRow', checkboxes: true },
+        cellSelection: true,
+        pinnedBottomRowData: [{ c0: 'Total' }],
+      }),
+    });
+  }
+  window.frames_ = [];
+  let last = performance.now();
+  requestAnimationFrame(function tick(now) {
+    window.frames_.push(now - last);
+    last = now;
+    requestAnimationFrame(tick);
+  });
+  window.ready = true;
+</script>

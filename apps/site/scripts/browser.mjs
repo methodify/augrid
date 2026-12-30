@@ -36,9 +36,12 @@ async function openPage(hostport, url, { width = 1280, height = 800, scale = 2, 
   let id = 0;
   const waiting = new Map();
   const errors = [];
+  /** Set `page.listen.onEvent` to receive every protocol event. */
+  const listen = {};
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
     if (m.id) return waiting.get(m.id)?.(m), void waiting.delete(m.id);
+    listen.onEvent?.(m);
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
     if (m.method === 'Network.responseReceived' && m.params.response.status >= 400) errors.push(`${m.params.response.status} ${m.params.response.url}`);
@@ -57,7 +60,7 @@ async function openPage(hostport, url, { width = 1280, height = 800, scale = 2, 
   const until = async (sel) => { for (let i = 0; i < 80; i++) { const p = await at(sel).catch(() => null); if (p) return p; await sleep(100); } throw new Error(`${url}: missing ${sel}`); };
   const mouse = (type, x, y, o = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !o.buttons ? 'none' : 'left', clickCount: 1, ...o });
   const page = {
-    ev, at, until, mouse, send, errors,
+    ev, at, until, mouse, send, errors, listen,
     cell: (row, col) => `[data-au-row-id="${row}"] [data-au-col="${col}"]`,
     hover: async (sel) => { const p = await until(sel); await mouse('mouseMoved', p[0], p[1]); },
     /** Modifiers: 1 Alt, 2 Ctrl, 8 Shift. */

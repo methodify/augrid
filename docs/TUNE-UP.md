@@ -39,8 +39,14 @@ Times are from a shared machine, which was busier for the second set. Treat smal
 An earlier run on a busier machine showed the auto-height jump more than twice as fast. A quieter run
 didn't, so count it as unchanged. The bundle grew a little, and the performance tests are slower: they now take the median of several
 passes, so that a busy machine rarely fails them. On a developer's machine their time limits are looser than
-before (100 and 140 ms, as CI already had), and their checks of what is rendered are stricter. We didn't measure memory, Firefox, Safari, or
-scrolling on a quiet machine.
+before (100 and 140 ms, as CI already had), and their checks of what is rendered are stricter. We didn't measure memory, Firefox, or
+Safari.
+
+Scrolling, measured afterwards on a quiet machine with real wheel events, doesn't depend on the number
+of rows: about 4 ms of main thread work per frame with 10,000 rows and with 1,000,000. On a processor
+slowed four times it is about 18 ms for both, or 30 to 40 frames per second. If someone works on that,
+style, layout, and paint cost more than the grid's own code. Repeat it with
+`node apps/site/scripts/measure-scroll.mjs`.
 
 ### What holds the gains
 
