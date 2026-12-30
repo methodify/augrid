@@ -84,10 +84,7 @@ export class UndoRedoService<TData = unknown> implements IUndoRedoService<TData>
   undo(): void {
     const action = this.undoStack.pop();
     if (!action) return;
-    for (let i = action.length - 1; i >= 0; i--) {
-      const entry = action[i];
-      this.ctx.rowModel.getRowNode(entry.rowId)?.setDataValue(entry.colId, entry.oldValue, 'undo');
-    }
+    this.write([...action].reverse(), 'oldValue', 'undo');
     this.redoStack.push(action);
     this.dispatchPerformed('undoPerformed', 'undo');
     this.ctx.scheduleRender();
@@ -96,12 +93,19 @@ export class UndoRedoService<TData = unknown> implements IUndoRedoService<TData>
   redo(): void {
     const action = this.redoStack.pop();
     if (!action) return;
-    for (const entry of action) {
-      this.ctx.rowModel.getRowNode(entry.rowId)?.setDataValue(entry.colId, entry.newValue, 'redo');
-    }
+    this.write(action, 'newValue', 'redo');
     this.undoStack.push(action);
     this.dispatchPerformed('redoPerformed', 'redo');
     this.ctx.scheduleRender();
+  }
+
+  private write(entries: UndoAction, key: 'oldValue' | 'newValue', source: 'undo' | 'redo'): void {
+    const { rowModel } = this.ctx;
+    const run = (): void => {
+      for (const e of entries) rowModel.getRowNode(e.rowId)?.setDataValue(e.colId, e[key], source);
+    };
+    if (rowModel.hold) rowModel.hold(run);
+    else run();
   }
 
   undoSize(): number {

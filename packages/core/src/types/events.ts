@@ -175,7 +175,7 @@ export interface RowGroupOpenedEvent<TData = unknown> extends RowEvent<TData> {
   expanded: boolean;
 }
 
-/** The displayed rows were recomputed. */
+/** The displayed rows were recomputed. Fires once for an edit of several cells, such as a paste. */
 export interface ModelUpdatedEvent<TData = unknown> extends AuEvent<TData> {
   /**
    * First pipeline stage that ran again. The infinite and server-side row models always report

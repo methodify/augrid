@@ -79,6 +79,12 @@ export interface IRowModel<TData = unknown> {
   setRowData?(data: TData[]): void;
   applyTransaction?(tx: RowDataTransaction<TData>): RowDataTransactionResult<TData> | null;
   refreshModel?(step: PipelineStep): void;
+  /**
+   * Run `fn` with the displayed rows standing still: refreshes asked for
+   * inside it run once, when the outermost hold ends. Models that never
+   * reorder rows on an edit leave this out.
+   */
+  hold?(fn: () => void): void;
   /** Base row height changed: drop stored heights and lay out again. */
   resetRowHeights?(): void;
 

@@ -528,8 +528,11 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
       return this.currentBatch;
     }
     const id = (this.currentBatch = ++this.batchSeq);
+    const { rowModel } = this.ctx;
     try {
-      fn();
+      // Callers address rows by index, and a commit can re-sort or re-filter.
+      if (rowModel.hold) rowModel.hold(fn);
+      else fn();
     } finally {
       this.currentBatch = null;
     }

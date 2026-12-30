@@ -3,6 +3,18 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
+## Unreleased
+
+- Fixed: Delete, cut, or paste over several cells could change rows you hadn't selected. It
+  happened when the edited column was sorted or filtered, because the rows moved after each cell.
+  Edits now go to the rows shown when the action started, and the grid sorts and filters once at
+  the end.
+- Pasting, filling, clearing, undoing, and redoing many cells is much faster on large grids.
+- **Behaviour change:** `modelUpdated` fires once for such an action instead of once per cell.
+  `cellValueChanged` still fires for each cell, before the rows are sorted, filtered, and totaled
+  again. If a listener applies a transaction during the action, the displayed rows change, and
+  `rowDataUpdated` fires, when the action ends.
+
 ## 0.15.0 — 2026-12-29
 
 - `getRowHeight` works on the server-side row model, for group rows and leaf rows. Rows that

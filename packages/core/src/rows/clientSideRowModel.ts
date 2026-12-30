@@ -43,6 +43,11 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
   private lastPivotSignature: string | null = null;
   private lastPivotSourceDefs: ColDef<TData>[] = [];
 
+  /** Open `hold()` calls, and what to do when the last one ends. */
+  private holds = 0;
+  private held: { from: number; newData: boolean } | null = null;
+  private afterHold: (() => void)[] = [];
+
   constructor(ctx: GridContext<TData>) {
     this.ctx = ctx;
   }
@@ -237,7 +242,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     this.finalizeDataChanges();
     this.dispatchRowDataUpdated(merged);
     // Each callback receives the result of ITS transaction.
-    for (let i = 0; i < queue.length; i++) queue[i].cb?.(results[i]);
+    this.whenRefreshed(() => queue.forEach(({ cb }, i) => cb?.(results[i])));
   }
 
   private findByReference(item: TData): RowNode<TData> | undefined {
@@ -267,9 +272,39 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
 
   /* --------------------------------------------------------------- pipeline */
 
+  hold(fn: () => void): void {
+    this.holds++;
+    try {
+      fn();
+    } finally {
+      if (--this.holds === 0) this.endHold();
+    }
+  }
+
+  private endHold(): void {
+    const { held, afterHold } = this;
+    this.held = null;
+    this.afterHold = [];
+    if (held && !this.ctx.destroyed) this.refreshModel(STEP_ORDER[held.from], held.newData);
+    for (const fn of afterHold) fn();
+  }
+
+  /** Run `fn` once the displayed rows are up to date: now, or when the hold ends. */
+  private whenRefreshed(fn: () => void): void {
+    if (this.holds > 0) this.afterHold.push(fn);
+    else fn();
+  }
+
   refreshModel(step: PipelineStep = 'group', newData = false): void {
     if (!this.started) return;
     const from = STEP_ORDER.indexOf(step === 'pivot' ? 'group' : step);
+    if (this.holds > 0) {
+      this.held = {
+        from: Math.min(from, this.held?.from ?? from),
+        newData: newData || this.held?.newData === true,
+      };
+      return;
+    }
 
     if (from <= 0 || !this.root) {
       // C36: expansion overrides are keyed by group paths; when the effective
@@ -308,6 +343,16 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     this.ctx.selection?.refresh();
     this.dispatchModelUpdated(step, newData);
     this.ctx.scheduleRender();
+  }
+
+  /** Only which rows are open changed. */
+  private reflatten(): void {
+    if (this.holds > 0) {
+      this.refreshModel('flatten');
+      return;
+    }
+    this.flatten();
+    this.dispatchModelUpdated('flatten');
   }
 
   /** The displayed rows changed: pagination, find and others follow this event. */
@@ -697,8 +742,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     if (node) {
       this.expansionOverrides.set(node.getGroupPath(), node.expanded);
     }
-    this.flatten();
-    this.dispatchModelUpdated('flatten');
+    this.reflatten();
     this.ctx.scheduleRender();
   }
 
@@ -709,8 +753,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
       g.expanded = expand;
       this.expansionOverrides.set(path, expand);
     }
-    this.flatten();
-    this.dispatchModelUpdated('flatten');
+    this.reflatten();
     this.ctx.events.dispatch({
       type: 'expandOrCollapseAll',
       api: this.ctx.api,
@@ -732,8 +775,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
       return;
     }
     this.applyExpansion(paths);
-    this.flatten();
-    this.dispatchModelUpdated('flatten');
+    this.reflatten();
     this.ctx.scheduleRender();
   }
 
@@ -778,13 +820,15 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
   }
 
   private dispatchRowDataUpdated(result?: RowDataTransactionResult<TData>): void {
-    this.ctx.events.dispatch({
-      type: 'rowDataUpdated',
-      api: this.ctx.api,
-      context: this.ctx.options.get('context'),
-      add: result?.add,
-      update: result?.update,
-      remove: result?.remove,
-    });
+    this.whenRefreshed(() =>
+      this.ctx.events.dispatch({
+        type: 'rowDataUpdated',
+        api: this.ctx.api,
+        context: this.ctx.options.get('context'),
+        add: result?.add,
+        update: result?.update,
+        remove: result?.remove,
+      }),
+    );
   }
 }
