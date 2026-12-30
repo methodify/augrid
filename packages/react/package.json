@@ -1,6 +1,6 @@
 {
   "name": "@augrid/react",
-  "version": "0.15.2",
+  "version": "0.16.0",
   "description": "React component for AuGrid, a free, MIT-licensed data grid with grouping, pivoting, range selection, editing, and Excel export.",
   "license": "MIT",
   "type": "module",
@@ -22,7 +22,7 @@
     "prepack": "pnpm run build"
   },
   "peerDependencies": {
-    "@augrid/core": ">=0.15.0 <0.16",
+    "@augrid/core": ">=0.16.0 <0.17",
     "react": ">=18",
     "react-dom": ">=18"
   },

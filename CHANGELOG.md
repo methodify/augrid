@@ -3,60 +3,121 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
-## Unreleased
+## 0.16.0 — 2026-12-30
 
-- Sorting is about four times faster, and so are totals and pivoting with several group levels.
-  The grid reads each value once instead of once per comparison or per level. For totals, a
-  `valueGetter` still runs once per level, because it can use the totals of the groups below.
-- `api.applyState()`, and changing several options in one `updateGridOptions()` call or React
-  render, refresh the rows once. A new pivot mode in a saved state, a new row height, or a new
-  `getRowHeight` function adds a refresh. **Behaviour change:** `modelUpdated` fires once instead of once per part, and
-  `sortChanged`, `filterChanged`, and `rowDataUpdated` fire when the rows are final. A listener
-  that applies a transaction in the middle sees the new rows at the end. The grid also stays on its
-  page if the final rows reach that far.
-- Less work per frame and per change: the header and group checkboxes no longer read every row
-  on each render (unless you set `isRowSelectable`), auto height lays the rows out once per pass, `autoSizeAllColumns()` measures all
-  columns together from the rows that are loaded, and transactions without `getRowId` find their rows with an index.
-- React: a new value in one cell renders that cell, not every React cell in view. If a component
-  reads changing data from outside its props, subscribe to that data in the component.
-- `copyIncomplete` fires when a copy or cut includes rows that a server-backed row model hasn't
-  loaded. **Behaviour change:** those rows are blank lines in the copied text, so the others keep
-  their place. The grid no longer requests rows to copy, cut, clear, paste, fill, or drag over
-  them, and rows that haven't loaded can't be edited.
+This release makes sorting, totals, and large updates faster, and fixes problems in filters, the
+row models, and full-width rows. No option, method, or event was removed. Some behaviour changed,
+so read the first part before you update.
+
+If you use React, update both packages together: `@augrid/react` 0.16 needs `@augrid/core` 0.16.
+
+### Check before you update
+
+- **You listen to `modelUpdated`, `sortChanged`, `filterChanged`, `rowDataUpdated`, or
+  `pivotModeChanged`.** `api.applyState()`, and several options changed in one
+  `updateGridOptions()` call or React render, now refresh the rows once. `modelUpdated` fires once
+  instead of once per part, and the other events fire when the rows are final. Don't count
+  `modelUpdated` events. A listener for another event that fires during the change, such as
+  `columnMoved`, still sees the old rows, also after it applies a transaction. Read the rows in
+  `modelUpdated` instead.
+- **Your React cell components read data from outside their props.** A new value in one cell now
+  renders that cell only. Before, it rendered every React cell in view, which could hide a missing
+  subscription. Props, state, and React context work as before. If a component reads a ref, a
+  module variable, or a store it doesn't subscribe to, subscribe to it, or call
+  `api.refreshCells()` after a change.
+- **You use `isFullWidthRow` with `rowClass`, `getRowClass`, `rowClassRules`, or `getRowStyle`.**
+  They now apply to those rows too. If a rule should skip them, test for them in the callback.
+  Detail panels and full-width group rows still don't get them.
+- **You use pivot mode.** Pivot result columns now take over the whole definition of their value
+  column, except settings that can't apply to a total. If a value column sets `flex`, `maxWidth`,
+  `pinned`, `sortable: false`, `resizable: false`, or `wrapText`, its pivot columns now do the
+  same. Remove the setting from the value column if you don't want it there.
+- **Your row ids might not be unique.** Rows that share an id are now always one row, in the place
+  of the first and with the last data. Before, `rowData` could show both. If you see fewer rows
+  than before, look for a warning in the console, which names the first such id, and make
+  `getRowId` return a unique one.
+- **People copy from the infinite or server-side row model.** Rows that haven't loaded are now
+  blank lines in the copied text, so the others keep their place. The grid no longer requests rows
+  to copy, cut, clear, paste, fill, or drag over them, and it skips those rows when it writes.
+  Listen to `copyIncomplete` to tell people. In row drag events, `overNode` is `undefined` if that
+  row hasn't loaded.
+- **You define a custom filter class inside a React component.** The grid now creates a filter
+  again when its class or the contents of its `filterParams` change. A class defined inside a
+  component is new on every render, so the filter would lose its state. Define it outside. Inline
+  `filterParams` are fine, but a changed function in them doesn't create a new filter.
+- **You save filter models.** The set filter now lists every value instead of the first 10,000,
+  and keeps values that no row has. A saved model can therefore be longer, and can contain values
+  that aren't in the data.
+- **You count edits of date cells.** Entering the date a cell already holds no longer fires
+  `cellValueChanged` or adds an undo step. With `readOnlyEdit`, `cellEditRequest` still fires.
+- **You added menu items for a cell that is being edited.** A right-click in an open editor now
+  shows the browser's menu, with paste and spelling, and the edit stays open. `cellContextMenu`
+  still fires.
+- **You use the server-side row model without `rowCount`.** A group's `allChildrenCount` goes back
+  to `0` when a refresh shows that there may be more rows, until the end is known again.
+- **You reach into the grid through `Grid.getContext()`.** This isn't a supported API, and parts of
+  it changed: `columnModel.getAutoGroupColumn()` is gone (use `getAutoGroupColumns()[0]`), and so
+  are `getAutoGroupSourceColId()` and the `options.changed` signal. `setRowHeight()` on the
+  client-side row model is now `setRowHeights()`. The type-only export `SCALAR_SPARKLINE_TYPES` is
+  gone too.
+
+### New
+
+- The `copyIncomplete` event fires when a copy or cut includes rows that haven't loaded.
+  `unloadedRows` says how many.
 - `rowClass`, `getRowClass`, `rowClassRules`, and `getRowStyle` apply to the rows that
-  `isFullWidthRow` selects. Detail panels and full-width group rows stay as they were.
-  **Behaviour change:** a rule you wrote for ordinary rows can now match a full-width one.
-- Pivot result columns take over the whole definition of their value column, except settings that
-  can't apply to a total. **Behaviour change:** if a value column sets `flex`, `maxWidth`, or
-  `pinned`, its pivot columns now do the same. They also keep their pinning when new data
-  adds or removes columns.
-- Rows that share an id are one row on every path, in the place of the first and with the last
-  data, and the console names the id. Before, new `rowData` could show the same row twice.
-- A right-click in an open cell editor shows the browser's menu, with paste and spelling.
-  `cellContextMenu` still fires.
+  `isFullWidthRow` selects.
 - These options take effect when you change them on a live grid: `rowClass`, `rowClassRules`,
   `getRowClass`, `getRowStyle`, `aggFuncs`, `suppressAggFuncInHeader`, `masterDetail`,
   `floatingFiltersHeight`, and `quickFilterMatchesFormatted`.
 - The filter boxes under the headers have names for screen readers, and the set filter opens,
-  closes, and works from the keyboard. Its list is no longer cut off at 10,000 values, and a value
-  in the filter model that no row has stays there when someone changes the other checkboxes.
-- A custom filter class is created again when the class or its `filterParams` change. Before, the
-  grid kept using the old instance.
-- Fixed: on the server-side row model without `rowCount`, a refresh that returned more or fewer
-  rows left the old end in place. On the infinite model, an empty block could move the end down.
-- Fixed: entering the date a cell already holds counted as a change, with an event and an undo step.
-- Fixed: adding about 100,000 rows or more in one transaction could exceed the browser's stack.
-- Fixed: the side bar lost the keyboard focus, and rebuilt custom filters, when the columns changed.
-- Fixed: the hover color could stay on other rows after scrolling, and disappeared when the hovered
-  row's own class changed.
-- Fixed: a row dragged over an empty grid, or over rows of different heights, uses the same
-  positions as the display. Drag events no longer request rows.
-- Fixed: a sparkline didn't redraw when only its x positions changed, `domain: 'group'` had no
-  effect on a band, and a grid inside a detail panel showed two readouts. Excel exports with
-  `useFormattedValues` now write a series as numbers, as CSV does.
-- Fixed: the loading spinner restarted its animation each time the grid rendered.
-- The packages no longer ship compiled tests, or source maps that pointed at files they didn't
-  include. The core download is 254 kB instead of 640 kB. Your application's bundle doesn't change.
+  closes, and works from the keyboard.
+
+### Faster
+
+- Sorting 100,000 rows takes about a quarter of the time in our tests, and totals with several
+  group levels and a pivot take less than a third. The grid reads each value once instead of once
+  per comparison or per level. A `valueGetter` still runs once per level for totals, because it can
+  use the totals of the groups below.
+- `api.applyState()` and changes to several options refresh the rows once. A new pivot mode in a
+  saved state, a new row height, or a new `getRowHeight` function adds a refresh.
+- A transaction that updates or removes many rows without `getRowId` finds them with an index.
+- `api.autoSizeAllColumns()` measures all columns together, and doesn't request rows.
+- The header and group checkboxes no longer read every row on each render, unless you set
+  `isRowSelectable`. Auto height lays the rows out once per pass.
+- React: a new value in one cell renders one cell.
+
+### Fixed
+
+- Server-side row model without `rowCount`: a refresh that returned more or fewer rows left the
+  old end in place. On the infinite row model, an empty block could move the end down.
+- Adding a very large number of rows in one transaction, from about 125,000, could exceed the
+  browser's stack.
+- When someone changed a checkbox in the set filter, values in the filter model that no row has
+  were lost.
+- A custom filter kept using its old class or `filterParams` after they changed.
+- Pivot result columns lost their pinning when new data added or removed columns.
+- `api.applyState()` and option changes could move the grid to an earlier page, although the final
+  rows reached the page it was on.
+- If a listener throws during a grouped change, the other listeners still get their events. The
+  grid throws the first error again at the end.
+- The side bar lost the keyboard focus, and rebuilt custom filters, when the columns changed.
+- The hover color could stay on other rows after scrolling, and disappeared when the hovered row's
+  own class changed.
+- A row dragged over an empty grid, or over rows of different heights, uses the same positions as
+  the display.
+- A sparkline didn't redraw when only its x positions changed, and `domain: 'group'` had no effect
+  on a band. For a grid inside a detail panel, the outer grid also showed a readout and fired
+  `sparklinePointClicked`.
+- Excel exports with `useFormattedValues` write a sparkline's series as numbers, as CSV does,
+  unless the column has a `valueFormatter`.
+- The loading spinner restarted its animation each time the grid rendered.
+
+### Packages
+
+- The packages no longer include compiled tests, or source maps that pointed at files they didn't
+  contain. The core download is about 260 kB instead of 640 kB. The size of your application's
+  bundle doesn't change because of this.
 
 ## 0.15.2 — 2026-12-30
 
