@@ -1,7 +1,7 @@
 # AuGrid
 
 Free, MIT, framework-agnostic high-performance data grid (enterprise-grid class). Monorepo:
-`packages/core` (@augrid/core, zero deps), `packages/react` (@augrid/react), `apps/demo`,
+`packages/core` (@augrid/core, zero deps), `packages/react` (@augrid/react),
 `apps/site` (augrid.dev).
 
 Read `docs/PRODUCT.md` (scope) and `docs/ARCHITECTURE.md` (module map, interfaces,
@@ -11,7 +11,7 @@ performance rules) before changing core.
 
 - `pnpm test` — vitest run (jsdom). `pnpm test:watch` to iterate.
 - `pnpm typecheck` — tsc across packages. Run before considering any change done.
-- `pnpm build` — build packages. `pnpm demo` — vite demo app.
+- `pnpm build` — build packages. `pnpm check:package` — check what npm would serve.
 - `pnpm --filter site dev` — augrid.dev (`apps/site`). `pnpm --filter site build` also
   checks every link. Read `apps/site/WRITING.md` and `apps/site/DESIGN.md` before
   changing it. A push to main deploys it.

@@ -9,7 +9,7 @@ import type {
   ServerSideDatasource,
   ThemeSpec,
 } from '@augrid/core';
-import type { PageProps } from '../App';
+import type { PageProps } from './page';
 
 /** One row as the (pretend) server sends it: a key path and a figure per period. */
 interface PlanRow {

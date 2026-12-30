@@ -1,4 +1,4 @@
-/* The demos: mock applications, and the feature demos that come from apps/demo. */
+/* The demos: mock applications, and the feature demos in src/feature-demos. */
 
 /* ---------- a mock application: fills the window ---------- */
 .app-page { display: flex; flex-direction: column; height: 100dvh; min-height: 620px; }

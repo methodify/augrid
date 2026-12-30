@@ -106,7 +106,6 @@ onCellEditRequest: async (e) => {
 packages/core    @augrid/core   — the grid (TypeScript, zero deps)
 packages/react   @augrid/react  — React wrapper (portal-based custom components)
 apps/site        augrid.dev: documentation, API reference, demos (pnpm --filter site dev)
-apps/demo        kitchen sink + write-back demo + benchmarks (pnpm demo)
 docs/            product plan, architecture, ADRs
 ```
 
@@ -116,7 +115,7 @@ docs/            product plan, architecture, ADRs
 pnpm install
 pnpm test        # vitest suite
 pnpm typecheck
-pnpm demo        # kitchen sink at localhost:5173
+pnpm --filter site dev   # augrid.dev, with the demos
 ```
 
 Read `docs/ARCHITECTURE.md` before touching core. Performance rules are enforced in review:

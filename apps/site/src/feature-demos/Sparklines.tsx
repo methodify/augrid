@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { AuGrid } from '@augrid/react';
 import type { ColDef, GridApi, SparklinePointClickedEvent } from '@augrid/core';
-import type { PageProps } from '../App';
+import type { PageProps } from './page';
 
 /**
  * Cell visuals, phase 1: sparkline columns over a planning-shaped

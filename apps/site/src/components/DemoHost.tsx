@@ -8,16 +8,16 @@ const page = <T extends string>(load: () => Promise<Record<T, unknown>>, name: T
   lazy(async () => ({ default: (await load())[name] as Page }));
 
 const PAGES: Record<string, Page> = {
-  'kitchen-sink': page(() => import('../../../demo/src/pages/KitchenSink'), 'KitchenSink'),
-  planning: page(() => import('../../../demo/src/pages/Planning'), 'Planning'),
-  'write-back': page(() => import('../../../demo/src/pages/WriteBack'), 'WriteBack'),
-  'editable-pivot': page(() => import('../../../demo/src/pages/PivotPlan'), 'PivotPlan'),
-  'server-side': page(() => import('../../../demo/src/pages/ServerSide'), 'ServerSide'),
-  infinite: page(() => import('../../../demo/src/pages/Infinite'), 'Infinite'),
-  sparklines: page(() => import('../../../demo/src/pages/Sparklines'), 'Sparklines'),
-  'tree-and-pivot': page(() => import('../../../demo/src/pages/TreePivot'), 'TreePivot'),
-  'master-detail': page(() => import('../../../demo/src/pages/MasterDetail'), 'MasterDetail'),
-  benchmark: page(() => import('../../../demo/src/pages/Benchmark'), 'Benchmark'),
+  'kitchen-sink': page(() => import('../feature-demos/KitchenSink'), 'KitchenSink'),
+  planning: page(() => import('../feature-demos/Planning'), 'Planning'),
+  'write-back': page(() => import('../feature-demos/WriteBack'), 'WriteBack'),
+  'editable-pivot': page(() => import('../feature-demos/PivotPlan'), 'PivotPlan'),
+  'server-side': page(() => import('../feature-demos/ServerSide'), 'ServerSide'),
+  infinite: page(() => import('../feature-demos/Infinite'), 'Infinite'),
+  sparklines: page(() => import('../feature-demos/Sparklines'), 'Sparklines'),
+  'tree-and-pivot': page(() => import('../feature-demos/TreePivot'), 'TreePivot'),
+  'master-detail': page(() => import('../feature-demos/MasterDetail'), 'MasterDetail'),
+  benchmark: page(() => import('../feature-demos/Benchmark'), 'Benchmark'),
 };
 
 const DENSITIES: Density[] = ['compact', 'normal', 'comfortable'];

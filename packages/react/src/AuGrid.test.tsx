@@ -1,21 +1,15 @@
-/**
- * Tests for the React wrapper. The adapter-store tests import ONLY
- * ./frameworkAdapter (no core runtime import) so they pass even while sibling
- * core modules are incomplete. The full-mount smoke test is guarded: it skips
- * when the @augrid/core barrel does not compile yet.
- *
- * NOTE: collected via AuGridSuite.test.ts (root vitest include only matches
- * *.test.ts, not .tsx).
- */
+/** Tests for the React wrapper: the portal store on its own, then <AuGrid> on a real grid. */
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { AuGrid, type AuGridProps, type AuGridRef } from './AuGrid.js';
+import type { ColDef } from '@augrid/core';
 import { ReactFrameworkAdapter, PortalHost, reactComponent } from './frameworkAdapter.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/* ------------------------------------------------ adapter store (no core) */
+/* ---------------------------------------------------------- adapter store */
 
 describe('reactComponent', () => {
   test('wraps a component in the framework marker object', () => {
@@ -180,31 +174,21 @@ describe('PortalHost', () => {
   });
 });
 
-/* ------------------------------------------- full mount (guarded on core) */
+/* -------------------------------------------------------------- full mount */
 
-let coreAvailable = true;
-try {
-  await import('@augrid/core');
-} catch {
-  coreAvailable = false;
-}
-
-describe('AuGrid full mount (skipped while core barrel is incomplete)', () => {
+describe('AuGrid', () => {
   interface Row {
     make: string;
     price: number;
   }
 
-  test.skipIf(!coreAvailable)('mounts, exposes api, renders data, diffs props', async () => {
-    const { AuGrid } = await import('./AuGrid.js');
-    type AuGridRefT = import('./AuGrid.js').AuGridRef<Row>;
-
+  test('mounts, exposes api, renders data, diffs props', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
 
     const onGridReady = vi.fn();
-    const ref = React.createRef<AuGridRefT>();
+    const ref = React.createRef<AuGridRef<Row>>();
     const columnDefs = [{ field: 'make' }, { field: 'price' }];
     const rowData: Row[] = [
       { make: 'Toyota', price: 1 },
@@ -245,6 +229,81 @@ describe('AuGrid full mount (skipped while core barrel is incomplete)', () => {
 
     await act(async () => root.unmount());
     expect(api.isDestroyed()).toBe(true);
+    host.remove();
+  });
+
+  test('mounts React cells, headers, editors, and tooltips, and resets a removed prop', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const Price = ({ value }: { value?: unknown }) => <b className="price">{`$${value}`}</b>;
+    const Heading = () => <i className="heading">Price</i>;
+    const Editor = ({ value, onValueChange }: { value?: unknown; onValueChange?: (v: unknown) => void }) => (
+      <button className="editor" onClick={() => onValueChange?.(7)}>{String(value)}</button>
+    );
+    const Tip = ({ value }: { value?: unknown }) => <em className="tip">{`Costs ${value}`}</em>;
+    const columnDefs: ColDef<Row>[] = [
+      { field: 'make' },
+      {
+        field: 'price',
+        pinned: 'left', // jsdom has no width, so only pinned columns are in view
+        editable: true,
+        cellRenderer: reactComponent(Price),
+        headerComponent: reactComponent(Heading),
+        cellEditor: reactComponent(Editor),
+        tooltipComponent: reactComponent(Tip),
+        tooltipField: 'price',
+      },
+    ];
+    const rowData: Row[] = [{ make: 'Ford', price: 2 }];
+    const ref = React.createRef<AuGridRef<Row>>();
+    /** Run `fn`, then let the grid paint and React commit what it asked for. */
+    const step = async (fn: () => void) => {
+      await act(async () => fn());
+      await act(() => new Promise((r) => setTimeout(r, 40)));
+    };
+    const show = (props: Partial<AuGridProps<Row>>) =>
+      step(() =>
+        root.render(<AuGrid<Row> ref={ref} rowData={rowData} columnDefs={columnDefs} tooltipShowDelay={0} {...props} />),
+      );
+    const text = (sel: string) => document.querySelector(sel)?.textContent;
+
+    await show({});
+    const api = ref.current!.api!;
+    expect(text('.heading')).toBe('Price');
+    expect(text('.price')).toBe('$2');
+
+    await show({ quickFilterText: 'toyota' });
+    expect(api.getDisplayedRowCount()).toBe(0);
+
+    await show({}); // the prop is gone, so its default is back
+    expect(api.getDisplayedRowCount()).toBe(1);
+    expect(text('.price')).toBe('$2');
+
+    await step(() => {
+      host.querySelector('.price')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    expect(text('.tip')).toBe('Costs 2');
+
+    // React unmounts the tooltip after the grid has closed it.
+    await step(() => {
+      host.querySelector('.au-header-cell')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    expect(text('.tip')).toBeUndefined();
+    expect(text('.price')).toBe('$2');
+
+    await step(() => {
+      api.startEditingCell({ rowIndex: 0, colId: 'price' });
+    });
+    expect(text('.editor')).toBe('2');
+    await step(() => {
+      host.querySelector<HTMLElement>('.editor')!.click();
+      api.stopEditing();
+    });
+    expect(rowData[0].price).toBe(7);
+    expect(text('.price')).toBe('$7');
+
+    await act(async () => root.unmount());
     host.remove();
   });
 });

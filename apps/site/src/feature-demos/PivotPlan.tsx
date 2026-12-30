@@ -10,7 +10,7 @@ import type {
   PivotCellContext,
   PivotKeyPart,
 } from '@augrid/core';
-import type { PageProps } from '../App';
+import type { PageProps } from './page';
 
 /**
  * The planning-platform scenario: an editable pivot over a

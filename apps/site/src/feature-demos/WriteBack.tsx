@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AuGrid, reactComponent } from '@augrid/react';
 import type { CellEditRejectedEvent, CellEditRequestEvent, ColDef, GridApi } from '@augrid/core';
-import type { PageProps } from '../App';
-import { COUNTRIES, makeRows, type Row } from '../data';
+import type { PageProps } from './page';
+import { COUNTRIES, makeRows, type Row } from './data';
 
 const NUMERIC_FIELDS = new Set(['gold', 'silver', 'bronze', 'total', 'year']);
 

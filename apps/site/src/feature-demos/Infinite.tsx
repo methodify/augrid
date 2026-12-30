@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AuGrid } from '@augrid/react';
 import type { ColDef } from '@augrid/core';
-import type { PageProps } from '../App';
-import { createFakeServer } from '../fakeServer';
-import type { Row } from '../data';
+import type { PageProps } from './page';
+import { createFakeServer } from './fakeServer';
+import type { Row } from './data';
 
 /**
  * Infinite row model against a fake server: 10k rows, 500ms latency, blocks

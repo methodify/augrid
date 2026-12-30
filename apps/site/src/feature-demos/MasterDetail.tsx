@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AuGrid } from '@augrid/react';
 import type { ColDef, RowDragEvent } from '@augrid/core';
-import type { PageProps } from '../App';
+import type { PageProps } from './page';
 
 interface Order {
   id: string;

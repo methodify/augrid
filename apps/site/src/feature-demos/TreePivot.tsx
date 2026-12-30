@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { AuGrid } from '@augrid/react';
 import type { ColDef } from '@augrid/core';
-import type { PageProps } from '../App';
-import { makeRows, type Row } from '../data';
+import type { PageProps } from './page';
+import { makeRows, type Row } from './data';
 
 interface OrgRow {
   id: string;

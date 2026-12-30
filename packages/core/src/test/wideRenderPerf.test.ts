@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Grid } from '../grid.js';
 import type { ColDefOrGroup } from '../types/colDef.js';
-import { budget, medianPass } from './perfBudget.js';
+import { expectUnder, medianPass } from './perfBudget.js';
 
 /**
  * Column-axis stress guard (a real consumer's shape): ~30+ destination column
@@ -69,32 +69,35 @@ it(`render stays O(viewport) at ${GROUPS * MEASURES} columns in ${GROUPS} groups
   const initial = performance.now() - t0;
   console.log(`initial render (${GROUPS * MEASURES} cols × ${ROWS} rows):`, initial.toFixed(1), 'ms (jsdom)');
 
-  // Column virtualization: only the visible window of the 400 columns renders.
-  const firstRowCells = host.querySelector('.au-center-spacer .au-row')!.querySelectorAll('.au-cell').length;
-  // 1600px / 90px ≈ 18 visible + overscan; 400 would mean virtualization is off.
-  expect(firstRowCells).toBeLessThan(60);
-  // Grouped header: only groups over the window materialize.
-  const groupHeaderCells = host.querySelectorAll('.au-header-group-cell').length;
-  // Group-row cells are not column-windowed today (one bounded row; ~40 nodes
-  // at this scale is cheap and they never rebuild on horizontal scroll).
-  expect(groupHeaderCells).toBeLessThanOrEqual(GROUPS);
+  const visibleCellsOnly = (): void => {
+    // 1600px / 90px ≈ 18 visible + overscan; 400 would mean virtualization is off.
+    const inRow = host.querySelector('.au-center-spacer .au-row')!.querySelectorAll('.au-cell').length;
+    expect(inRow).toBeGreaterThan(10);
+    expect(inRow).toBeLessThan(60);
+    // 700px / 32px ≈ 22 rows + buffer, in the pinned and center regions.
+    expect(host.querySelectorAll('.au-row').length).toBeLessThan(90);
+    // Group headings aren't column-windowed: one bounded row, which never
+    // rebuilds on horizontal scroll.
+    expect(host.querySelectorAll('.au-header-group-cell').length).toBeLessThanOrEqual(GROUPS);
+  };
+  visibleCellsOnly();
 
   // Vertical scroll passes (constant column window).
   const vertical = medianPass(40, (i) => {
     ctx.renderer.ensureIndexVisible((i * 517) % (ROWS - 100), 'top');
     ctx.renderer.renderNow();
-  });
+  }, visibleCellsOnly);
   console.log('vertical scroll pass:', vertical.toFixed(2), 'ms (jsdom)');
-  expect(vertical).toBeLessThan(budget(35));
+  expectUnder(vertical, 140);
 
   // Horizontal scroll passes — the wide axis: columns AND grouped header
   // cells cycle through the virtualization window.
   const horizontal = medianPass(40, (i) => {
     ctx.renderer.ensureColumnVisible(`g${(i * 7) % GROUPS}m${i % MEASURES}`);
     ctx.renderer.renderNow();
-  });
+  }, visibleCellsOnly);
   console.log('horizontal scroll pass:', horizontal.toFixed(2), 'ms (jsdom)');
-  expect(horizontal).toBeLessThan(budget(35));
+  expectUnder(horizontal, 140);
 
   // Full-width sweep left→far-right→left (worst case: every column cycles).
   const t = performance.now();

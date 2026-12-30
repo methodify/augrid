@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createGrid } from '@augrid/core';
 import type { ColDef, GridApi, GridEventListener, GridEventName } from '@augrid/core';
-import type { PageProps } from '../App';
-import { formatMs, frameStats } from '../bench';
-import { makeRows, type Row } from '../data';
+import type { PageProps } from './page';
+import { formatMs, frameStats } from './bench';
+import { makeRows, type Row } from './data';
 
 interface BenchResult {
   scenario: string;

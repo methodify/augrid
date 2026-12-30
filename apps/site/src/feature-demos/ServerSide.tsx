@@ -7,7 +7,7 @@ import type {
   GroupKey,
   ServerSideDatasource,
 } from '@augrid/core';
-import type { PageProps } from '../App';
+import type { PageProps } from './page';
 
 /**
  * Server-side row model: an enterprise-planning scenario. A fake "semantic

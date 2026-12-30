@@ -6,8 +6,8 @@ import type {
   GridApi,
   GridState,
 } from '@augrid/core';
-import type { PageProps } from '../App';
-import { COUNTRIES, makeRows, type Row } from '../data';
+import type { PageProps } from './page';
+import { COUNTRIES, makeRows, type Row } from './data';
 
 const STATE_KEY = 'augrid-demo-state';
 
