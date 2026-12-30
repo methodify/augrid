@@ -4,6 +4,7 @@
  * row predicate (column filters + quick filter + external filter) consumed by
  * the client-side row model's filter stage.
  */
+import { whenRowsRefreshed } from '../../rows/rowModel.js';
 import type { GridContext, IFilterManager } from '../../context.js';
 import type { Column } from '../../columns/column.js';
 import type { RowNode } from '../../rows/rowNode.js';
@@ -77,13 +78,15 @@ export class FilterManager<TData = unknown> implements IFilterManager<TData> {
   private onModelChanged(source: string): void {
     // Refresh the model first so filterChanged listeners observe filtered rows.
     this.ctx.rowModel.onFilterChanged();
-    this.ctx.events.dispatch({
-      type: 'filterChanged',
-      api: this.ctx.api,
-      context: this.ctx.options.get('context'),
-      filterModel: this.getModel(),
-      source,
-    });
+    whenRowsRefreshed(this.ctx.rowModel, () =>
+      this.ctx.events.dispatch({
+        type: 'filterChanged',
+        api: this.ctx.api,
+        context: this.ctx.options.get('context'),
+        filterModel: this.getModel(),
+        source,
+      }),
+    );
     this.ctx.scheduleRender();
   }
 

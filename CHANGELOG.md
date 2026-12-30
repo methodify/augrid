@@ -5,6 +5,10 @@ All notable changes to AuGrid will be documented in this file. Versions follow
 
 ## Unreleased
 
+- `api.applyState()`, and changing several options in one `updateGridOptions()` call or React
+  render, refresh the rows once. **Behaviour change:** `modelUpdated` fires once instead of once
+  per part, and `sortChanged`, `filterChanged`, `pivotModeChanged`, and `rowDataUpdated` fire
+  after all the parts are applied.
 - The packages no longer ship compiled tests, or source maps that pointed at files they didn't
   include. The core download is 254 kB instead of 640 kB. Your application's bundle doesn't change.
 

@@ -1,4 +1,5 @@
 import type { GridContext, IUndoRedoService } from '../context.js';
+import { holdRows } from '../rows/rowModel.js';
 import type { CellValueChangedEvent } from '../types/events.js';
 
 interface UndoEntry {
@@ -101,11 +102,9 @@ export class UndoRedoService<TData = unknown> implements IUndoRedoService<TData>
 
   private write(entries: UndoAction, key: 'oldValue' | 'newValue', source: 'undo' | 'redo'): void {
     const { rowModel } = this.ctx;
-    const run = (): void => {
+    holdRows(rowModel, () => {
       for (const e of entries) rowModel.getRowNode(e.rowId)?.setDataValue(e.colId, e[key], source);
-    };
-    if (rowModel.hold) rowModel.hold(run);
-    else run();
+    });
   }
 
   undoSize(): number {

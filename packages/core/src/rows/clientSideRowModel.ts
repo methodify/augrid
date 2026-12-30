@@ -289,8 +289,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     for (const fn of afterHold) fn();
   }
 
-  /** Run `fn` once the displayed rows are up to date: now, or when the hold ends. */
-  private whenRefreshed(fn: () => void): void {
+  whenRefreshed(fn: () => void): void {
     if (this.holds > 0) this.afterHold.push(fn);
     else fn();
   }
@@ -770,7 +769,8 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
   }
 
   setExpandedGroupPaths(paths: string[]): void {
-    if (this.groupsByPath.size === 0) {
+    // No groups yet, or a held refresh is about to build others.
+    if (this.groupsByPath.size === 0 || this.held?.from === 0) {
       this.pendingExpansion = [...paths];
       return;
     }

@@ -85,6 +85,8 @@ export interface IRowModel<TData = unknown> {
    * reorder rows on an edit leave this out.
    */
   hold?(fn: () => void): void;
+  /** Run `fn` once the displayed rows are up to date: now, or when the hold ends. */
+  whenRefreshed?(fn: () => void): void;
   /** Base row height changed: drop stored heights and lay out again. */
   resetRowHeights?(): void;
 
@@ -113,4 +115,16 @@ export interface IRowModel<TData = unknown> {
   purgeCache?(): void;
   /** The datasource option was replaced. */
   onDatasourceChanged?(): void;
+}
+
+/** `model.hold(fn)`, for any row model. */
+export function holdRows<TData>(model: IRowModel<TData>, fn: () => void): void {
+  if (model.hold) model.hold(fn);
+  else fn();
+}
+
+/** `model.whenRefreshed(fn)`, for any row model. */
+export function whenRowsRefreshed<TData>(model: IRowModel<TData>, fn: () => void): void {
+  if (model.whenRefreshed) model.whenRefreshed(fn);
+  else fn();
 }

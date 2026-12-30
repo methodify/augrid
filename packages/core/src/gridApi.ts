@@ -15,19 +15,22 @@ import {
   sheetPayload,
 } from './features/excel/excelExport.js';
 import { summarizeRanges } from './features/rangeStats.js';
+import { holdRows } from './rows/rowModel.js';
 import { buildPivotCellContext } from './values/pivotContext.js';
 
 /** Apply the parts of a saved state that are present. */
 export function applyGridState<TData>(ctx: GridContext<TData>, state: GridState, source: string): void {
   if (state.pivotMode !== undefined && state.pivotMode !== ctx.columnModel.isPivotMode())
     ctx.options.update({ pivotMode: state.pivotMode } as Partial<GridOptions<TData>>);
-  if (state.columns) ctx.columnModel.applyColumnState({ state: state.columns, applyOrder: true }, source);
+  holdRows(ctx.rowModel, () => {
+    if (state.columns) ctx.columnModel.applyColumnState({ state: state.columns, applyOrder: true }, source);
+    if (state.filter) ctx.filters.setModel(state.filter as FilterModelMap, source);
+    if (state.quickFilter !== undefined)
+      ctx.options.update({ quickFilterText: state.quickFilter } as Partial<GridOptions<TData>>);
+    if (state.expandedGroups)
+      (ctx.rowModel as ClientSideRowModel<TData>).setExpandedGroupPaths?.(state.expandedGroups);
+  });
   if (state.columnGroups) ctx.columnModel.setGroupsOpened(state.columnGroups, source);
-  if (state.filter) ctx.filters.setModel(state.filter as FilterModelMap, source);
-  if (state.quickFilter !== undefined)
-    ctx.options.update({ quickFilterText: state.quickFilter } as Partial<GridOptions<TData>>);
-  if (state.expandedGroups)
-    (ctx.rowModel as ClientSideRowModel<TData>).setExpandedGroupPaths?.(state.expandedGroups);
   if (state.pagination) ctx.pagination?.restore(state.pagination.page, state.pagination.pageSize);
 }
 

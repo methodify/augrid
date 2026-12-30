@@ -1,3 +1,4 @@
+import { whenRowsRefreshed } from '../rows/rowModel.js';
 import type { ColDef, ColDefOrGroup, ColGroupDef } from '../types/colDef.js';
 import { isColGroupDef } from '../types/colDef.js';
 import type { ColumnGroupStateItem, ColumnStateItem, PinnedPosition } from '../types/base.js';
@@ -1100,7 +1101,9 @@ export class ColumnModel<TData = unknown> {
     // Model first, so sortChanged listeners observe the new order.
     const sortModel = this.ctx.sort.getSortModel();
     if (JSON.stringify(sortModel) !== before.sort) {
-      this.ctx.events.dispatch({ ...this.baseEvent('sortChanged'), sortModel, source } as never);
+      whenRowsRefreshed(this.ctx.rowModel, () =>
+        this.ctx.events.dispatch({ ...this.baseEvent('sortChanged'), sortModel, source } as never),
+      );
     }
     return ok;
   }

@@ -1,3 +1,4 @@
+import { holdRows, whenRowsRefreshed } from './rows/rowModel.js';
 import type { GridOptions } from './types/gridOptions.js';
 import type { GridApi } from './types/api.js';
 import type { GridContext } from './context.js';
@@ -178,43 +179,48 @@ export class Grid<TData = unknown> {
     const ctx = this.ctx;
     const has = (k: keyof GridOptions<TData>) => keys.includes(k);
 
-    if (has('columnDefs') || has('defaultColDef') || has('columnTypes')) {
-      ctx.columnModel.setColumnDefs(ctx.options.get('columnDefs') ?? []);
-      ctx.rowModel.refreshModel?.('group');
-      ctx.renderer.markHeaderDirty();
-      // Column definition changes must invalidate already-rendered body cells
-      // (formatters/renderers/classes may all have changed).
-      ctx.renderer.refreshCells();
-    }
-    if (has('autoGroupColumnDef')) {
-      ctx.columnModel.invalidate();
-      // The definition can carry a comparator, which matters while sorted.
-      if (ctx.columnModel.getAutoGroupColumns().some((c) => c.sort != null)) ctx.rowModel.refreshModel?.('sort');
-      ctx.renderer.markHeaderDirty();
-      ctx.renderer.refreshCells();
-    }
-    if (has('rowData')) {
-      const data = ctx.options.get('rowData');
-      if (data && ctx.rowModel.setRowData) ctx.rowModel.setRowData(data);
-    }
-    if (has('pinnedTopRowData') || has('pinnedBottomRowData')) {
-      (ctx.rowModel as ClientSideRowModel<TData>).refreshPinnedRows?.();
-    }
-    if (has('quickFilterText')) {
-      ctx.rowModel.onFilterChanged();
-      this.stateWatcher?.mark('quickFilter');
-    }
-    if (has('pivotMode')) {
-      ctx.columnModel.invalidate();
-      ctx.rowModel.refreshModel?.('group');
-      ctx.renderer.markHeaderDirty();
-      ctx.events.dispatch({ type: 'pivotModeChanged', api: ctx.api, context: ctx.options.get('context') });
-    }
-    if (has('groupDisplayType') || has('groupTotalRow') || has('grandTotalRow') || has('groupDefaultExpanded') || has('treeData') || has('getDataPath')) {
-      ctx.columnModel.invalidate();
-      ctx.rowModel.refreshModel?.('group');
-      ctx.renderer.markHeaderDirty();
-    }
+    // Several of these can change at once, and each asks for a refresh.
+    holdRows(ctx.rowModel, () => {
+      if (has('columnDefs') || has('defaultColDef') || has('columnTypes')) {
+        ctx.columnModel.setColumnDefs(ctx.options.get('columnDefs') ?? []);
+        ctx.rowModel.refreshModel?.('group');
+        ctx.renderer.markHeaderDirty();
+        // Column definition changes must invalidate already-rendered body cells
+        // (formatters/renderers/classes may all have changed).
+        ctx.renderer.refreshCells();
+      }
+      if (has('autoGroupColumnDef')) {
+        ctx.columnModel.invalidate();
+        // The definition can carry a comparator, which matters while sorted.
+        if (ctx.columnModel.getAutoGroupColumns().some((c) => c.sort != null)) ctx.rowModel.refreshModel?.('sort');
+        ctx.renderer.markHeaderDirty();
+        ctx.renderer.refreshCells();
+      }
+      if (has('rowData')) {
+        const data = ctx.options.get('rowData');
+        if (data && ctx.rowModel.setRowData) ctx.rowModel.setRowData(data);
+      }
+      if (has('pinnedTopRowData') || has('pinnedBottomRowData')) {
+        (ctx.rowModel as ClientSideRowModel<TData>).refreshPinnedRows?.();
+      }
+      if (has('quickFilterText')) {
+        ctx.rowModel.onFilterChanged();
+        this.stateWatcher?.mark('quickFilter');
+      }
+      if (has('pivotMode')) {
+        ctx.columnModel.invalidate();
+        ctx.rowModel.refreshModel?.('group');
+        ctx.renderer.markHeaderDirty();
+        whenRowsRefreshed(ctx.rowModel, () =>
+          ctx.events.dispatch({ type: 'pivotModeChanged', api: ctx.api, context: ctx.options.get('context') }),
+        );
+      }
+      if (has('groupDisplayType') || has('groupTotalRow') || has('grandTotalRow') || has('groupDefaultExpanded') || has('treeData') || has('getDataPath')) {
+        ctx.columnModel.invalidate();
+        ctx.rowModel.refreshModel?.('group');
+        ctx.renderer.markHeaderDirty();
+      }
+    });
     if (has('theme')) {
       applyTheme(ctx.renderer.eRoot, ctx.options.get('theme'));
     }

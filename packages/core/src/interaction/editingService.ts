@@ -1,3 +1,4 @@
+import { holdRows } from '../rows/rowModel.js';
 import type { FrameworkAdapter, GridContext, IEditingService, StartEditParams } from '../context.js';
 import type { CellPosition } from '../types/base.js';
 import type { CellEditorComp, CellEditorParams } from '../types/colDef.js';
@@ -528,11 +529,9 @@ export class EditingService<TData = unknown> implements IEditingService<TData> {
       return this.currentBatch;
     }
     const id = (this.currentBatch = ++this.batchSeq);
-    const { rowModel } = this.ctx;
     try {
       // Callers address rows by index, and a commit can re-sort or re-filter.
-      if (rowModel.hold) rowModel.hold(fn);
-      else fn();
+      holdRows(this.ctx.rowModel, fn);
     } finally {
       this.currentBatch = null;
     }
