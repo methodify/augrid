@@ -3,7 +3,7 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
-## Unreleased
+## 0.15.2 — 2026-12-30
 
 - Fixed: closing a tooltip built with a React `tooltipComponent` threw an error in React, which
   removed the whole React app from the page unless an error boundary caught it. This affected
