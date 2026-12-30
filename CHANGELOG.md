@@ -47,7 +47,8 @@ All notable changes to AuGrid will be documented in this file. Versions follow
 - Fixed: entering the date a cell already holds counted as a change, with an event and an undo step.
 - Fixed: adding about 100,000 rows or more in one transaction could exceed the browser's stack.
 - Fixed: the side bar lost the keyboard focus, and rebuilt custom filters, when the columns changed.
-- Fixed: the hover color disappeared when the hovered row's own class changed.
+- Fixed: the hover color could stay on other rows after scrolling, and disappeared when the hovered
+  row's own class changed.
 - Fixed: a row dragged over an empty grid, or over rows of different heights, uses the same
   positions as the display. Drag events no longer request rows.
 - Fixed: a sparkline didn't redraw when only its x positions changed, `domain: 'group'` had no
