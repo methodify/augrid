@@ -46,7 +46,7 @@ Columns you don't mention keep their role. To let people do this by dragging, tu
 
 ## Format the result
 
-Pivot columns are generated, so you style them through the value column they come from. They take over its width, formatter, renderer, cell classes and styles, tooltip callbacks, and editor settings:
+Pivot columns are generated, so you style them through the value column they come from. They take over its whole definition, such as its width, formatter, renderer, classes, editor, and `pinned`. The exceptions are settings that can't apply to a total: the `field` and `valueGetter`, filters, `tooltipField`, spanning, row dragging, the starting sort, and the column's own role in the pivot.
 
 ```ts options
 columnDefs: [
@@ -65,7 +65,9 @@ columnDefs: [
 With several value columns, each header also names the function, as in *sum(Value)*. To show only the name, set `suppressAggFuncInHeader: true`.
 
 A cell is empty when no row has that combination, so formatters and renderers must accept `undefined`.
-`tooltipField` isn't taken over, because an aggregated cell has no row data to read.
+`tooltipField` isn't taken over, because a total has no row data to read. Use `tooltipValueGetter`.
+
+If someone resizes, sorts, or pins a generated column, it stays that way when new data adds or removes columns. You can't hide one.
 
 `api.getPivotResultColumns()` returns the generated columns. Their IDs are stable for the same pivot value and value column, but treat the ID as opaque. To learn what a cell stands for, ask for its context:
 

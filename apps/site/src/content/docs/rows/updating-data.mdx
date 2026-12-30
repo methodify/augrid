@@ -25,7 +25,7 @@ getRowId: (p) => p.data.id,
 ```
 
 The grid then knows that a new object is a new version of an existing row. Selection, expanded groups, and open editors stay with the row.
-The ID must be a string, unique, and the same every time for the same row.
+The ID must be a string, unique, and the same every time for the same row. If several rows in your data have the same ID, the grid shows one row, in the place of the first and with the data of the last, and names the ID in a console warning.
 
 Without `getRowId`, replacing `rowData` clears the selection, and transactions can find a row only if you pass the same object the grid already holds.
 

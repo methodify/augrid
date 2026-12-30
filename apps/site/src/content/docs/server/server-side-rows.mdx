@@ -41,7 +41,7 @@ One request is for one parent:
 | `valueCols` | Columns with an `aggFunc`, and its name |
 | `sortModel`, `filterModel` | What the user sorted and filtered |
 
-Send the parent's total number of children as `rowCount`. If you don't know it, leave it out: the grid makes room for more until a block arrives that isn't full.
+Send the parent's total number of children as `rowCount`. If you don't know it, leave it out: the grid makes room for more until a block arrives that isn't full. If a refresh then returns more or fewer rows, the end moves with them.
 
 Set `cellDataType` on number, date, and boolean columns. The grid doesn't work it out from the data on this row model.
 

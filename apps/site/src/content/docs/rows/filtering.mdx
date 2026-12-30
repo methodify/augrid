@@ -84,13 +84,17 @@ api.setColumnFilterModel('quantity', {
 
 ## Work with set filters
 
-The list holds the distinct values of all rows, whatever the other filters are, up to 10,000 values. The panel draws the first 200 and has a search box to reach the rest.
+The list holds the distinct values of all rows, whatever the other filters are. The panel draws the first 200 and has a search box to reach the rest. From the keyboard, <kbd>Enter</kbd>, <kbd>Space</kbd>, or <kbd>↓</kbd> on the box opens the panel, and <kbd>Esc</kbd> closes it.
 
 A set filter compares the value as text, so numbers are strings in the model: `['10', '2']`. Upper and lower case are different entries. The list shows values without the column's formatter, which makes it a poor fit for `Date` objects.
 
-When a filter is active, it lists what to show. A new value that arrives later isn't in the list, so its rows stay hidden. An empty `values` array hides every row.
+When a filter is active, it lists what to show. A new value that arrives later isn't in the list, so its rows stay hidden. An empty `values` array hides every row. If a saved model names a value that no row has at the moment, the value stays in the model when people change the other checkboxes.
 
 On the infinite and server-side row models, the list is empty, because the grid doesn't have all the rows. Set the filter model from your own control there.
+
+## Write your own column filter
+
+Pass a class as `filter`. Its instance belongs to the column, and keeps its state while the class and the contents of `filterParams` stay the same. When one of them changes, the grid destroys the instance and creates a new one. In React, define the class outside the component: a class defined inside it is a new one on each render.
 
 ## Search all columns
 

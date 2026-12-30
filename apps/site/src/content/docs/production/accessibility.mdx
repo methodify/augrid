@@ -73,7 +73,7 @@ These parts are missing:
 - **Announcements.** Nothing is read out after a sort or a filter. Add a live region, as the example does.
 - **Group level.** Rows in a `treegrid` don't report their depth.
 - **Read-only and invalid cells.** Neither is reported. Say in the column header or in help text which columns can be edited, and announce [refused values](/docs/editing/validation-and-undo/) yourself. A message that keeps the editor open is announced, and with `'stop'` the input is marked as invalid.
-- **Labels.** The filter boxes under the headers don't say which column they filter, and the page buttons are named only by their arrows. Every row's checkbox has the same name, "Select row".
+- **Labels.** The page buttons are named only by their arrows. Every row's checkbox has the same name, "Select row".
 - **Pinned columns.** Their cells are in a separate part of the page from the rest of the row, so a screen reader may not connect them. Test with yours, or don't pin.
 
 A live region takes a few lines. Create it when the page loads, and change its text later:

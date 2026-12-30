@@ -25,6 +25,14 @@ Several ranges copy as one block, stacked in the order you selected them, when t
 
 The text is tab-separated, one line per row. It holds stored values, not formatted text: `1040.5`, not `$1,040.50`. Dates copy as `yyyy-mm-dd`, the day in the person's time zone. An array, such as the values of a [sparkline](/docs/display/sparklines/), copies as its items separated by spaces. A value that holds a tab or a line break is put in quotes, as spreadsheets do, so it stays one cell.
 
+On the infinite and server-side row models, a selection can include rows that haven't loaded. The grid doesn't request them. Each one copies as a blank line, so the other rows keep their place, and `copyIncomplete` tells you how many there were:
+
+```ts
+api.addEventListener('copyIncomplete', (e) => {
+  console.log(`${e.unloadedRows} rows had not loaded, and are blank.`);
+});
+```
+
 To include column headers, set `copyHeadersToClipboard: true`, choose **Copy with headers** in the context menu, or call the API:
 
 ```ts
@@ -40,7 +48,7 @@ api.copyToClipboard({ includeHeaders: true });
 
 A block doesn't repeat to fill a larger range. It keeps its own size, and the selection changes to match it. Values that fall past the last row or the last column are dropped. The grid never adds rows; to do that, listen for the paste in your own code.
 
-Paste and cut change only [`editable`](/docs/editing/cell-editing/) cells. A read-only cell in the path is skipped, and its value isn't shifted into the next column. Cut copies the whole block, then sets the editable cells to `null`.
+Paste and cut change only [`editable`](/docs/editing/cell-editing/) cells. A read-only cell in the path is skipped, and its value isn't shifted into the next column. Cut copies the whole block, then sets the editable cells to `null`. Rows that haven't loaded are skipped as well.
 
 Each pasted value goes through `valueParser` and then [`validateEdit`](/docs/editing/validation-and-undo/), like a typed one. Cells are checked one at a time, so valid values land even when others in the block are rejected. With `undoRedoCellEditing` on, one undo reverts the whole paste.
 
@@ -92,6 +100,7 @@ If the browser refuses to let the grid read the clipboard, paste uses the last t
 
 - `copyToClipboard()`, `cutToClipboard()`, and `pasteFromClipboard()` do the same as the keys.
 - `pasteStart` and `pasteEnd` fire around a paste, also when no cell changes. Changed cells fire `cellValueChanged` with `source: 'paste'` or `'cut'`.
+- `copyIncomplete` fires after a copy or cut that included rows that haven't loaded.
 - `suppressClipboardPaste: true` turns pasting off and leaves copying on.
 
 ## Next
