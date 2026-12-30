@@ -88,6 +88,7 @@ export class SparklineCell {
       type,
       `${box.width}x${box.height}`,
       scalar ? scalarValue : series!.values.join(','),
+      series?.xs?.join(',') ?? '',
       series?.lows?.join(',') ?? '',
       series?.highs?.join(',') ?? '',
       draw.shared ? `${draw.shared.min}:${draw.shared.max}` : '',
@@ -161,7 +162,7 @@ export class SparklineCell {
     // line / area / band all share the line scale.
     const extent =
       type === 'band' && (series.lows || series.highs)
-        ? (options.domain === 'shared' && draw.shared
+        ? ((options.domain === 'shared' || options.domain === 'group') && draw.shared
             ? draw.shared
             : Array.isArray(options.domain)
               ? computeExtent(values, options.domain, draw.shared)

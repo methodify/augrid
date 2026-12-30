@@ -97,7 +97,7 @@ export function buildSheetData<TData>(
         }
         let value: ExcelValue = processCell
           ? (processCell({ value: raw, node, colId: col.colId }) as ExcelValue)
-          : toExcelValue(raw, useFormatted ? ctx.values.getFormattedValue(node, col) : null);
+          : toExcelValue(raw, useFormatted && !(Array.isArray(raw) && !col.getColDef().valueFormatter) ? ctx.values.getFormattedValue(node, col) : null);
         if (value === undefined) value = null;
         return columnStyles[i] ? { value, styleId: columnStyles[i] } : { value };
       }),

@@ -125,6 +125,17 @@ describe('hover + click (DOM)', () => {
     expect(document.querySelector('.au-sparkline-tip')).toBeNull(); // cleaned up
   });
 
+  it('leaves the sparklines of a grid inside a detail panel to that grid', () => {
+    const { grid, host, svg } = mount();
+    const inner = document.createElement('div');
+    inner.className = 'au-root';
+    host.querySelector('.au-root')!.appendChild(inner);
+    inner.appendChild(svg.closest('.au-row')!);
+    moveAt(svg, 1);
+    expect(document.querySelector('.au-sparkline-tip')).toBeNull();
+    grid.destroy();
+  });
+
   it('pointLabel overrides the readout text', () => {
     const { grid, svg } = mount({
       type: 'line',

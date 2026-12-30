@@ -54,7 +54,8 @@ export class SparklineInteraction<TData = unknown> {
 
   private hitFromEvent(e: MouseEvent): Hit<TData> | null {
     const target = e.target as Element | null;
-    if (!target) return null;
+    // A grid inside a detail panel reads its own points.
+    if (target?.closest('.au-root') !== this.ctx.rootEl) return null;
     const cellEl = closestWithAttr(target, 'data-au-col', this.ctx.rootEl);
     if (!cellEl) return null;
     const colId = cellEl.getAttribute('data-au-col')!;

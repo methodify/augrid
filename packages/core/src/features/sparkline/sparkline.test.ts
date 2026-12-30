@@ -268,6 +268,28 @@ describe('sparkline cells (DOM)', () => {
     shared.grid.destroy();
   });
 
+  it('redraws when only the x positions change', () => {
+    const at = (x: number) => [{ x: 0, y: 1 }, { x, y: 2 }, { x: 10, y: 3 }];
+    const { grid, host } = mount({ type: 'line' }, { rowData: [{ id: 1, name: 'x', trend: at(2) }] });
+    const d = () => host.querySelector('.au-sparkline path:last-of-type')!.getAttribute('d');
+    const before = d();
+    grid.api.applyTransaction({ update: [{ id: 1, name: 'x', trend: at(8) as never }] });
+    grid.getContext().renderer.renderNow();
+    expect(d()).not.toBe(before);
+    grid.destroy();
+  });
+
+  it("widens domain: 'group' for a band, as it does for 'shared'", () => {
+    const draw = (domain: 'group' | 'shared') => {
+      const band = (y: number) => [1, 2, 3].map((x) => ({ x, y, low: y - 1, high: y + 1 }));
+      const { grid, host } = mount({ type: 'band', domain }, { rowData: [{ id: 1, name: 'a', trend: band(5) }, { id: 2, name: 'b', trend: band(50) }] });
+      const d = host.querySelector('.au-sparkline path:last-of-type')!.getAttribute('d');
+      grid.destroy();
+      return d;
+    };
+    expect(draw('group')).toBe(draw('shared'));
+  });
+
   it('renders column and winLoss types with polarity fills', () => {
     const col = mount({ type: 'column' }, { rowData: [{ id: 1, name: 'v', trend: [-3, 4] }] });
     const paths = col.host.querySelectorAll('.au-sparkline path');
