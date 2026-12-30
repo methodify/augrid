@@ -14,9 +14,9 @@ permissions:
   pages: write
   id-token: write
 
-# Never let two deploys race; let a newer commit supersede an in-flight run.
+# Never let two deploys race; let a newer commit on the same branch supersede an in-flight run.
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -40,9 +40,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
-      # Build the packages first — the production site build resolves
-      # @augrid/* to dist, so this also proves the published artifacts work.
+      # The site build resolves @augrid/* to dist, so the packages come first.
       - run: pnpm build
+      # What npm would serve: its files, its imports, and its types.
+      - run: pnpm check:package
       - run: pnpm --filter site build
 
       - uses: actions/upload-pages-artifact@v3

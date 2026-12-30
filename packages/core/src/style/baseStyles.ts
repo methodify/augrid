@@ -2,7 +2,7 @@
  * Structural CSS — layout-critical rules only. Visual polish lives in
  * themes.ts on top of the --au-* custom properties defined here.
  */
-export const BASE_CSS = `
+export const BASE_CSS: string = `
 .au-root {
   --au-row-height: 32px;
   --au-header-height: 36px;

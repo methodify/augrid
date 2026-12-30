@@ -3,6 +3,11 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
+## Unreleased
+
+- The packages no longer ship compiled tests, or source maps that pointed at files they didn't
+  include. The core download is 254 kB instead of 640 kB. Your application's bundle doesn't change.
+
 ## 0.15.2 — 2026-12-30
 
 - Fixed: closing a tooltip built with a React `tooltipComponent` threw an error in React, which
