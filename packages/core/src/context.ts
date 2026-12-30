@@ -197,6 +197,8 @@ export interface IFilterManager<TData = unknown> {
    * container (i.e. on every header refresh/destroy).
    */
   mountFloatingFilter(container: HTMLElement, column: Column<TData>): () => void;
+  /** Column definitions were replaced. */
+  onColumnDefsChanged(): void;
   destroy(): void;
 }
 

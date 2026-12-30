@@ -21,10 +21,25 @@ import { mountFloatingFilter } from './floatingFilters.js';
 export type ProvidedFilterKind = 'text' | 'number' | 'date' | 'set';
 export type FilterKind = ProvidedFilterKind | 'custom' | null;
 
+/**
+ * Compares the entries of `filterParams`. Two functions count as the same: written inline, they are
+ * new on every React render, and a rebuilt filter would lose what someone is typing in it.
+ */
+function sameParams(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b) || (typeof a === 'function' && typeof b === 'function')) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  const keys = Object.keys(x);
+  if (Object.getPrototypeOf(x) !== Object.getPrototypeOf(y) || keys.length !== Object.keys(y).length) return false;
+  if (!Array.isArray(x) && Object.getPrototypeOf(x) !== Object.prototype) return false;
+  return keys.every((k) => k in y && sameParams(x[k], y[k]));
+}
+
 export class FilterManager<TData = unknown> implements IFilterManager<TData> {
   private ctx: GridContext<TData>;
   private model: FilterModelMap = {};
-  private customInstances = new Map<string, FilterComp<TData>>();
+  /** With what each was built from, to notice a changed definition. */
+  private customInstances = new Map<string, { inst: FilterComp<TData>; ctor: unknown; params: unknown }>();
   /** Guard against onModelChange re-entry while pushing models into comps. */
   private syncingCustom = false;
 
@@ -206,12 +221,13 @@ export class FilterManager<TData = unknown> implements IFilterManager<TData> {
 
   /* --------------------------------------------------------- custom comps */
 
-  /** Lazily create (and init) the custom filter component for a column. */
+  /** Lazily create (and init) the custom filter component for a column. A changed definition gets a new one. */
   getOrCreateCustomInstance(column: Column<TData>): FilterComp<TData> | null {
     const colId = column.colId;
+    const { filter: f, filterParams: params } = column.getColDef();
     const existing = this.customInstances.get(colId);
-    if (existing) return existing;
-    const f = column.getColDef().filter;
+    if (existing && existing.ctor === f && sameParams(existing.params, params)) return existing.inst;
+    this.dropCustomInstance(colId);
     if (typeof f !== 'function') return null;
     const Ctor = f as new () => FilterComp<TData>;
     const inst = new Ctor();
@@ -231,16 +247,31 @@ export class FilterManager<TData = unknown> implements IFilterManager<TData> {
           'columnFilter',
         );
       },
-      colParams: column.getColDef().filterParams,
+      colParams: params,
     });
-    this.customInstances.set(colId, inst);
+    this.customInstances.set(colId, { inst, ctor: f, params });
     this.syncCustomInstance(colId);
     return inst;
   }
 
+  private dropCustomInstance(colId: string): void {
+    const entry = this.customInstances.get(colId);
+    if (!entry) return;
+    this.customInstances.delete(colId);
+    entry.inst.destroy?.();
+  }
+
+  /** Column definitions were replaced: let go of filters whose column or class is gone. */
+  onColumnDefsChanged(): void {
+    for (const colId of [...this.customInstances.keys()]) {
+      const column = this.ctx.columnModel.getColumn(colId);
+      if (!column || typeof column.getColDef().filter !== 'function') this.dropCustomInstance(colId);
+    }
+  }
+
   /** Push the stored model (or null) into an existing custom instance. */
   private syncCustomInstance(colId: string): void {
-    const inst = this.customInstances.get(colId);
+    const inst = this.customInstances.get(colId)?.inst;
     if (!inst) return;
     const m = this.model[colId];
     this.syncingCustom = true;
@@ -252,7 +283,7 @@ export class FilterManager<TData = unknown> implements IFilterManager<TData> {
   }
 
   destroy(): void {
-    for (const inst of this.customInstances.values()) inst.destroy?.();
+    for (const { inst } of this.customInstances.values()) inst.destroy?.();
     this.customInstances.clear();
     this.model = {};
   }

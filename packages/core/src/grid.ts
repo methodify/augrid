@@ -170,6 +170,7 @@ export class Grid<TData = unknown> {
     holdRows(ctx.rowModel, () => {
       if (has('columnDefs') || has('defaultColDef') || has('columnTypes')) {
         ctx.columnModel.setColumnDefs(ctx.options.get('columnDefs') ?? []);
+        ctx.filters.onColumnDefsChanged();
         ctx.rowModel.refreshModel?.('group');
         ctx.renderer.markHeaderDirty();
         // Column definition changes must invalidate already-rendered body cells

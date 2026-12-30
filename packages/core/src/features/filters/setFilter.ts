@@ -6,9 +6,6 @@ import type { GridContext } from '../../context.js';
 import type { SetFilterModel } from '../../types/filter.js';
 import { isBlankValue } from './simpleFilters.js';
 
-/** Max distinct values collected for the set filter. */
-export const SET_FILTER_VALUE_CAP = 10_000;
-
 export function buildSetPredicate(model: SetFilterModel): (value: unknown) => boolean {
   const values = model.values ?? [];
   const selected = new Set<string>();
@@ -25,8 +22,7 @@ export function buildSetPredicate(model: SetFilterModel): (value: unknown) => bo
 
 /**
  * Distinct stringified values for a column over ALL leaf nodes (unfiltered),
- * sorted ascending with the blank entry (null) last. Capped at
- * SET_FILTER_VALUE_CAP values.
+ * sorted ascending with the blank entry (null) last.
  */
 export function collectSetValues<TData>(
   ctx: GridContext<TData>,
@@ -39,7 +35,6 @@ export function collectSetValues<TData>(
   const seen = new Set<string>();
   let hasBlank = false;
   forEachLeafNode.call(ctx.rowModel, (node) => {
-    if (seen.size >= SET_FILTER_VALUE_CAP) return;
     const v = ctx.values.getValue(node, column, true);
     if (isBlankValue(v)) {
       hasBlank = true;
@@ -49,6 +44,6 @@ export function collectSetValues<TData>(
   });
 
   const out: (string | null)[] = [...seen].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  if (hasBlank && out.length < SET_FILTER_VALUE_CAP) out.push(null);
+  if (hasBlank) out.push(null);
   return out;
 }

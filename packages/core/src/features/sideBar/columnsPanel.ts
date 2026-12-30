@@ -120,6 +120,8 @@ export class ColumnsPanel<TData = unknown> {
 
   private renderBody(): void {
     const body = this.eBody;
+    const active = (body.getRootNode() as Document | ShadowRoot).activeElement;
+    const focused = body.contains(active) ? active!.getAttribute('data-au-panel-visibility') : null;
     clearChildren(body);
 
     const list = el('div', 'au-panel-col-list', { role: 'group', 'aria-label': 'Columns' });
@@ -169,6 +171,11 @@ export class ColumnsPanel<TData = unknown> {
         zoneEl.appendChild(chip);
       }
       body.append(t, zoneEl);
+    }
+    if (focused !== null) {
+      for (const cb of list.querySelectorAll<HTMLElement>('[data-au-panel-visibility]')) {
+        if (cb.getAttribute('data-au-panel-visibility') === focused) cb.focus({ preventScroll: true });
+      }
     }
   }
 

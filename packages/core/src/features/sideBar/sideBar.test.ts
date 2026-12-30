@@ -3,6 +3,7 @@ import { createMockContext } from '../../test/mockContext.js';
 import { resolveSideBarDef } from './sideBarService.js';
 import { addToZone, removeFromZone, zoneColIds } from './columnsPanel.js';
 import { Grid } from '../../grid.js';
+import { mountGrid } from '../../test/mountGrid.js';
 import type { ColDef } from '../../types/colDef.js';
 
 interface Row {
@@ -181,5 +182,32 @@ describe('SideBarService (DOM)', () => {
     expect(grid.api.isSideBarVisible()).toBe(false);
     expect(host.querySelectorAll('.au-sidebar-btn').length).toBe(0);
     grid.destroy();
+  });
+});
+
+describe('panels in use', () => {
+  it('a column checkbox keeps the focus after it is toggled', () => {
+    const { host, api } = mountGrid<Row>({ columnDefs: COLS, rowData: ROWS, sideBar: { defaultOpen: 'columns' } });
+    const box = () => host.querySelector<HTMLInputElement>('[data-au-panel-visibility="gold"]')!;
+    box().focus();
+    box().click();
+    expect(api.getColumn('gold')!.isVisible()).toBe(false);
+    expect(document.activeElement).toBe(box());
+    host.remove();
+  });
+
+  it('a filter input survives column changes that leave the filters alone', () => {
+    const defs: ColDef<Row>[] = [{ field: 'name', filter: 'text' }, { field: 'country', filter: 'text' }];
+    const { host, api } = mountGrid<Row>({ columnDefs: defs, rowData: ROWS, sideBar: { defaultOpen: 'filters' } });
+    const inputs = () => [...host.querySelectorAll<HTMLInputElement>('.au-panel-filter-body input')];
+    const [first] = inputs();
+    first.focus();
+    api.setColumnsVisible(['country'], false);
+    api.setGridOption('columnDefs', defs.map((d) => ({ ...d })));
+    expect(document.activeElement).toBe(first);
+    api.setGridOption('columnDefs', [{ field: 'name', filter: 'number' }]);
+    expect(inputs()).toHaveLength(1);
+    expect(inputs()[0]).not.toBe(first);
+    host.remove();
   });
 });

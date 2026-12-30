@@ -25,6 +25,8 @@ const MAX_SET_ROWS = 200;
 
 const NOOP_CLEANUP = (): void => {};
 
+const filterLabel = <TData>(column: Column<TData>): string => `Filter ${column.getHeaderName()}`;
+
 export function mountFloatingFilter<TData>(
   ctx: GridContext<TData>,
   container: HTMLElement,
@@ -83,6 +85,7 @@ function mountSimpleInput<TData>(
   const input = el('input', 'au-floating-input', {
     type: 'text',
     placeholder: 'Filter…',
+    'aria-label': filterLabel(column),
   }) as HTMLInputElement;
   if (kind === 'number') input.setAttribute('inputmode', 'decimal');
   input.value = firstConditionText(ctx.filters.getColumnModel_(colId));
@@ -129,7 +132,7 @@ function mountDateInput<TData>(
   column: Column<TData>,
 ): () => void {
   const colId = column.colId;
-  const input = el('input', 'au-floating-input', { type: 'date' }) as HTMLInputElement;
+  const input = el('input', 'au-floating-input', { type: 'date', 'aria-label': filterLabel(column) }) as HTMLInputElement;
   input.value = firstConditionText(ctx.filters.getColumnModel_(colId));
   container.appendChild(input);
 
@@ -174,6 +177,10 @@ function mountSetTrigger<TData>(
   const trigger = el('input', 'au-floating-input au-set-filter-trigger', {
     type: 'text',
     readonly: 'readonly',
+    role: 'combobox',
+    'aria-label': filterLabel(column),
+    'aria-haspopup': 'dialog',
+    'aria-expanded': 'false',
   }) as HTMLInputElement;
   trigger.style.cursor = 'pointer';
   trigger.value = setTriggerLabel(ctx.filters.getColumnModel_(colId));
@@ -182,7 +189,7 @@ function mountSetTrigger<TData>(
   /** Close function of this trigger's currently open popup, if any. */
   let closeOpenPopup: (() => void) | null = null;
 
-  trigger.addEventListener('click', () => {
+  const toggle = (): void => {
     if (ctx.destroyed) return;
     if (closeOpenPopup) {
       // Toggle: clicking the trigger while its popup is open closes it
@@ -192,7 +199,17 @@ function mountSetTrigger<TData>(
     }
     closeOpenPopup = openSetPopup(ctx, trigger, column, () => {
       closeOpenPopup = null;
+      trigger.setAttribute('aria-expanded', 'false');
     });
+    trigger.setAttribute('aria-expanded', 'true');
+  };
+  trigger.addEventListener('click', toggle);
+  trigger.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && closeOpenPopup) closeOpenPopup();
+    else if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') toggle();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
   });
 
   const onFilterChanged = (): void => {
@@ -222,7 +239,10 @@ function openSetPopup<TData>(
     current && current.filterType === 'set' ? current.values : values,
   );
 
-  const popup = el('div', 'au-editor-popup au-set-filter-popup');
+  const popup = el('div', 'au-editor-popup au-set-filter-popup', {
+    role: 'dialog',
+    'aria-label': filterLabel(column),
+  });
   popup.style.minWidth = '180px';
   popup.style.maxHeight = '320px';
   popup.style.display = 'flex';
@@ -238,6 +258,7 @@ function openSetPopup<TData>(
   const search = el('input', 'au-set-filter-search', {
     type: 'text',
     placeholder: 'Search…',
+    'aria-label': 'Search values',
   }) as HTMLInputElement;
   search.style.marginBottom = '4px';
 
@@ -258,16 +279,24 @@ function openSetPopup<TData>(
 
   let rendered: (string | null)[] = [];
 
+  // `selected` can hold values that no row has now, from a saved model. They say nothing about
+  // the list, and stay in the model in case their rows come back.
+  const listed = new Set(values);
+  const allSelected = (): boolean => values.every((v) => selected.has(v));
+
   const syncSelectAll = (): void => {
-    selectAll.checked = selected.size === values.length && values.length > 0;
-    selectAll.indeterminate = selected.size > 0 && selected.size < values.length;
+    selectAll.checked = values.length > 0 && allSelected();
+    selectAll.indeterminate = !selectAll.checked && values.some((v) => selected.has(v));
   };
 
   const commit = (): void => {
     const model: SetFilterModel | null =
-      selected.size === values.length
+      allSelected()
         ? null
-        : { filterType: 'set', values: values.filter((v) => selected.has(v)) };
+        : {
+            filterType: 'set',
+            values: [...values.filter((v) => selected.has(v)), ...[...selected].filter((v) => !listed.has(v))],
+          };
     ctx.filters.setColumnModel_(colId, model, 'floatingFilter');
   };
 
@@ -331,6 +360,17 @@ function openSetPopup<TData>(
     close();
   };
   document.addEventListener('mousedown', onDocMouseDown, true);
+  popup.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    close();
+    trigger.focus();
+  });
+  // Tab past either end leaves the popup, which must not stay open over the grid.
+  popup.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget as Node | null;
+    if (to && !popup.contains(to) && to !== trigger) close();
+  });
   ctx.events.addEventListener('gridPreDestroyed', close);
 
   renderList();

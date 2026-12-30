@@ -18,6 +18,8 @@ interface Entry {
  */
 export class FiltersPanel<TData = unknown> {
   private entries: Entry[] = [];
+  /** What the panel shows, per column. Rebuilding would interrupt someone typing. */
+  private shown: unknown[] = [];
   private cleanups: (() => void)[] = [];
   private unsubs: (() => void)[] = [];
 
@@ -60,12 +62,23 @@ export class FiltersPanel<TData = unknown> {
   }
 
   private renderBody(): void {
+    const manager = this.manager();
+    const columns = this.filterableColumns();
+    const shown = columns.flatMap((c) => {
+      const kind = manager.resolveFilterKind(c);
+      return [c.colId, c.getHeaderName(), kind, kind === 'custom' && manager.getOrCreateCustomInstance(c)];
+    });
+    if (shown.length === this.shown.length && shown.every((v, i) => v === this.shown[i])) {
+      this.updateIndicators();
+      return;
+    }
+    this.shown = shown;
     for (const c of this.cleanups) c();
     this.cleanups = [];
     this.entries = [];
     clearChildren(this.container);
 
-    for (const col of this.filterableColumns()) {
+    for (const col of columns) {
       const entry = el('div', 'au-panel-filter-entry');
       const head = el('div', 'au-panel-filter-head');
       const dot = el('span', 'au-panel-filter-active');

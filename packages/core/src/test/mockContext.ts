@@ -156,6 +156,7 @@ function createStubFilters<TData>(): IFilterManager<TData> {
     createPredicate: () => null,
     getSetValues: () => [],
     mountFloatingFilter: () => () => {},
+    onColumnDefsChanged: () => {},
     destroy: () => {},
   };
 }
