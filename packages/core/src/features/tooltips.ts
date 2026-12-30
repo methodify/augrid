@@ -240,10 +240,15 @@ export class TooltipService implements ITooltipService {
       };
       if (typeof comp === 'object' && '__frameworkComponent' in comp) {
         if (this.ctx.frameworkAdapter) {
+          // A container of its own: frameworks unmount later, and have to find
+          // their nodes where they left them after the tooltip is emptied.
+          const mount = document.createElement('span');
+          mount.className = 'au-fw-mount';
+          el.appendChild(mount);
           this.compCleanup = this.ctx.frameworkAdapter.render(
             comp.__frameworkComponent,
             params as unknown as Record<string, unknown>,
-            el,
+            mount,
           );
         }
       } else {

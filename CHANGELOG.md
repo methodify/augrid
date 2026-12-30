@@ -3,6 +3,12 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
+## Unreleased
+
+- Fixed: closing a tooltip built with a React `tooltipComponent` threw an error in React, which
+  removed the whole React app from the page unless an error boundary caught it. This affected
+  every version since 0.9.0.
+
 ## 0.15.1 — 2026-12-30
 
 - Fixed: Delete, cut, or paste over several cells could change rows you hadn't selected. It

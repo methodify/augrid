@@ -76,4 +76,23 @@ describe('a cell that changes under its open tooltip', () => {
     m.paint();
     expect(tip()).toBeNull();
   });
+
+  it('leaves a framework component in its container for the framework to unmount', () => {
+    const mounts: HTMLElement[] = [];
+    m.ctx.frameworkAdapter = {
+      render: (_component, _props, container) => {
+        container.innerHTML = '<em>framework tip</em>';
+        mounts.push(container);
+        // React unmounts after this returns, and throws if its node is gone.
+        return () => {};
+      },
+    };
+    m.api.updateGridOptions({ columnDefs: [{ field: 'qty', tooltipField: 'qty', tooltipComponent: { __frameworkComponent: {} } }] });
+    m.paint();
+    hover(m.cell(1, 'qty'));
+    expect(tip()).toBe('framework tip');
+    hover(m.header('qty'));
+    expect(tip()).toBeNull();
+    expect(mounts[0]!.innerHTML).toBe('<em>framework tip</em>');
+  });
 });
