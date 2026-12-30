@@ -398,6 +398,7 @@ export interface ColDef<TData = unknown> {
   filter?: boolean | 'text' | 'number' | 'date' | 'set' | (new () => unknown);
   /**
    * Params for a custom filter component, passed as `colParams`. The built-in filters ignore them.
+   * When the contents change, the grid creates a new filter instance.
    */
   filterParams?: unknown;
   /**

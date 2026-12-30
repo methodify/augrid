@@ -191,6 +191,17 @@ export class Grid<TData = unknown> {
       if (has('pinnedTopRowData') || has('pinnedBottomRowData')) {
         ctx.rowModel.refreshPinnedRows?.();
       }
+      if (has('quickFilterMatchesFormatted') && ctx.options.get('quickFilterText') && ctx.rowModel.type === 'clientSide') {
+        ctx.rowModel.onFilterChanged();
+      }
+      if (has('aggFuncs') || has('suppressAggFuncInHeader')) {
+        ctx.rowModel.refreshModel?.('aggregate');
+        ctx.renderer.markHeaderDirty();
+      }
+      if (has('masterDetail')) {
+        ctx.rowModel.refreshModel?.('flatten');
+        ctx.renderer.refreshCells(); // the arrows
+      }
       if (has('quickFilterText')) {
         ctx.rowModel.onFilterChanged();
         this.stateWatcher?.mark('quickFilter');
@@ -258,7 +269,8 @@ export class Grid<TData = unknown> {
     if (has('loading')) {
       ctx.renderer.showOverlay(null);
     }
-    if (has('floatingFilter')) {
+    if (has('rowClass') || has('rowClassRules') || has('getRowClass') || has('getRowStyle')) ctx.renderer.refreshRowStyles();
+    if (has('floatingFilter') || has('floatingFiltersHeight')) {
       ctx.renderer.markHeaderDirty();
     }
     if (has('sideBar')) {

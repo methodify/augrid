@@ -202,6 +202,7 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
   /**
    * Return a unique, stable id for a row. The server-side row model also passes `level` and
    * `parentKeys`. Without it, the grid generates ids, and new data replaces every row.
+   * If rows share an id, the grid shows one of them, with the last data, and warns in the console.
    */
   getRowId?: (params: { data: TData; level: number; parentKeys?: string[] }) => string;
   /** Where rows come from. Read once, when the grid is created. Default: `'clientSide'`. */
@@ -450,17 +451,18 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
   enableCellChangeFlash?: boolean;
   /** Length of the flash in ms. Default: `700`. */
   cellFlashDuration?: number;
-  /** Class names to add to every row, except full-width rows. */
+  /** Class names to add to every row, except detail panels and full-width group rows. */
   rowClass?: string | string[];
   /**
-   * Class names to add to a row when their callback returns `true`. Not applied to full-width rows.
+   * Class names to add to a row when their callback returns `true`. Not applied to detail
+   * panels and full-width group rows.
    */
   rowClassRules?: Record<string, (params: { data: TData | undefined; node: IRowNode<TData>; rowIndex: number }) => boolean>;
-  /** Return class names for a row. Not called for full-width rows. */
+  /** Return class names for a row. Not called for detail panels and full-width group rows. */
   getRowClass?: (params: { data: TData | undefined; node: IRowNode<TData>; rowIndex: number }) => string | string[] | undefined;
   /**
    * Return inline styles for a row. The grid keeps control of its position and size. Not called for
-   * full-width rows.
+   * detail panels and full-width group rows.
    */
   getRowStyle?: (params: { data: TData | undefined; node: IRowNode<TData>; rowIndex: number }) => Partial<CSSStyleDeclaration> | undefined;
   /**

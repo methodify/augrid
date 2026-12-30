@@ -27,6 +27,16 @@ const DEFAULTS = {
 type DefaultedKey = keyof typeof DEFAULTS;
 
 /** Holds the live grid options. `Grid` sets `onChanged` and applies each change to the other services. */
+/** Often written inline, so a new object with the same contents is no change. */
+const COMPARE_CONTENTS: ReadonlySet<keyof GridOptions> = new Set<keyof GridOptions>(['rowClass', 'rowClassRules', 'aggFuncs']);
+
+function sameEntries(a: unknown, b: unknown): boolean {
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => k in y && x[k] === y[k]);
+}
+
 export class OptionsService<TData = unknown> {
   private opts: GridOptions<TData>;
   /** Called with the keys that changed, before `update()` returns. */
@@ -57,10 +67,10 @@ export class OptionsService<TData = unknown> {
     const keys: (keyof GridOptions<TData>)[] = [];
     for (const k in patch) {
       const key = k as keyof GridOptions<TData>;
-      if (this.opts[key] !== patch[key]) {
-        (this.opts as Record<string, unknown>)[k] = patch[key];
-        keys.push(key);
-      }
+      const old = this.opts[key];
+      if (old === patch[key]) continue;
+      (this.opts as Record<string, unknown>)[k] = patch[key];
+      if (!COMPARE_CONTENTS.has(key) || !sameEntries(old, patch[key])) keys.push(key);
     }
     if (keys.length > 0) this.onChanged?.(keys);
   }

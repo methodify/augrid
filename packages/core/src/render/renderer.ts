@@ -587,13 +587,15 @@ export class GridRenderer<TData = unknown> {
     const pos: CellPosition = { rowIndex: hit.rowIndex, colId: hit.column.colId, rowPinned: hit.rowPinned };
     // Before the event, so an app's own menu acts on this cell as well. Inside
     // an open editor, the right-click belongs to the editor.
-    if (hit.rowPinned != null || !this.ctx.editing?.isEditingCell(pos.rowIndex, pos.colId)) {
+    const inEditor = hit.rowPinned == null && this.ctx.editing?.isEditingCell(pos.rowIndex, pos.colId);
+    if (!inEditor) {
       if (!this.selectForMenu(pos)) {
         e.preventDefault(); // `validateEdit` keeps an editor open elsewhere
         return;
       }
     }
     this.ctx.events.dispatch({ ...this.cellEventPayload(hit, e), type: 'cellContextMenu' });
+    if (inEditor) return; // the browser's menu has paste and spelling
     const shown = this.ctx.contextMenu?.showMenuForEvent(pos, e);
     if (shown) e.preventDefault(); // suppressed/empty menus fall through to the browser menu
   }
@@ -653,13 +655,8 @@ export class GridRenderer<TData = unknown> {
 
   private setHoveredRow(rowId: string | null): void {
     if (rowId === this.hoveredRowId) return;
-    if (this.hoveredRowId) {
-      for (const e of this.bodyBand.getRowElements(this.hoveredRowId)) e.classList.remove('au-row-hover');
-    }
     this.hoveredRowId = rowId;
-    if (rowId) {
-      for (const e of this.bodyBand.getRowElements(rowId)) e.classList.add('au-row-hover');
-    }
+    this.bodyBand.setHovered(rowId);
   }
 
   /* -------------------------------------------------------------- rendering */
@@ -1307,6 +1304,12 @@ export class GridRenderer<TData = unknown> {
   }
 
   /** Row height changed: autoHeight rows must be measured again. */
+  /** `rowClass`, `getRowStyle`, or a relative changed. Cells stay as they are. */
+  refreshRowStyles(): void {
+    for (const band of [this.bodyBand, this.topBand, this.bottomBand, this.fullWidthBand]) band.invalidateRowStyles();
+    this.schedule();
+  }
+
   resetMeasuredHeights(): void {
     this.measuredVersions.clear();
   }

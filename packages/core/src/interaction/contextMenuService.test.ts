@@ -134,6 +134,20 @@ describe('resolveMenuItems', () => {
 /* -------------------------------------------------------------- DOM behavior */
 
 describe('ContextMenuService (DOM)', () => {
+  it('leaves a right-click in an open editor to the browser', () => {
+    const { grid, host, ctx } = mount({ columnDefs: columnDefs.map((c) => ({ ...c, editable: true })) });
+    let events = 0;
+    grid.api.addEventListener('cellContextMenu', () => events++);
+    grid.api.startEditingCell({ rowIndex: 0, colId: 'country' });
+    ctx.renderer.renderNow();
+    const input = host.querySelector('.au-body input')!;
+    expect(rightClick(input).defaultPrevented).toBe(false);
+    expect(host.querySelector('.au-menu')).toBeNull();
+    expect(host.querySelector('.au-body input')).toBe(input);
+    expect(events).toBe(1);
+    grid.destroy();
+  });
+
   it('right-click opens the menu, fires events, and prevents the browser menu', () => {
     const { grid, host } = mount();
     const visible: boolean[] = [];

@@ -888,15 +888,18 @@ class RegionRow<TData> {
     }
   }
 
+  setClass(cls: string): void {
+    if (cls === this.lastClassName) return;
+    this.elRow.className = cls;
+    this.lastClassName = cls;
+  }
+
   setRowMeta(cls: string, ariaRowIndex: number, rowId: string, displayIndex: number): void {
     if (!this.visible) {
       this.elRow.style.display = '';
       this.visible = true;
     }
-    if (cls !== this.lastClassName) {
-      this.elRow.className = cls;
-      this.lastClassName = cls;
-    }
+    this.setClass(cls);
     if (this.canonical && ariaRowIndex !== this.lastAriaIndex) {
       this.elRow.setAttribute('aria-rowindex', String(ariaRowIndex));
       this.lastAriaIndex = ariaRowIndex;
@@ -1018,6 +1021,20 @@ class RegionRow<TData> {
   }
 }
 
+/** What `rowClass`, `getRowClass`, and `rowClassRules` add, each with a space in front. */
+function appRowClasses<TData>(ctx: GridContext<TData>, node: RowNode<TData>, rowIndex: number): string {
+  let cls = '';
+  const add = (v: string | string[] | null | undefined): void => {
+    if (v) cls += ' ' + (Array.isArray(v) ? v.join(' ') : v);
+  };
+  add(ctx.options.get('rowClass'));
+  const params = { data: node.data, node, rowIndex };
+  add(ctx.options.get('getRowClass')?.(params));
+  const rules = ctx.options.get('rowClassRules');
+  for (const c in rules) if (rules[c](params)) add(c);
+  return cls;
+}
+
 interface PooledRow<TData> {
   left: RegionRow<TData>;
   center: RegionRow<TData>;
@@ -1045,6 +1062,7 @@ interface PooledRow<TData> {
  */
 export class RowBand<TData> {
   private rows = new Map<string, PooledRow<TData>>();
+  private hoveredId: string | null = null;
   private free: PooledRow<TData>[] = [];
 
   constructor(
@@ -1133,9 +1151,10 @@ export class RowBand<TData> {
       }
 
       const ariaIndex = ariaOffset + displayIndex + 1;
-      row.left.setRowMeta(row.cls, ariaIndex, node.id, displayIndex);
-      row.center.setRowMeta(row.cls, ariaIndex, node.id, displayIndex);
-      row.right.setRowMeta(row.cls, ariaIndex, node.id, displayIndex);
+      const cls = node.id === this.hoveredId ? `${row.cls} au-row-hover` : row.cls;
+      row.left.setRowMeta(cls, ariaIndex, node.id, displayIndex);
+      row.center.setRowMeta(cls, ariaIndex, node.id, displayIndex);
+      row.right.setRowMeta(cls, ariaIndex, node.id, displayIndex);
       const expandable = isNodeExpandable(this.ctx, node);
       row.center.setAriaState(
         selectionActive && node.rowPinned == null ? (selected === true ? 'true' : 'false') : null,
@@ -1188,21 +1207,7 @@ export class RowBand<TData> {
     if (node.footer) cls += ' au-row-footer';
     if (node.isSelected() === true) cls += ' au-row-selected';
     if (this.pinned) cls += ` au-row-pinned-${this.pinned}`;
-    const ctx = this.ctx;
-    const rowClass = ctx.options.get('rowClass');
-    if (rowClass) cls += ' ' + (Array.isArray(rowClass) ? rowClass.join(' ') : rowClass);
-    const getRowClass = ctx.options.get('getRowClass');
-    if (getRowClass) {
-      const v = getRowClass({ data: node.data, node, rowIndex: displayIndex });
-      if (v) cls += ' ' + (Array.isArray(v) ? v.join(' ') : v);
-    }
-    const rules = ctx.options.get('rowClassRules');
-    if (rules) {
-      for (const c in rules) {
-        if (rules[c]({ data: node.data, node, rowIndex: displayIndex })) cls += ' ' + c;
-      }
-    }
-    return cls;
+    return cls + appRowClasses(this.ctx, node, displayIndex);
   }
 
   getCellElement(rowId: string, colId: string): HTMLElement | null {
@@ -1213,10 +1218,21 @@ export class RowBand<TData> {
     );
   }
 
-  getRowElements(rowId: string): HTMLElement[] {
-    const row = this.rows.get(rowId);
-    if (!row) return [];
-    return [row.left.elRow, row.center.elRow, row.right.elRow];
+  /** Elements are reused for other rows, so the hover class follows the row and not the element. */
+  setHovered(rowId: string | null): void {
+    const before = this.hoveredId;
+    this.hoveredId = rowId;
+    for (const id of [before, rowId]) {
+      const row = id === null ? undefined : this.rows.get(id);
+      if (!row) continue;
+      const cls = id === rowId ? `${row.cls} au-row-hover` : row.cls;
+      for (const slice of [row.left, row.center, row.right]) slice.setClass(cls);
+    }
+  }
+
+  /** Row classes and styles depend on something new. */
+  invalidateRowStyles(): void {
+    for (const row of this.rows.values()) row.clsNode = null;
   }
 
   invalidateAll(colIds?: Set<string>, onlyChanged = false): void {
@@ -1289,6 +1305,13 @@ interface FullWidthRow<TData> {
   lastHeight: number;
   lastWidth: number;
   lastClassName: string;
+  /** What the application's row classes and styles were worked out for. */
+  appNode: RowNode<TData> | null;
+  appVersion: number;
+  appIndex: number;
+  appSelected: boolean | undefined;
+  appClasses: string;
+  styleKeys: string[];
   lastAriaIndex: number;
   contentKey: string;
   fwWrapper: HTMLElement | null;
@@ -1345,6 +1368,12 @@ export class FullWidthBand<TData> {
           lastHeight: -1,
           lastWidth: -1,
           lastClassName: '',
+          appNode: null,
+          appVersion: -1,
+          appIndex: -1,
+          appSelected: undefined,
+          appClasses: '',
+          styleKeys: [],
           lastAriaIndex: -1,
           contentKey: '',
           fwWrapper: null,
@@ -1387,6 +1416,19 @@ export class FullWidthBand<TData> {
     if (node.group && !node.footer) cls += ' au-row-group';
     if (node.footer) cls += ' au-row-footer';
     if (selected === true) cls += ' au-row-selected';
+    // The application's classes and styles are for its data rows. A detail panel has its master's
+    // data, so a rule about that row would mark the panel too.
+    if (!node.detail && !(groupRowsMode && node.group)) {
+      if (row.appNode !== node || row.appVersion !== node.__version || row.appIndex !== displayIndex || row.appSelected !== selected) {
+        row.appNode = node;
+        row.appVersion = node.__version;
+        row.appIndex = displayIndex;
+        row.appSelected = selected;
+        row.appClasses = appRowClasses(this.ctx, node, displayIndex);
+        this.applyStyle(row, this.ctx.options.get('getRowStyle')?.({ data: node.data, node, rowIndex: displayIndex }) ?? null);
+      }
+      cls += row.appClasses;
+    }
     if (cls !== row.lastClassName) {
       e.className = cls;
       row.lastClassName = cls;
@@ -1493,6 +1535,22 @@ export class FullWidthBand<TData> {
     }
   }
 
+  /** Position and size stay the grid's. */
+  private applyStyle(row: FullWidthRow<TData>, style: Readonly<Partial<CSSStyleDeclaration>> | null): void {
+    const st = row.elRow.style;
+    for (const k of row.styleKeys) (st as unknown as Record<string, string>)[k] = '';
+    row.styleKeys = style ? Object.keys(style) : [];
+    if (style) Object.assign(st, style);
+    st.transform = `translateY(${row.lastTop}px)`;
+    st.height = `${row.lastHeight}px`;
+    st.width = `${row.lastWidth}px`;
+  }
+
+  /** Row classes and styles depend on something new. */
+  invalidateRowStyles(): void {
+    for (const row of this.rows.values()) row.appNode = null;
+  }
+
   private clearRowContent(row: FullWidthRow<TData>): void {
     if (row.fwWrapper) {
       row.fwWrapper.remove();
@@ -1533,7 +1591,10 @@ export class FullWidthBand<TData> {
   }
 
   invalidateAll(): void {
-    for (const row of this.rows.values()) row.contentKey = '';
+    for (const row of this.rows.values()) {
+      row.contentKey = '';
+      row.appNode = null;
+    }
   }
 
   removeRows(rowIds: Set<string>): void {
