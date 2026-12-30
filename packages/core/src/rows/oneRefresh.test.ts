@@ -69,6 +69,32 @@ describe('changes made together refresh the rows once', () => {
   });
 });
 
+describe('events that wait for the refresh', () => {
+  it('come in the order the parts were applied, and all come if a listener throws', () => {
+    const m = mountGrid<Row>({
+      rowData,
+      columnDefs: [
+        { groupId: 'g', headerName: 'G', children: [{ field: 'id' }, { field: 'region', columnGroupShow: 'open' }] },
+        { field: 'amount', filter: 'number' },
+      ],
+    });
+    const seen: string[] = [];
+    m.api.addEventListener('sortChanged', () => {
+      seen.push('sort');
+      throw new Error('from the application');
+    });
+    m.api.addEventListener('columnGroupOpened', () => seen.push('group'));
+    m.api.addEventListener('filterChanged', () => seen.push('filter'));
+    const state = {
+      columns: [{ colId: 'amount', sort: 'desc' as const }],
+      columnGroups: [{ groupId: 'g', open: true }],
+      filter: over(9),
+    };
+    expect(() => m.api.applyState(state)).toThrow('from the application');
+    expect(seen).toEqual(['sort', 'group', 'filter']);
+  });
+});
+
 describe('a row is read once', () => {
   it('for each sorted column, whatever the number of comparisons', () => {
     const m = mount();
@@ -79,18 +105,47 @@ describe('a row is read once', () => {
     expect(read).toHaveBeenCalledTimes(rowData.length);
   });
 
-  it('for each total, whatever the number of group levels', () => {
+  it('for later sort columns only if rows tie', () => {
     const m = mount();
     const read = vi.fn((p: { data?: Row }) => p.data!.amount);
-    const defs: ColDef<Row>[] = [
-      { field: 'region', rowGroup: true },
-      { field: 'id', rowGroup: true },
-      { colId: 'x', valueGetter: read, aggFunc: 'sum' },
-    ];
-    m.api.setGridOption('columnDefs', defs);
+    m.api.setGridOption('columnDefs', [{ field: 'id' }, { colId: 'x', valueGetter: read }]);
     read.mockClear();
+    m.api.applyColumnState({ state: [{ colId: 'id', sort: 'asc', sortIndex: 0 }, { colId: 'x', sort: 'asc', sortIndex: 1 }] });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('for each total of a field, whatever the number of group levels', () => {
+    let reads = 0;
+    const counted = rowData.map((r) => ({ ...r, get price() { reads++; return r.amount; } }));
+    const m = mountGrid<(typeof counted)[number]>({
+      rowData: counted,
+      columnDefs: [
+        { field: 'region', rowGroup: true },
+        { field: 'id', rowGroup: true },
+        { field: 'price', aggFunc: 'sum' },
+      ],
+    });
+    reads = 0;
     m.ctx.rowModel.refreshModel!('aggregate');
-    expect(read).toHaveBeenCalledTimes(rowData.length);
+    expect(reads).toBe(rowData.length);
+  });
+
+  it('but a getter runs for each group level, because it can use the totals below', () => {
+    const m = mountGrid<Row>({
+      rowData: rowData.slice(0, 4), // South 0 and 2, North 1 and 3
+      grandTotalRow: 'bottom',
+      columnDefs: [
+        { field: 'region', rowGroup: true },
+        { field: 'amount', aggFunc: 'sum' },
+        {
+          colId: 'share',
+          aggFunc: 'sum',
+          valueGetter: (p) => p.data!.amount / (p.node.parent?.aggData?.amount as number),
+        },
+      ],
+    });
+    const total = m.api.getDisplayedRowAtIndex(m.api.getDisplayedRowCount() - 1)!;
+    expect(total.aggData).toEqual({ amount: 6, share: 2 });
   });
 
   it('and an app function that reorders its values does not disturb the group above', () => {

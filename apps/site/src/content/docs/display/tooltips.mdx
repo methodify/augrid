@@ -147,12 +147,13 @@ api.addEventListener('cellMouseOver', (e) => {
 });
 api.addEventListener('cellMouseOut', () => (card.style.display = 'none'));
 
-// Headers have no such events. Listen on the grid's container, and read the column from the element.
-host.addEventListener('pointerover', (e) => {
+// Headers have no such events. Listen on the grid's container,
+// and read the column from the element.
+host.addEventListener('mouseover', (e) => {
   const header = (e.target as Element).closest('[data-au-header-col]');
   if (header) showCard(`Column ${header.getAttribute('data-au-header-col')}`, header);
 });
-host.addEventListener('pointerout', (e) => {
+host.addEventListener('mouseout', (e) => {
   if ((e.target as Element).closest('[data-au-header-col]')) card.style.display = 'none';
 });
 ```

@@ -296,7 +296,16 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     this.held = null;
     this.afterHold = [];
     if (held && !this.ctx.destroyed) this.refreshModel(STEP_ORDER[held.from], held.newData);
-    for (const fn of afterHold) fn();
+    // A listener that throws must not cost the others their event.
+    const errors: unknown[] = [];
+    for (const fn of afterHold) {
+      try {
+        fn();
+      } catch (e) {
+        errors.push(e);
+      }
+    }
+    if (errors.length > 0) throw errors[0];
   }
 
   whenRefreshed(fn: () => void): void {

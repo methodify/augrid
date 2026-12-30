@@ -6,15 +6,17 @@ All notable changes to AuGrid will be documented in this file. Versions follow
 ## Unreleased
 
 - Sorting is about four times faster, and so are totals and pivoting with several group levels.
-  The grid reads each value once instead of once per comparison or per level, so a `valueGetter`
-  runs far less often.
+  The grid reads each value once instead of once per comparison or per level. For totals, a
+  `valueGetter` still runs once per level, because it can use the totals of the groups below.
 - `api.applyState()`, and changing several options in one `updateGridOptions()` call or React
-  render, refresh the rows once. **Behaviour change:** `modelUpdated` fires once instead of once
-  per part, and `sortChanged`, `filterChanged`, `pivotModeChanged`, and `rowDataUpdated` fire
-  after all the parts are applied.
+  render, refresh the rows once. A new pivot mode in a saved state, or a new row height, adds a
+  refresh. **Behaviour change:** `modelUpdated` fires once instead of once per part, and
+  `sortChanged`, `filterChanged`, and `rowDataUpdated` fire when the rows are final. A listener
+  that applies a transaction in the middle sees the new rows at the end. The grid also stays on its
+  page if the final rows reach that far.
 - Less work per frame and per change: the header and group checkboxes no longer read every row
   on each render, auto height lays the rows out once per pass, `autoSizeAllColumns()` measures all
-  columns together, and transactions without `getRowId` find their rows with an index.
+  columns together from the rows that are loaded, and transactions without `getRowId` find their rows with an index.
 - React: a new value in one cell renders that cell, not every React cell in view. If a component
   reads changing data from outside its props, subscribe to that data in the component.
 - Fixed: the loading spinner restarted its animation each time the grid rendered.

@@ -1416,10 +1416,15 @@ export class GridRenderer<TData = unknown> {
       const node = peekRow(this.ctx.rowModel, i);
       if (node) nodes.push(node);
     }
-    const parts = cols.map((col) => ({
+    // The application's formatters run first. If one throws, nothing has been added to the page.
+    const texts = cols.map((col) => ({
+      cells: nodes.map((node) => this.ctx.values.getFormattedValue(node, col)),
+      name: skipHeader ? '' : col.getHeaderName(),
+    }));
+    const parts = cols.map((col, i) => ({
       col,
-      cells: block(nodes.map((node) => this.ctx.values.getFormattedValue(node, col))),
-      name: skipHeader ? null : block([col.getHeaderName()]),
+      cells: block(texts[i].cells),
+      name: skipHeader ? null : block([texts[i].name]),
       header: skipHeader ? null : this.cloneHeaderCell(col),
     }));
     this.eRoot.appendChild(measurer);

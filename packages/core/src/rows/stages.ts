@@ -325,15 +325,24 @@ export function runAggStage<TData>(ctx: GridContext<TData>, root: RowNode<TData>
     return fn ? [{ column, fn }] : [];
   });
 
+  // A valueGetter can use a group's total (`p.node.parent.aggData`), which changes from one level
+  // to the next, so it runs again at each level.
+  const getterCols = cols.flatMap(({ column }, i) => (column.getColDef().valueGetter ? [{ column, i }] : []));
+
   /** The rows of one subtree, in order: their values per column, and their pivot keys. */
   interface Rows {
     values: unknown[][];
     keys: string[];
+    /** Only filled when there are getters to run again. */
+    nodes: RowNode<TData>[];
   }
-  const noRows = (): Rows => ({ values: cols.map(() => []), keys: [] });
 
-  const readRow = (row: RowNode<TData>, out: Rows): void => {
-    for (let i = 0; i < cols.length; i++) out.values[i].push(ctx.values.getValue(row, cols[i].column, true));
+  const addRow = (row: RowNode<TData>, out: Rows): void => {
+    if (getterCols.length > 0) out.nodes.push(row);
+    for (let i = 0; i < cols.length; i++) {
+      const { column } = cols[i];
+      if (!column.getColDef().valueGetter) out.values[i].push(ctx.values.getValue(row, column, true));
+    }
     if (!pivotActive) return;
     const path = pivotCols.map((c) => toDisplayString(ctx.values.getValue(row, c, true)));
     const key = path.join(PIVOT_SEP);
@@ -341,20 +350,28 @@ export function runAggStage<TData>(ctx: GridContext<TData>, root: RowNode<TData>
     out.keys.push(key);
   };
 
-  // Each row is read once, and its values are handed up to every group above it.
+  // Each field is read once, and its values are handed up to every group above it.
   const visit = (node: RowNode<TData>): Rows => {
-    const rows = noRows();
+    const children = node.childrenAfterFilter ?? [];
+    // Groups below come first: a getter on this row may use their totals.
+    const below = new Map<RowNode<TData>, Rows>();
+    for (const ch of children) if (ch.group) below.set(ch, visit(ch));
+
+    const rows: Rows = { values: cols.map(() => []), keys: [], nodes: [] };
     // Tree data: a parent's own value counts too, once, as every descendant's does.
-    if (node.data !== undefined) readRow(node, rows);
-    for (const ch of node.childrenAfterFilter ?? []) {
-      if (!ch.group) {
-        readRow(ch, rows);
+    if (node.data !== undefined) addRow(node, rows);
+    for (const ch of children) {
+      const sub = below.get(ch);
+      if (!sub) {
+        addRow(ch, rows);
         continue;
       }
-      const below = visit(ch);
-      for (let i = 0; i < cols.length; i++) for (const v of below.values[i]) rows.values[i].push(v);
-      for (const k of below.keys) rows.keys.push(k);
+      for (let i = 0; i < cols.length; i++) for (const v of sub.values[i]) rows.values[i].push(v);
+      for (const k of sub.keys) rows.keys.push(k);
+      for (const n of sub.nodes) rows.nodes.push(n);
     }
+    // Replaces what the groups below handed up.
+    for (const { column, i } of getterCols) rows.values[i] = rows.nodes.map((n) => ctx.values.getValue(n, column, true));
 
     const agg: Record<string, unknown> = {};
     const buckets = new Map<string, unknown[][]>();
@@ -435,21 +452,26 @@ export function runSortStage<TData>(
     return { spec, comparator, sparkline, sign: spec.direction === 'desc' ? -1 : 1 };
   });
 
-  /** Reads each value once, then sorts positions: a comparison reads no values. */
+  const UNREAD = {};
+
+  /** Sorts positions, and reads each value once. Later columns are read only for rows that tie. */
   const sorted = (nodes: RowNode<TData>[]): RowNode<TData>[] => {
     if (nodes.length < 2) return [...nodes];
-    const keys = specs.map(({ spec, comparator, sparkline }) =>
-      nodes.map((node) => {
-        const value = valueFor(node, spec);
-        // Sparkline columns sort by a summary of their series.
-        return sparkline && !comparator ? summarize(toSeries(value).values, sparkline.sortBy ?? 'last') : value;
-      }),
-    );
+    const keys: unknown[][] = specs.map(() => new Array<unknown>(nodes.length).fill(UNREAD));
+    const read = (s: number, i: number): unknown => {
+      const { spec, comparator, sparkline } = specs[s];
+      const value = valueFor(nodes[i], spec);
+      // Sparkline columns sort by a summary of their series.
+      return (keys[s][i] =
+        sparkline && !comparator ? summarize(toSeries(value).values, sparkline.sortBy ?? 'last') : value);
+    };
     const compare = (a: number, b: number): number => {
       for (let s = 0; s < specs.length; s++) {
         const { comparator, sign } = specs[s];
-        const av = keys[s][a];
-        const bv = keys[s][b];
+        let av = keys[s][a];
+        let bv = keys[s][b];
+        if (av === UNREAD) av = read(s, a);
+        if (bv === UNREAD) bv = read(s, b);
         const c = comparator
           ? comparator(av, bv, nodes[a], nodes[b], sign < 0)
           : defaultCompare(av, bv, accented);

@@ -14,7 +14,7 @@ import {
   sheetPayload,
 } from './features/excel/excelExport.js';
 import { summarizeRanges } from './features/rangeStats.js';
-import { holdRows } from './rows/rowModel.js';
+import { holdRows, whenRowsRefreshed } from './rows/rowModel.js';
 import { buildPivotCellContext } from './values/pivotContext.js';
 
 /** Apply the parts of a saved state that are present. */
@@ -23,13 +23,15 @@ export function applyGridState<TData>(ctx: GridContext<TData>, state: GridState,
     ctx.options.update({ pivotMode: state.pivotMode } as Partial<GridOptions<TData>>);
   holdRows(ctx.rowModel, () => {
     if (state.columns) ctx.columnModel.applyColumnState({ state: state.columns, applyOrder: true }, source);
+    // Opening generated pivot groups needs the refreshed columns.
+    const { columnGroups } = state;
+    if (columnGroups) whenRowsRefreshed(ctx.rowModel, () => ctx.columnModel.setGroupsOpened(columnGroups, source));
     if (state.filter) ctx.filters.setModel(state.filter as FilterModelMap, source);
     if (state.quickFilter !== undefined)
       ctx.options.update({ quickFilterText: state.quickFilter } as Partial<GridOptions<TData>>);
     if (state.expandedGroups)
       ctx.rowModel.setExpandedGroupPaths?.(state.expandedGroups);
   });
-  if (state.columnGroups) ctx.columnModel.setGroupsOpened(state.columnGroups, source);
   if (state.pagination) ctx.pagination?.restore(state.pagination.page, state.pagination.pageSize);
 }
 

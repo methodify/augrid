@@ -1,3 +1,4 @@
+import { whenRowsRefreshed } from '../rows/rowModel.js';
 import type { GridContext, ISortController } from '../context.js';
 import type { Column } from '../columns/column.js';
 import type { SortDirection, SortModelItem } from '../types/base.js';
@@ -55,13 +56,15 @@ export class SortController<TData = unknown> implements ISortController<TData> {
     }
     // Refresh the model first so sortChanged listeners observe the new order.
     this.ctx.rowModel.onSortChanged();
-    this.ctx.events.dispatch({
-      type: 'sortChanged',
-      api: this.ctx.api,
-      context: this.ctx.options.get('context'),
-      sortModel: model,
-      source,
-    });
+    whenRowsRefreshed(this.ctx.rowModel, () =>
+      this.ctx.events.dispatch({
+        type: 'sortChanged',
+        api: this.ctx.api,
+        context: this.ctx.options.get('context'),
+        sortModel: model,
+        source,
+      }),
+    );
     this.ctx.scheduleRender();
   }
 
