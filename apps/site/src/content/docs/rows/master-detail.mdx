@@ -49,6 +49,8 @@ const OrderDetail = reactComponent(({ data }: { data: Order }) => (
 detailRowHeight: (p) => 60 + (p.data?.history.length ?? 0) * 24,
 ```
 
+The function runs again each time the rows change, so keep it cheap.
+
 If you also use `getRowHeight`, it is asked about panels too, and its answer wins. Return `null` for them:
 
 ```ts options

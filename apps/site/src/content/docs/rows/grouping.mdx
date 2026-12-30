@@ -119,7 +119,7 @@ autoGroupColumnDef: {
 
 To leave out the row count, set `showChildCount: false` next to `innerRenderer`.
 
-Return a string, an element, or `null` for the default text. `innerRenderer` must be a plain function, not a class or a React component. A `cellRenderer` here has no effect, and the grid logs a warning.
+Return a string, an element, or `null` for the default text, which arrives as `p.valueFormatted`. `innerRenderer` must be a plain function, not a class or a React component. A `cellRenderer` here has no effect, and the grid logs a warning.
 
 On a leaf row, a single group column repeats the first data column. To show something else there, return it when `p.node.group` is `false`.
 

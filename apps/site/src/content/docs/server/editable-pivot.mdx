@@ -82,6 +82,18 @@ function divide(orders: Order[], total: number): Order[] {
 
 Run it on the server if other people edit the same rows. Your browser's copy of the old values may be out of date.
 
+## Edit a text next to the numbers
+
+A value doesn't have to be a number. To let people set one text for all the rows behind a cell, such as a status or a reason, show the first one:
+
+```ts column
+field: 'status',
+aggFunc: 'first',
+editable: true,
+```
+
+The edit arrives like any other. Write the new text to every row in `getLeafRows()`.
+
 ## Limit who can edit what
 
 `editable` can be a function. It receives the same context, so you can allow only some levels or some columns:

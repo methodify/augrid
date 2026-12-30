@@ -35,7 +35,7 @@ so there is no shared state between grids on a page. The order in the `Grid` con
 2. Sort and filters, because the row model asks for them
 3. The row model and the renderer
 4. Selection, focus, editing, and the other services
-5. Column parts of `initialState`, then `rowModel.start()`, then expanded groups and the page
+5. `initialState`, then `rowModel.start()`, then the state's expanded groups and page, which need rows
 
 Row models implement `IRowModel`. A method that only some models have is optional there, and callers
 use `?.`. Don't cast to a specific model.
@@ -46,7 +46,7 @@ use `?.`. Don't cast to a specific model.
 option, API call, or input ─► the part that owns it ─► rowModel.refreshModel(step)
                                                           │ runs the stages from `step` on
                                                           ▼
-                                 modelUpdated event ─► ctx.scheduleRender() ─► one render per frame
+                                   modelUpdated event, then ctx.scheduleRender() ─► one render per frame
 ```
 
 - `OptionsService.update()` calls `Grid.onOptionsChanged` with the changed keys. An option that has to
@@ -58,8 +58,10 @@ option, API call, or input ─► the part that owns it ─► rowModel.refreshM
 ### The client model's stages
 
 `group → filter → aggregate (and pivot) → sort → flatten`, in `rows/stages.ts` and
-`clientSideRowModel.ts`. A refresh starts at the first stage a change affects, and runs the rest. Each
-stage reads a value once per row: a `valueGetter` belongs to the application and can be slow.
+`clientSideRowModel.ts`. A refresh starts at the first stage a change affects, and runs the rest. A
+`valueGetter` belongs to the application and can be slow, so sorting reads each value once, not once
+per comparison. Totals read a field once, but run a getter at each group level, because it can use the
+totals of the groups below.
 
 `hold(fn)` keeps the displayed rows still while `fn` runs, then refreshes once from the earliest stage
 anyone asked for. Use it for any action with several changes, such as a paste. Without it, rows move
@@ -71,8 +73,9 @@ The infinite and server-side models load blocks, and leave sorting and filtering
 
 ## Editing
 
-Typing, paste, cut, fill, and Delete all write through `EditingService.commitValue()`: check that the
-cell is editable, parse, validate, then write. A new way to change a cell has to use it too, inside
+Paste, cut, fill, and Delete write through `EditingService.commitValue()`: check that the cell is
+editable, parse, validate, then write. An open editor takes the same steps, but can stay open with a
+message. A new way to change a cell has to use it too, inside
 `batch()`, which gives the changes one `batchId`, one undo step, and one refresh.
 
 With `readOnlyEdit`, and always for totals on group rows and pivot cells, nothing is written. The grid raises
@@ -96,7 +99,8 @@ use them to find the row and column of an element.
 ## Performance rules
 
 1. No layout reads while rendering. Sizes come from the column and row models, and from a
-   `ResizeObserver`. The exceptions measure on purpose: autosize and auto height, in one pass each.
+   `ResizeObserver`. The exceptions measure on purpose: autosize and auto height, in one pass
+   each, and placing a popup editor.
 2. No listeners on cells or rows. Listen on a container and find the cell from the event.
 3. No work that reads every row on each render. Do it when the rows change, and keep the result.
 4. No allocations per cell on the scroll path.
@@ -108,6 +112,7 @@ kind of test for a new rule.
 
 ## Styles
 
-Every color and size is an `--au-*` variable. `style/baseStyles.ts` is injected once per document or
-shadow root, and a grid's theme is set as variables on its own element. Tooltips, menus, and drag
-images live at the end of `<body>`, so `carryTheme()` copies the theme to them.
+Colors, fonts, and the sizes people want to change are `--au-*` variables. `style/baseStyles.ts` is injected once per document or
+shadow root, and a grid's theme is set as variables on its own element. Menus open inside
+the grid. Tooltips and drag images live at the end of `<body>`, so `carryTheme()` copies the theme to
+them.

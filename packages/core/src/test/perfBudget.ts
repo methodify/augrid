@@ -23,7 +23,7 @@ export function medianPass(passes: number, pass: (index: number) => void, check:
 /**
  * The backstop for a slowdown of several times over. Limits are about five
  * times an idle machine's figure, so a busy laptop or a shared CI runner
- * doesn't fail them.
+ * rarely fails them. Run these files one at a time.
  */
 export function expectUnder(ms: number, limit: number): void {
   expect(ms).toBeLessThan(limit);
