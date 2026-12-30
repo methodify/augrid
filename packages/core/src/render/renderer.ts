@@ -1126,7 +1126,7 @@ export class GridRenderer<TData = unknown> {
    */
   private measureAutoHeights(nodes: RowNode<TData>[]): void {
     const model = this.ctx.rowModel as ClientSideRowModel<TData>;
-    if (typeof model.setRowHeight !== 'function') return;
+    if (typeof model.setRowHeights !== 'function') return;
     // Text wraps at the column width: another width means another height.
     for (let i = 0; i < this.autoHeightCols.length; i++) {
       const width = this.autoHeightCols[i].actualWidth;
@@ -1150,13 +1150,15 @@ export class GridRenderer<TData = unknown> {
     const heights = stale.map(({ cells }) => Math.max(...cells.map((c) => c.scrollHeight)));
     for (const { cells } of stale) for (const c of cells) c.style.height = '';
     const min = this.ctx.options.get('rowHeight') ?? 32;
+    const changed: { node: RowNode<TData>; height: number }[] = [];
     stale.forEach(({ node, cells }, i) => {
       if (heights[i] <= 0) return;
       let h = Math.max(min, heights[i]);
       // A column scrolled out of view may be the one that needs the height.
       if (cells.length < this.autoHeightCols.length) h = Math.max(h, node.rowHeight);
-      if (Math.abs(h - node.rowHeight) > 1) model.setRowHeight(node, h);
+      if (Math.abs(h - node.rowHeight) > 1) changed.push({ node, height: h });
     });
+    if (changed.length > 0) model.setRowHeights(changed);
   }
 
   private updateOverlay(rowCount: number): void {
@@ -1164,24 +1166,24 @@ export class GridRenderer<TData = unknown> {
     const noRows =
       this.overlayForced === 'noRows' ||
       (this.ctx.rowModel.isDataLoaded() && rowCount === 0 && this.overlayForced !== 'hidden');
-    if (loading) {
-      this.eOverlay.hidden = false;
-      this.eOverlay.innerHTML = '';
-      const panel = el('div', 'au-overlay-panel');
-      panel.appendChild(el('span', 'au-loading-spinner'));
-      panel.appendChild(document.createTextNode('Loading…'));
-      this.eOverlay.appendChild(panel);
-    } else if (noRows) {
-      this.eOverlay.hidden = false;
-      this.eOverlay.innerHTML = '';
-      const panel = el('div', 'au-overlay-panel');
-      panel.textContent = this.ctx.options.get('overlayNoRowsTemplate') ?? 'No rows to show';
-      this.eOverlay.appendChild(panel);
-    } else {
-      this.eOverlay.hidden = true;
-    }
+    const text = loading
+      ? 'Loading…'
+      : noRows
+        ? (this.ctx.options.get('overlayNoRowsTemplate') ?? 'No rows to show')
+        : null;
+    // Runs on every pass: rebuilding would restart the spinner's animation.
+    const key = text === null ? null : `${loading}|${text}`;
+    if (key === this.overlayKey) return;
+    this.overlayKey = key;
+    this.eOverlay.hidden = text === null;
+    if (text === null) return;
+    const panel = el('div', 'au-overlay-panel');
+    if (loading) panel.appendChild(el('span', 'au-loading-spinner'));
+    panel.append(text);
+    this.eOverlay.replaceChildren(panel);
   }
 
+  private overlayKey: string | null = null;
   private overlayForced: 'loading' | 'noRows' | 'hidden' | null = null;
   showOverlay(kind: 'loading' | 'noRows' | 'hidden' | null): void {
     this.overlayForced = kind;
@@ -1397,10 +1399,11 @@ export class GridRenderer<TData = unknown> {
 
   /** Measure content width for autosize. Uses a hidden measuring element. */
   measureColumnWidth(col: Column<TData>, skipHeader: boolean): number {
-    const measurer = el('div');
-    measurer.style.cssText =
-      'position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0;font-size:inherit;font-family:inherit;';
-    this.eRoot.appendChild(measurer);
+    return this.measureColumnWidths([col], skipHeader)[0];
+  }
+
+  /** Widths the columns need for the rows in view. Writes all the text first, so the browser lays out once. */
+  measureColumnWidths(cols: Column<TData>[], skipHeader: boolean): number[] {
     const style = getComputedStyle(this.eRoot);
     const px = (name: string, fallback: number): number => {
       const v = parseFloat(style.getPropertyValue(name));
@@ -1409,39 +1412,53 @@ export class GridRenderer<TData = unknown> {
     const both = px('--au-cell-horizontal-padding', 12);
     const left = px('--au-cell-padding-left', both);
     // What a cell needs around its text: the padding, the mark gutter, and a little slack.
-    const pad =
-      px('--au-cell-padding-right', both) +
-      (col.colId.startsWith('au-') ? left : px('--au-cell-mark-gap', left) + px('--au-cell-mark-gutter', 0));
-    let max = 20;
-    if (!skipHeader) {
-      measurer.textContent = col.getHeaderName();
-      max = Math.max(max, measurer.offsetWidth + 16 + pad, this.measureHeaderCell(col));
-    }
+    const right = px('--au-cell-padding-right', both);
+    const marked = right + px('--au-cell-mark-gap', left) + px('--au-cell-mark-gutter', 0);
     const { first, last } = this.lastVisible;
     const from = Math.max(0, first);
     const to = Math.min(this.ctx.rowModel.getRowCount() - 1, Math.max(last, first + 50));
+    // One line per text in a block as wide as the longest of them.
+    const measurer = el('div');
+    measurer.style.cssText = 'position:absolute;visibility:hidden;left:-9999px;top:0;font-size:inherit;font-family:inherit;';
+    const block = (lines: string[]): HTMLElement => {
+      const box = el('div');
+      box.style.cssText = 'position:absolute;white-space:nowrap;';
+      for (const line of lines) box.appendChild(el('div')).textContent = line;
+      return measurer.appendChild(box);
+    };
+    const nodes: RowNode<TData>[] = [];
     for (let i = from; i <= to; i++) {
-      const node = this.ctx.rowModel.getRow(i);
-      if (!node) continue;
-      measurer.textContent = this.ctx.values.getFormattedValue(node, col);
-      max = Math.max(max, measurer.offsetWidth + 4 + pad);
+      const node = peekRow(this.ctx.rowModel, i);
+      if (node) nodes.push(node);
     }
+    const parts = cols.map((col) => ({
+      col,
+      cells: block(nodes.map((node) => this.ctx.values.getFormattedValue(node, col))),
+      name: skipHeader ? null : block([col.getHeaderName()]),
+      header: skipHeader ? null : this.cloneHeaderCell(col),
+    }));
+    this.eRoot.appendChild(measurer);
+    const widths = parts.map(({ col, cells, name, header }) => {
+      const pad = col.colId.startsWith('au-') ? right + left : marked;
+      let max = Math.max(20, nodes.length > 0 ? cells.offsetWidth + 4 + pad : 0);
+      if (name) max = Math.max(max, name.offsetWidth + 16 + pad);
+      if (header) max = Math.max(max, Math.ceil(header.getBoundingClientRect().width));
+      return Math.min(max, col.maxWidth);
+    });
     measurer.remove();
-    return Math.min(max, col.maxWidth);
+    for (const { header } of parts) header?.remove();
+    return widths;
   }
 
-  /** Natural width of the rendered header cell: label, padding, menu button and a sort arrow. */
-  private measureHeaderCell(col: Column<TData>): number {
+  /** A copy of the rendered header cell at its natural width: label, padding, menu button and a sort arrow. */
+  private cloneHeaderCell(col: Column<TData>): HTMLElement | null {
     const cell = this.headerRenderer.getHeaderCellMap().get(col.colId);
-    if (!cell) return 0;
+    if (!cell) return null;
     const copy = cell.cloneNode(true) as HTMLElement;
     copy.style.cssText += ';width:max-content;left:-9999px;visibility:hidden;';
     const arrow = copy.querySelector('.au-sort-indicator');
     if (arrow && !arrow.textContent) arrow.textContent = '↑';
-    cell.parentElement!.appendChild(copy);
-    const width = Math.ceil(copy.getBoundingClientRect().width);
-    copy.remove();
-    return width;
+    return cell.parentElement!.appendChild(copy);
   }
 
   destroy(): void {

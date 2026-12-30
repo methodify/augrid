@@ -137,10 +137,23 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     const getRowId = this.ctx.options.get('getRowId');
     const result: RowDataTransactionResult<TData> = { add: [], update: [], remove: [] };
 
+    // Without row ids, rows are found by their data object. An index pays off
+    // once a transaction names more than a few of them.
+    const few = (tx.remove?.length ?? 0) + (tx.update?.length ?? 0) <= 4;
+    let byData: Map<TData, RowNode<TData>> | null = null;
+    const findByReference = (item: TData): RowNode<TData> | undefined => {
+      if (few) return this.allLeafNodes.find((n) => n.data === item);
+      if (!byData) {
+        byData = new Map();
+        for (const n of this.allLeafNodes) if (!byData.has(n.data as TData)) byData.set(n.data as TData, n);
+      }
+      return byData.get(item);
+    };
+
     if (tx.remove && tx.remove.length > 0) {
       const removeIds = new Set<string>();
       for (const item of tx.remove) {
-        const id = getRowId ? getRowId({ data: item, level: 0 }) : this.findByReference(item)?.id;
+        const id = getRowId ? getRowId({ data: item, level: 0 }) : findByReference(item)?.id;
         if (id != null) removeIds.add(id);
       }
       if (removeIds.size > 0) {
@@ -154,6 +167,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
           return true;
         });
         result.remove = removed;
+        byData = null;
       }
     }
 
@@ -161,7 +175,7 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
       for (const item of tx.update) {
         const node = getRowId
           ? this.nodesById.get(getRowId({ data: item, level: 0 }))
-          : this.findByReference(item);
+          : findByReference(item);
         if (node) {
           node.data = item;
           node.__version++;
@@ -243,10 +257,6 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     this.dispatchRowDataUpdated(merged);
     // Each callback receives the result of ITS transaction.
     this.whenRefreshed(() => queue.forEach(({ cb }, i) => cb?.(results[i])));
-  }
-
-  private findByReference(item: TData): RowNode<TData> | undefined {
-    return this.allLeafNodes.find((n) => n.data === item);
   }
 
   private buildPinnedRows(): void {
@@ -617,13 +627,19 @@ export class ClientSideRowModel<TData = unknown> implements IRowModel<TData> {
     this.totalHeight = y;
   }
 
-  /** Set by renderer when autoHeight measurement changes a row. */
+  /** Set when autoHeight measuring changes a row. */
   private hasCustomHeights = false;
   private measuredHeights = new WeakMap<RowNode<TData>, number>();
-  setRowHeight(node: RowNode<TData>, height: number): void {
-    this.measuredHeights.set(node, height);
-    if (node.rowHeight === height) return;
-    node.rowHeight = height;
+  /** Heights the renderer measured. Laying out reads every row, so they arrive together. */
+  setRowHeights(measured: { node: RowNode<TData>; height: number }[]): void {
+    let changed = false;
+    for (const { node, height } of measured) {
+      this.measuredHeights.set(node, height);
+      if (node.rowHeight === height) continue;
+      node.rowHeight = height;
+      changed = true;
+    }
+    if (!changed) return;
     this.hasCustomHeights = true;
     this.computeHeights();
     this.ctx.scheduleRender();

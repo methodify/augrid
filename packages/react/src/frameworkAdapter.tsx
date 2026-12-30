@@ -130,11 +130,19 @@ export interface PortalHostProps {
  */
 export function PortalHost({ adapter }: PortalHostProps): React.ReactElement {
   React.useSyncExternalStore(adapter.subscribe, adapter.getVersion, adapter.getVersion);
+  // The same element tells React that nothing changed, so one cell's new value
+  // renders that cell and not every one in view. A render makes a new entry.
+  const [portals] = React.useState(() => new WeakMap<PortalEntry, React.ReactPortal>());
   return (
     <>
-      {adapter.getEntries().map(({ component: C, props, key, container }) =>
-        createPortal(<C {...props} />, container, key),
-      )}
+      {adapter.getEntries().map((entry) => {
+        let portal = portals.get(entry);
+        if (!portal) {
+          const { component: C, props, key, container } = entry;
+          portals.set(entry, (portal = createPortal(<C {...props} />, container, key)));
+        }
+        return portal;
+      })}
     </>
   );
 }

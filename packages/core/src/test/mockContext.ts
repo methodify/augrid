@@ -104,6 +104,7 @@ export function createMockContext<TData = unknown>(
     flashCells: () => {},
     showOverlay: () => {},
     measureColumnWidth: () => 100,
+    measureColumnWidths: (cols: unknown[]) => cols.map(() => 100),
     getVisibleRowRange: () => ({ first: 0, last: 100 }),
     getScroll: () => ({ top: 0, left: 0 }),
     getViewportSize: () => ({ width: 1000, height: 600 }),

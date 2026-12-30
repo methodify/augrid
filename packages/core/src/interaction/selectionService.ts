@@ -20,6 +20,18 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
   private readonly selected = new Set<RowNode<TData>>();
   /** Last non-shift clicked node; base of shift+click ranges. */
   private anchor: RowNode<TData> | null = null;
+  /**
+   * What the header checkbox and the group checkboxes show. Working it out reads
+   * every row, and each render asks. Kept until the selection or the rows change;
+   * only the client model tells us about the latter, through `refresh()`.
+   */
+  private headerState: boolean | 'indeterminate' | null = null;
+  private groupStates = new Map<RowNode<TData>, boolean | undefined>();
+
+  private forgetStates(): void {
+    this.headerState = null;
+    this.groupStates.clear();
+  }
 
   constructor(ctx: GridContext<TData>) {
     this.ctx = ctx;
@@ -56,15 +68,22 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
 
   isSelected(node: RowNode<TData>): boolean | undefined {
     if (node.group && this.config()?.groupSelects === 'descendants') {
-      const leaves: RowNode<TData>[] = [];
-      this.collectFilteredLeaves(node, leaves);
-      if (leaves.length === 0) return false;
-      let count = 0;
-      for (const leaf of leaves) if (this.selected.has(leaf)) count++;
-      if (count === 0) return false;
-      return count === leaves.length ? true : undefined;
+      if (this.groupStates.has(node)) return this.groupStates.get(node);
+      const state = this.computeGroupState(node);
+      if (this.ctx.rowModel.type === 'clientSide') this.groupStates.set(node, state);
+      return state;
     }
     return this.selected.has(node);
+  }
+
+  private computeGroupState(node: RowNode<TData>): boolean | undefined {
+    const leaves: RowNode<TData>[] = [];
+    this.collectFilteredLeaves(node, leaves);
+    if (leaves.length === 0) return false;
+    let count = 0;
+    for (const leaf of leaves) if (this.selected.has(leaf)) count++;
+    if (count === 0) return false;
+    return count === leaves.length ? true : undefined;
   }
 
   setSelected(nodes: RowNode<TData>[], value: boolean, source = 'api', clearOthers = false): void {
@@ -109,6 +128,7 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
       }
     }
     if (changed.length === 0) return;
+    this.forgetStates();
     this.emitChanges(changed, source);
   }
 
@@ -181,6 +201,7 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
     const changed = [...this.selected];
     for (const node of changed) node.__selected = false;
     this.selected.clear();
+    this.forgetStates();
     this.emitChanges(changed, source);
   }
 
@@ -189,6 +210,9 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
     // Rows that can't be selected don't count: "all" is every row the header
     // checkbox itself could select.
     const selectable = this.config()?.isRowSelectable;
+    // `isRowSelectable` can depend on anything, so its answers aren't kept.
+    const keep = !selectable && this.ctx.rowModel.type === 'clientSide';
+    if (keep && this.headerState !== null) return this.headerState;
     let any = false;
     let missing = false;
     this.ctx.rowModel.forEachNodeAfterFilter?.((n) => {
@@ -196,8 +220,9 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
       if (this.selected.has(n)) any = true;
       else if (!missing && (!selectable || selectable(n))) missing = true;
     });
-    if (!any) return false;
-    return missing ? 'indeterminate' : true;
+    const state = !any ? false : missing ? 'indeterminate' : true;
+    if (keep) this.headerState = state;
+    return state;
   }
 
   /**
@@ -218,6 +243,7 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
   }
 
   private swapNode(oldNode: RowNode<TData>, newNode: RowNode<TData>): void {
+    this.forgetStates();
     if (this.selected.delete(oldNode)) {
       oldNode.__selected = false;
       this.selected.add(newNode);
@@ -227,6 +253,7 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
   }
 
   refresh(): void {
+    this.forgetStates();
     let dropped = false;
     for (const node of [...this.selected]) {
       const current = this.ctx.rowModel.getRowNode(node.id);
@@ -259,6 +286,7 @@ export class SelectionService<TData = unknown> implements ISelectionService<TDat
   destroy(): void {
     for (const node of this.selected) node.__selected = false;
     this.selected.clear();
+    this.forgetStates();
     this.anchor = null;
   }
 

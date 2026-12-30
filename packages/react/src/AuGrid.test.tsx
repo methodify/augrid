@@ -172,6 +172,25 @@ describe('PortalHost', () => {
     expect(cellB.textContent).toBe('hi');
     void cleanupA;
   });
+
+  test('a new value for one cell renders only that cell', async () => {
+    const adapter = new ReactFrameworkAdapter();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const rendered: unknown[] = [];
+    const Cell = ({ value }: { value?: unknown }) => (rendered.push(value), (<span>{String(value)}</span>));
+    const cells = Array.from({ length: 20 }, () => document.createElement('div'));
+    await act(async () => {
+      root!.render(<PortalHost adapter={adapter} />);
+      cells.forEach((c, i) => adapter.render(Cell, { value: i }, c));
+    });
+    rendered.length = 0;
+    await act(async () => void adapter.render(Cell, { value: 'new' }, cells[4]));
+    expect(rendered).toEqual(['new']);
+    expect(cells[4].textContent).toBe('new');
+    expect(cells[5].textContent).toBe('5');
+  });
 });
 
 /* -------------------------------------------------------------- full mount */

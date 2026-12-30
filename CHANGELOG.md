@@ -12,6 +12,12 @@ All notable changes to AuGrid will be documented in this file. Versions follow
   render, refresh the rows once. **Behaviour change:** `modelUpdated` fires once instead of once
   per part, and `sortChanged`, `filterChanged`, `pivotModeChanged`, and `rowDataUpdated` fire
   after all the parts are applied.
+- Less work per frame and per change: the header and group checkboxes no longer read every row
+  on each render, auto height lays the rows out once per pass, `autoSizeAllColumns()` measures all
+  columns together, and transactions without `getRowId` find their rows with an index.
+- React: a new value in one cell renders that cell, not every React cell in view. If a component
+  reads changing data from outside its props, subscribe to that data in the component.
+- Fixed: the loading spinner restarted its animation each time the grid rendered.
 - The packages no longer ship compiled tests, or source maps that pointed at files they didn't
   include. The core download is 254 kB instead of 640 kB. Your application's bundle doesn't change.
 

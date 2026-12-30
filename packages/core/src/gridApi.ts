@@ -164,10 +164,8 @@ export function createGridApi<TData>(ctx: GridContext<TData>): GridApi<TData> {
       const cols = (colIds ?? ctx.columnModel.getDisplayedColumns().map((c) => c.colId))
         .map((id) => ctx.columnModel.getColumn(id))
         .filter((c): c is NonNullable<typeof c> => !!c);
-      const widths = cols.map((c) => ({
-        colId: c.colId,
-        width: ctx.renderer.measureColumnWidth(c, skipHeader),
-      }));
+      const measured = ctx.renderer.measureColumnWidths(cols, skipHeader);
+      const widths = cols.map((c, i) => ({ colId: c.colId, width: measured[i] }));
       ctx.columnModel.setColumnWidths(widths, true, 'autosize');
       ctx.renderer.markHeaderDirty();
     },
