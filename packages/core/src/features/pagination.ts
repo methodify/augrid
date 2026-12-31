@@ -1,3 +1,4 @@
+import { followRows } from '../interaction/followRows.js';
 import type { GridContext, IPaginationService } from '../context.js';
 import { clamp } from '../utils/general.js';
 
@@ -121,6 +122,7 @@ export class PaginationService<TData = unknown> implements IPaginationService<TD
 
   private applyWindow(): void {
     this.ctx.rowModel.setPageWindow?.(this.page * this.pageSize, (this.page + 1) * this.pageSize);
+    followRows(this.ctx); // a row index counts from the top of the page
   }
 
   private dispatchChanged(): void {

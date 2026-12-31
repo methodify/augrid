@@ -54,6 +54,9 @@ export function createMockContext<TData = unknown>(
     clearFocusedCell: () => {},
     onKeyDown: () => {},
     navigateBy: () => null,
+    rememberRow: () => {},
+    followRow: () => 'same',
+    announceMove: () => {},
     destroy: () => {},
   };
   ctx.editing = {

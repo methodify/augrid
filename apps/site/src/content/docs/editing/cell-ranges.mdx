@@ -107,9 +107,29 @@ for (const range of api.getCellRanges()) {
 
 List `colIds` in the order the columns are displayed. When a person drags or extends upward, `startRowIndex` is larger than `endRowIndex`, so use `Math.min` and `Math.max` if you loop over the rows.
 
-<Note title="Ranges are positions, not rows">
-A range remembers row indexes. After a sort, a filter, or new data, it stays in the same place on screen and covers different rows. If that would mislead people, call `clearCellSelection()` from `onSortChanged` and `onFilterChanged`.
-</Note>
+## Keep the selection on its rows
+
+By default, the focused cell and the ranges stay at their row index. When a group opens above them, or after a sort, a filter, or new data, they cover different rows, and Delete or a paste goes to those rows. To make them follow their rows, set `cellSelectionFollowsRows`:
+
+```ts options
+cellSelection: true,
+cellSelectionFollowsRows: true,
+getRowId: (p) => p.data.id,
+```
+
+| What happened | Focused cell | Range |
+|---|---|---|
+| The rows moved together | Moves with its row | Moves with its rows |
+| The rows of the range were split, reordered, or partly removed | Moves with its row | Shrinks to the focused cell if it held that cell. Otherwise, it's cleared. |
+| A parent of the focused row closed | Goes to the closest parent that is displayed | Shrinks to that cell if it held the focused one |
+| The focused row is gone, and none of its parents are displayed | Stays at its row index | Cleared if its rows are gone |
+
+- The grid matches rows by id. Without [`getRowId`](/docs/reference/grid-options/#getRowId), new `rowData` replaces every row, so there is nothing to follow. On the infinite and server-side row models, the same is true each time rows load again.
+- The view doesn't scroll to the new place. `cellFocused` and `cellSelectionChanged` fire if something moved, before `modelUpdated`.
+- With pagination, a row on another page counts as gone.
+- A sort or filter on the infinite and server-side row models loads the rows again. The focus finds its row if the row is among those that load. Otherwise, it stays at its index. A range is cleared if other rows take its place in the meantime.
+
+Without this option, you can call `clearCellSelection()` from `onSortChanged` and `onFilterChanged` instead.
 
 ## Next
 

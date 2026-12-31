@@ -140,7 +140,7 @@ Offer a way to pause a live grid, as the example does. Rows that move while some
 | Row selection | Stays with each data row. Removed rows leave it, and `selectionChanged` fires. | Cleared when you replace `rowData` |
 | Open editor | Stays open, moves with its row, and keeps what was typed | Closes when you replace `rowData`. What was typed goes to the old row object, not the new one. |
 | Scroll position | Same distance from the top | Same |
-| Focused cell | Same position on the screen, not the same row | Same |
+| Focused cell and ranges | Same row index, not the same row. To keep them on their rows, set [`cellSelectionFollowsRows`](/docs/editing/cell-ranges/#keep-the-selection-on-its-rows). | Same row index |
 
 The last two have a visible effect: if a row is added above the visible area, everything below shifts down by one row. To bring a particular row back into view, use its node:
 

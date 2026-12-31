@@ -3,6 +3,14 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
+## Unreleased
+
+- New option `cellSelectionFollowsRows` keeps the focused cell and the cell ranges on their rows
+  when a group opens or closes, or after a sort, a filter, or new data. It's off by default, and
+  matches rows by id, so set `getRowId`. If the focused row is hidden, its closest displayed parent
+  gets the focus. A range whose rows are no longer together shrinks to the focused cell, or is
+  cleared. If you move the focus back yourself in `onModelUpdated`, you can remove that code.
+
 ## 0.16.0 — 2026-12-30
 
 This release makes sorting, totals, and large updates faster, and fixes problems in filters, the

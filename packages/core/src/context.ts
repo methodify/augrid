@@ -12,6 +12,7 @@ import type { RowNode } from './rows/rowNode.js';
 import type { IRowModel } from './rows/rowModel.js';
 import type { GridRenderer } from './render/renderer.js';
 import type { ValueService } from './values/valueService.js';
+import type { RowLookup } from './interaction/followRows.js';
 
 /* ----- interaction service contracts (implemented in interaction/, features/) ----- */
 
@@ -19,6 +20,10 @@ export interface IFocusService<TData = unknown> {
   getFocusedCell(): CellPosition | null;
   setFocusedCell(rowIndex: number, colId: string, rowPinned?: RowPinnedPosition): void;
   clearFocusedCell(): void;
+  /** For `cellSelectionFollowsRows`: note which row has the focus, find it again, and tell the application. */
+  rememberRow(): void;
+  followRow(rows: RowLookup<TData>): 'same' | 'moved' | 'parent' | 'lost';
+  announceMove(): void;
   /** All grid keydowns enter here; service routes to edit/nav/selection/clipboard. */
   onKeyDown(e: KeyboardEvent): void;
   /** Move focus by delta with clamping; returns new position or null. */
@@ -62,6 +67,10 @@ export interface IRangeService<TData = unknown> {
    */
   getLatestRangeEnd(): CellPosition | null;
   clearCellSelection(): void;
+  /** For `cellSelectionFollowsRows`, as on the focus service. `focusNow` is null if the focused row is gone. */
+  rememberRows(): void;
+  followRows(rows: RowLookup<TData>, focusBefore: CellPosition | null, focusNow: CellPosition | null, focusedRowHidden: boolean): boolean;
+  announceMove(): void;
   /** Ranges as normalized rectangles, for drawing frames. The last one owns the fill handle. */
   getFrames(): readonly RangeFrame[];
   isFillHandleVisible(): boolean;

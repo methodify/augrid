@@ -1,4 +1,5 @@
 import { holdRows, whenRowsRefreshed } from './rows/rowModel.js';
+import { followRows } from './interaction/followRows.js';
 import type { GridOptions } from './types/gridOptions.js';
 import type { GridApi } from './types/api.js';
 import type { GridContext } from './context.js';
@@ -96,6 +97,10 @@ export class Grid<TData = unknown> {
     ctx.undoRedo =
       undoRedo === 'host' ? new HostUndoRedo(ctx) : undoRedo === true ? new UndoRedoService(ctx) : null;
     ctx.pagination = ctx.options.is('pagination') ? new PaginationService(ctx) : null;
+    // Before any listener of the application. With pages, the pagination does it once it knows the page.
+    ctx.events.addEventListener('modelUpdated', () => {
+      if (!ctx.pagination) followRows(ctx);
+    });
     ctx.columnDrag = new ColumnDragService(ctx);
     ctx.columnResize = new ColumnResizeService(ctx);
     ctx.tooltips = new TooltipService(ctx);
@@ -247,6 +252,7 @@ export class Grid<TData = unknown> {
         ctx.pagination.destroy();
         ctx.pagination = null;
         ctx.rowModel.clearPageWindow?.();
+        followRows(ctx);
       }
     }
     if (has('paginationPageSize')) {
@@ -260,6 +266,10 @@ export class Grid<TData = unknown> {
         ctx.range.destroy();
         ctx.range = null;
       }
+    }
+    if (has('cellSelectionFollowsRows')) {
+      ctx.focus.rememberRow();
+      ctx.range?.rememberRows();
     }
     if (has('rowSelection')) {
       ctx.columnModel.invalidate();

@@ -79,6 +79,9 @@ function makeRangeStub(): IRangeService<Row> & {
     onCellMouseDown: () => {},
     onFillHandleMouseDown: () => {},
     fill: () => false,
+    rememberRows: () => {},
+    followRows: () => false,
+    announceMove: () => {},
     destroy: () => {},
   };
   return stub;

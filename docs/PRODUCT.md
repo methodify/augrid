@@ -68,7 +68,8 @@ apps decide what a pivot cell edit means via callback).
 **Tree data**: `getDataPath` hierarchical rows with aggregation.
 
 **Selection**: row selection (single/multi, click/checkbox, header select-all,
-keyboard), cell range selection (mouse drag, shift+arrows, multiple ranges with ctrl),
+keyboard), cell range selection (mouse drag, shift+arrows, multiple ranges with ctrl,
+optionally following their rows by id),
 fill handle (drag-to-fill copies/extends values, fires events for write-back).
 
 **Editing**: cell editing (double-click / typing / F2 / Enter), provided editors — text, number,

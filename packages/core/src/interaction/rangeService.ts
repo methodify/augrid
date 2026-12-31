@@ -12,6 +12,7 @@ import type { CellSelectionOptions } from '../types/gridOptions.js';
 import { loadedRow } from '../rows/rowModel.js';
 import type { RowNode } from '../rows/rowNode.js';
 import { closestWithAttr } from '../utils/dom.js';
+import type { RowLookup } from './followRows.js';
 
 const SELECTION_COL = 'au-selection-col';
 
@@ -45,6 +46,8 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
   /** Anchor cell per range, aligned with `ranges`. */
   private anchors: { rowIndex: number; colId: string }[] = [];
   private meta: RangeMeta[] = [];
+  /** Row ids per range, top to bottom, null where a row hasn't loaded. Only with `cellSelectionFollowsRows`. */
+  private rowIds: (string | null)[][] = [];
   private fillEnabledCache = false;
 
   /* drag state */
@@ -244,6 +247,7 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
     this.ranges = [];
     this.anchors = [];
     this.meta = [];
+    this.rowIds = [];
   }
 
   /* ----------------------------------------------------- range drag internals */
@@ -641,8 +645,115 @@ export class RangeService<TData = unknown> implements IRangeService<TData> {
     }));
   }
 
+  rememberRows(): void {
+    this.rowIds = [];
+    const { rowModel, options } = this.ctx;
+    if (!options.is('cellSelectionFollowsRows')) return;
+    const last = rowModel.getRowCount() - 1;
+    this.rowIds = this.meta.map(({ minRow, maxRow }) => {
+      const ids: (string | null)[] = [];
+      for (let r = minRow; r <= Math.min(maxRow, last); r++) ids.push(loadedRow(rowModel, r)?.id ?? null);
+      return ids;
+    });
+  }
+
+  /**
+   * Move each range to where its rows are now. One whose rows are no longer the same block becomes
+   * the focused cell if it held that cell, and goes otherwise. Returns whether anything changed.
+   */
+  followRows(
+    rows: RowLookup<TData>,
+    focusBefore: CellPosition | null,
+    focusNow: CellPosition | null,
+    focusedRowHidden: boolean,
+  ): boolean {
+    const ranges: CellRange[] = [];
+    const anchors: typeof this.anchors = [];
+    const rowIds: typeof this.rowIds = [];
+    let changed = false;
+    let focusUsed = false;
+    this.ranges.forEach((range, i) => {
+      const { minRow, maxRow, colSet } = this.meta[i]!;
+      const ids = this.rowIds[i]!;
+      const heldFocus =
+        focusBefore != null && focusBefore.rowPinned == null &&
+        focusBefore.rowIndex >= minRow && focusBefore.rowIndex <= maxRow && colSet.has(focusBefore.colId);
+      const shift = heldFocus && focusedRowHidden ? null : this.findShift(ids, minRow, rows);
+      const latest = i === this.ranges.length - 1;
+      if (shift !== null) {
+        if (shift !== 0) {
+          changed = true;
+          if (latest && this._fillSource) {
+            this._fillSource.minRow += shift;
+            this._fillSource.maxRow += shift;
+          }
+        }
+        ranges.push({ ...range, startRowIndex: range.startRowIndex + shift, endRowIndex: range.endRowIndex + shift });
+        anchors.push({ ...this.anchors[i]!, rowIndex: this.anchors[i]!.rowIndex + shift });
+        rowIds.push(ids);
+        return;
+      }
+      changed = true;
+      if (latest && this._fillSource) this.cancelFill();
+      if (!heldFocus || !focusNow || focusUsed) return;
+      focusUsed = true;
+      const { rowIndex, colId } = focusNow;
+      ranges.push({ startRowIndex: rowIndex, endRowIndex: rowIndex, colIds: [colId] });
+      anchors.push({ rowIndex, colId });
+      rowIds.push([rows.idAt(rowIndex)]);
+    });
+    if (!changed) return false;
+    this.ranges = ranges;
+    this.anchors = anchors;
+    this.rowIds = rowIds;
+    this.rebuildMeta();
+    return true;
+  }
+
+  /** After `followRows()`. */
+  announceMove(): void {
+    this.dispatchChanged(true);
+  }
+
+  /** How far a block of rows moved, or null if it's no longer the same block. Fills in ids that loaded. */
+  private findShift(ids: (string | null)[], minRow: number, rows: RowLookup<TData>): number | null {
+    let shift: number | null = null;
+    for (let k = 0; k < ids.length && shift === null; k++) {
+      const id = ids[k]!;
+      if (id === null) continue;
+      if (rows.idAt(minRow + k) === id) shift = 0;
+      else {
+        const to = rows.indexOf(id);
+        if (to >= 0) shift = to - (minRow + k);
+        else if (!rows.mayLoad(minRow + k)) return null;
+      }
+    }
+    shift ??= 0; // none of its rows are here yet
+    for (let k = 0; k < ids.length; k++) {
+      const at = minRow + k + shift;
+      const now = rows.idAt(at);
+      if (now === ids[k]) continue;
+      if (now === null ? !rows.mayLoad(at) : ids[k] !== null) return null;
+      ids[k] ??= now;
+    }
+    return shift;
+  }
+
+  /** The rows to copy from are no longer together. */
+  private cancelFill(): void {
+    this.removeDragListeners();
+    this._fillSource = null;
+    this.fillStart = null;
+    this._lastFill = null;
+  }
+
   private changed(finished: boolean): void {
     this.rebuildMeta();
+    this.rememberRows();
+    this.dispatchChanged(finished);
+  }
+
+  private dispatchChanged(finished: boolean): void {
     this.ctx.events.dispatch({
       type: 'cellSelectionChanged',
       api: this.ctx.api,

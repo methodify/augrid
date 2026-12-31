@@ -41,6 +41,9 @@ function rangeStub<TData>(ranges: CellRange[]): IRangeService<TData> {
     onCellMouseDown: () => {},
     onFillHandleMouseDown: () => {},
     fill: () => false,
+    rememberRows: () => {},
+    followRows: () => false,
+    announceMove: () => {},
     destroy: () => {},
   };
 }

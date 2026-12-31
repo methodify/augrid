@@ -273,6 +273,14 @@ export interface GridOptions<TData = unknown> extends GridOptionEventCallbacks<T
   rowSelection?: RowSelectionOptions<TData> | 'singleRow' | 'multiRow';
   /** Turn on cell range selection by mouse and keyboard. Default: `false`. */
   cellSelection?: boolean | CellSelectionOptions;
+  /**
+   * Keep the focused cell and the cell ranges on their rows when a group opens or closes, or after a
+   * sort, a filter, or new data. Rows are matched by id, so set `getRowId`. If the focused row is
+   * hidden, its closest displayed parent gets the focus. A range whose rows are no longer together
+   * shrinks to the focused cell, or is cleared. When `false`, both stay at their row index.
+   * Default: `false`.
+   */
+  cellSelectionFollowsRows?: boolean;
   /** Turn off cell focus and the keyboard navigation that depends on it. Default: `false`. */
   suppressCellFocus?: boolean;
 

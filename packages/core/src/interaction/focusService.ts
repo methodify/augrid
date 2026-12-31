@@ -3,6 +3,7 @@ import type { GridContext, IFocusService } from '../context.js';
 import type { CellPosition, RowPinnedPosition } from '../types/base.js';
 import { isNodeExpandable, type RowNode } from '../rows/rowNode.js';
 import { clamp } from '../utils/general.js';
+import type { RowLookup } from './followRows.js';
 
 /** Keys that initialise focus on the first cell when nothing is focused yet. */
 const FOCUS_INIT_KEYS = new Set([
@@ -26,6 +27,8 @@ const FOCUS_INIT_KEYS = new Set([
  */
 export class FocusService<TData = unknown> implements IFocusService<TData> {
   private focused: CellPosition | null = null;
+  /** The focused row and its parents, closest first. Null while it hasn't loaded, or if nobody asked to follow it. */
+  private focusedRow: { id: string; parents: string[] } | null = null;
   private destroyed = false;
   /** Key currently being processed (passed to the navigateToNextCell hook). */
   private currentKey = '';
@@ -53,14 +56,8 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
       rowIndex = clamp(rowIndex, 0, count - 1);
     }
     this.focused = { rowIndex, colId, rowPinned };
-    ctx.events.dispatch({
-      type: 'cellFocused',
-      api: ctx.api,
-      context: ctx.options.get('context'),
-      rowIndex,
-      colId,
-      rowPinned,
-    });
+    this.rememberRow();
+    this.dispatchFocused();
     if (rowPinned == null) ctx.renderer.ensureIndexVisible(rowIndex);
     ctx.renderer.ensureColumnVisible(colId);
     ctx.scheduleRender();
@@ -69,15 +66,67 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
 
   clearFocusedCell(): void {
     this.focused = null;
+    this.focusedRow = null;
+    this.dispatchFocused();
+    this.ctx.scheduleRender();
+  }
+
+  private dispatchFocused(): void {
     this.ctx.events.dispatch({
       type: 'cellFocused',
       api: this.ctx.api,
       context: this.ctx.options.get('context'),
-      rowIndex: null,
-      colId: null,
-      rowPinned: null,
+      rowIndex: this.focused?.rowIndex ?? null,
+      colId: this.focused?.colId ?? null,
+      rowPinned: this.focused?.rowPinned ?? null,
     });
+  }
+
+  /* ---------------------------------------------------------- following rows */
+
+  rememberRow(): void {
+    this.focusedRow = null;
+    const { focused, ctx } = this;
+    if (!focused || focused.rowPinned != null || !ctx.options.is('cellSelectionFollowsRows')) return;
+    const node = loadedRow(ctx.rowModel, focused.rowIndex);
+    if (!node) return;
+    const parents: string[] = [];
+    for (let p = node.parent; p && p.level >= 0; p = p.parent) parents.push(p.id);
+    this.focusedRow = { id: node.id, parents };
+  }
+
+  /**
+   * Move to where the focused row is now, or else to its closest displayed `'parent'`. `'lost'`:
+   * neither is there, or not yet, and the focus stays at its position.
+   */
+  followRow(rows: RowLookup<TData>): 'same' | 'moved' | 'parent' | 'lost' {
+    const { focused, focusedRow } = this;
+    if (!focused || focused.rowPinned != null) return 'same';
+    const from = focused.rowIndex;
+    if (!focusedRow || rows.idAt(from) === focusedRow.id) {
+      this.rememberRow(); // it may have loaded, or have other parents now
+      return 'same';
+    }
+    let to = rows.indexOf(focusedRow.id);
+    const hidden = to < 0;
+    if (hidden) {
+      to = focusedRow.parents.map((id) => rows.indexOf(id)).find((i) => i >= 0) ?? -1;
+      const loading = rows.mayLoad(from) || (to >= 0 && rows.mayLoad(to + 1));
+      if (loading && (to < 0 || rows.isExpanded(to))) return 'lost'; // it can still come back
+    }
+    if (to >= 0) this.focused = { ...focused, rowIndex: to };
+    this.rememberRow();
+    return to < 0 ? 'lost' : hidden ? 'parent' : 'moved';
+  }
+
+  /** After `followRow()`. The view doesn't scroll, and the browser's focus moves only if it was on a cell. */
+  announceMove(): void {
+    const { rootEl } = this.ctx;
+    const active = (rootEl.getRootNode() as Document | ShadowRoot).activeElement;
+    const onCell = active === rootEl || (active?.closest('.au-cell') != null && active.closest('.au-root') === rootEl);
+    this.dispatchFocused();
     this.ctx.scheduleRender();
+    if (onCell) this.queueDomFocus();
   }
 
   /** After the next render pass, apply real DOM focus (a11y). */
