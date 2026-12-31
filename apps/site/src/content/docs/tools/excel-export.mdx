@@ -1,6 +1,6 @@
 ---
 title: Excel export
-description: Download the grid as an .xlsx workbook with real numbers, dates, number formats, and sparklines.
+description: Download the grid as an .xlsx workbook with real numbers, dates, number formats, links, and sparklines.
 ---
 
 <Example name="tools/excel-export" height={420} caption="Sort or filter first if you like: the file has the rows and the order you see." />
@@ -20,6 +20,8 @@ exported.
   else is text. Text that starts with `=` stays text.
 - **The header row** is bold with a light fill, stays in place when you scroll, and has filter buttons.
 - **Columns pinned to the left** are frozen, and widths follow the grid.
+- **Columns that set `wrapText`** wrap in Excel too, and all cells are then aligned to the top.
+- **Links** from a column's `link` open from the file.
 
 To change which rows and columns go in:
 
@@ -30,6 +32,7 @@ To change which rows and columns go in:
 | `skipHeaders` | No header row. |
 | `suppressFreeze` | Nothing is frozen. |
 | `suppressAutoFilter` | No filter buttons. |
+| `suppressLinkStyle` | Links look like the other cells, not blue and underlined. |
 
 ## Format the numbers
 
@@ -59,6 +62,33 @@ await api.exportDataAsExcel({
 });
 ```
 
+## Add links
+
+If a column sets [`link`](/docs/display/cell-links/), its cells open the same address from the Excel file. The cell keeps its value and
+type, so people can still sort by name or add up numbers.
+
+```ts options
+columnDefs: [
+  { field: 'customer', link: (p) => `/customers/${encodeURIComponent(p.data.customer)}` },
+],
+```
+
+A relative address becomes a full one, based on the page the export runs on. To set a link for one export only, return it from
+`processCellForExcel`. `link: null` removes the column's link.
+
+```ts
+await api.exportDataAsExcel({
+  processCellForExcel: ({ value, node, colId }) => {
+    const text = value as string | number | boolean | Date | null;
+    return colId === 'id' ? { value: text, link: { url: `https://example.com/orders/${node.id}` } } : text;
+  },
+});
+```
+
+Excel can offer to repair a file with a link it doesn't accept, so the export writes the plain value instead for an empty cell, an address
+other than `http:`, `https:`, or `mailto:`, and one longer than 2,079 characters. A sheet can hold 65,530 links. The export leaves
+out the rest and warns in the console.
+
 ## Style the header
 
 Colors are ARGB: two digits for opacity, then the usual six.
@@ -69,7 +99,7 @@ await api.exportDataAsExcel({
 });
 ```
 
-Only the header has a style. Cell colors, cell states, and custom renderers are not exported.
+The other cells have only their number format, wrapping, and link style. Cell colors, cell states, and custom renderers are not exported.
 
 ## Put several sheets in one file
 
@@ -88,6 +118,31 @@ await api.exportMultipleSheetsAsExcel({
 Each sheet is a snapshot of the grid at the moment of the call. The example above filters the grid to one district, takes a sheet,
 and moves on to the next. Sheet names are cut to 31 characters, characters that Excel rejects become spaces, and a repeated name gets
 a number.
+
+### Write a sheet by hand
+
+A sheet doesn't have to come from a grid. Build the same object yourself for a cover page or for a list that isn't in a grid. `styleId` is
+an index into `styleSpecs`, and `0` is the plain style.
+
+```ts
+import type { ExcelSheetPayload } from '@augrid/core';
+
+const about: ExcelSheetPayload = {
+  styleSpecs: [{}, { bold: true, verticalAlign: 'top' }, { wrapText: true, verticalAlign: 'top' }],
+  sheet: {
+    name: 'About this list',
+    columnWidths: [16, 48],
+    rows: [
+      [{ value: 'Exported', styleId: 1 }, { value: new Date().toLocaleString(), styleId: 2 }],
+      [{ value: 'Search', styleId: 1 }, { value: 'Late orders of the last four weeks, for all districts', styleId: 2 }],
+      [{ value: 'Open it', styleId: 1 }, { value: 'Search in the app', link: { url: 'https://example.com/search?id=42' } }],
+    ],
+  },
+};
+await api.exportMultipleSheetsAsExcel({ sheets: [api.getSheetDataForExcel({ sheetName: 'Orders' }), about] });
+```
+
+Without a grid, pass the sheets to `buildMultiSheetWorkbook` and the result to `downloadWorkbook`. Both come from `@augrid/core`.
 
 ## Export sparklines
 

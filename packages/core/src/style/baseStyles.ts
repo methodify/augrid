@@ -301,6 +301,7 @@ export const BASE_CSS: string = `
   padding-left: calc(var(--au-cell-mark-gap, var(--au-cell-padding-left, var(--au-cell-horizontal-padding, 12px))) + var(--au-cell-mark-gutter, 0px));
 }
 .au-cell-value { overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; }
+.au-cell-link { color: var(--au-link-color, var(--au-accent-color, #2563eb)); text-decoration: underline; text-underline-offset: 2px; }
 .au-cell.au-cell-number, .au-header-cell.au-cell-number .au-header-cell-label { justify-content: flex-end; }
 /* The value span flex-grows to fill the cell, so container justify-content
    alone can't right-align numbers — the text inside must align too. Same for

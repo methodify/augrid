@@ -405,6 +405,10 @@ export class FocusService<TData = unknown> implements IFocusService<TData> {
         e.preventDefault();
         return;
       case 'Enter': {
+        if (e.altKey && ctx.renderer.openCellLink(focused)) {
+          e.preventDefault();
+          return;
+        }
         const started = ctx.editing.startEditing({
           rowIndex: focused.rowIndex,
           colId: focused.colId,

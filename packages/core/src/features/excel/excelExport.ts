@@ -4,14 +4,19 @@ import type { RowNode } from '../../rows/rowNode.js';
 import { forEachExportRow } from '../../rows/rowModel.js';
 import { seriesText } from '../../utils/general.js';
 import type { ExcelExportParams } from '../../types/api.js';
+import { linkUrl } from '../../utils/link.js';
+import { cellLink } from '../../values/cellLink.js';
 import { toSeries } from '../sparkline/sparkline.js';
 import {
+  MAX_LINKS,
   SharedStrings,
   StyleTable,
   columnName,
   contentTypesXml,
   rootRelsXml,
   sanitizeSheetName,
+  sheetLinks,
+  sheetRelsXml,
   sheetXml,
   uniqueSheetNames,
   workbookRelsXml,
@@ -53,12 +58,18 @@ export function buildSheetData<TData>(
 
   // One interned style per column (they share a number format), so a 100k-row
   // export builds the style table once rather than per cell.
+  const wraps = columns.some((c) => c.getColDef().wrapText);
   const columnStyles = columns.map((col) => {
     const def = col.getColDef();
     const numberFormat =
       def.excelNumberFormat ??
       (col.cellDataType === 'date' ? DEFAULT_DATE_FORMAT : undefined);
-    return numberFormat ? styles.add({ numberFormat }) : 0;
+    const spec: StyleSpec = {
+      ...(numberFormat && { numberFormat }),
+      ...(def.wrapText && { wrapText: true }),
+      ...(wraps && { verticalAlign: 'top' }), // beside a tall cell, Excel's default is the bottom
+    };
+    return Object.keys(spec).length > 0 ? styles.add(spec) : 0;
   });
 
   const useFormatted = params.useFormattedValues === true;
@@ -95,11 +106,21 @@ export function buildSheetData<TData>(
           capturedSeries.get(i)!.push(toSeries(raw).values);
           return { value: null };
         }
-        let value: ExcelValue = processCell
-          ? (processCell({ value: raw, node, colId: col.colId }) as ExcelValue)
-          : toExcelValue(raw, useFormatted && !(Array.isArray(raw) && !col.getColDef().valueFormatter) ? ctx.values.getFormattedValue(node, col) : null);
+        let link = cellLink(ctx, node, col, raw);
+        let value: ExcelValue;
+        if (processCell) {
+          const result = processCell({ value: raw, node, colId: col.colId });
+          if (result !== null && typeof result === 'object' && !(result instanceof Date)) {
+            value = result.value;
+            if (result.link !== undefined) link = result.link;
+          } else value = result;
+        } else
+          value = toExcelValue(raw, useFormatted && !(Array.isArray(raw) && !col.getColDef().valueFormatter) ? ctx.values.getFormattedValue(node, col) : null);
         if (value === undefined) value = null;
-        return columnStyles[i] ? { value, styleId: columnStyles[i] } : { value };
+        const cell: ExcelCell = { value };
+        if (columnStyles[i]) cell.styleId = columnStyles[i];
+        if (link) cell.link = link;
+        return cell;
       }),
     );
   };
@@ -163,6 +184,7 @@ export function buildSheetData<TData>(
         : { rows: headerRows, cols: pinnedLeft },
     autoFilterRows: params.suppressAutoFilter === true ? 0 : headerRows,
     sparklineGroups: sparklineGroups.length ? sparklineGroups : undefined,
+    ...(params.suppressLinkStyle && { suppressLinkStyle: true }),
   };
   return { sheet, styles };
 }
@@ -217,6 +239,46 @@ export async function buildMultiSheetWorkbook(
   return buildWorkbook(sheets, styles);
 }
 
+/** The longest address Excel opens. */
+const MAX_URL = 2079;
+
+/** An address in the form Excel accepts, or null. It offers to repair a file with a malformed one. */
+function excelUrl(url: string): string | null {
+  const full = linkUrl(url)
+    ?.replace(/%(?![0-9a-f]{2})/gi, '%25')
+    .replace(/[\s"<>\\^`{|}]/g, encodeURIComponent);
+  return full && full.length <= MAX_URL ? full : null;
+}
+
+/** Keep the links that Excel can open, and style their cells. The others become plain values. */
+function prepareLinks(sheet: ExcelSheetData, styles: StyleTable): ExcelSheetData {
+  if (!sheet.rows.some((row) => row.some((c) => c.link))) return sheet;
+  const specs = styles.specList();
+  let count = 0;
+  let over = 0;
+  const rows = sheet.rows.map((row) =>
+    row.map((cell) => {
+      if (!cell.link) return cell;
+      const { link, ...plain } = cell;
+      const url = cell.value === null || cell.value === '' ? null : excelUrl(link!.url);
+      if (!url) return plain;
+      if (count === MAX_LINKS) {
+        over++;
+        return plain;
+      }
+      count++;
+      const styleId = sheet.suppressLinkStyle
+        ? cell.styleId
+        : styles.add({ color: 'FF0563C1', underline: true, ...specs[cell.styleId ?? 0] });
+      return { ...plain, ...(styleId && { styleId }), link: { url, tooltip: link!.tooltip } };
+    }),
+  );
+  if (over > 0) {
+    console.warn(`[AuGrid] Excel allows ${MAX_LINKS} links on a sheet. ${over} cells of '${sheet.name}' were exported without theirs.`);
+  }
+  return { ...sheet, rows };
+}
+
 /** Assemble sheets into a complete .xlsx byte stream. */
 export async function buildWorkbook(
   sheets: ExcelSheetData[],
@@ -227,7 +289,15 @@ export async function buildWorkbook(
   // Renaming must happen BEFORE part generation: native-sparkline formulas
   // reference the sheet by its FINAL name. Then sheet XML before
   // sharedStrings.xml — it fills the table.
-  const sheetParts = sheets.map((s, i) => sheetXml({ ...s, name: names[i]! }, strings));
+  const parts = sheets.map((s, i) => {
+    const sheet = prepareLinks({ ...s, name: names[i]! }, styles);
+    const links = sheetLinks(sheet);
+    const file = `sheet${i + 1}.xml`;
+    return [
+      { name: `xl/worksheets/${file}`, data: utf8(sheetXml(sheet, strings, links)) },
+      ...(links.length > 0 ? [{ name: `xl/worksheets/_rels/${file}.rels`, data: utf8(sheetRelsXml(links)) }] : []),
+    ];
+  });
 
   return createZip([
     { name: '[Content_Types].xml', data: utf8(contentTypesXml(sheets.length)) },
@@ -236,7 +306,7 @@ export async function buildWorkbook(
     { name: 'xl/_rels/workbook.xml.rels', data: utf8(workbookRelsXml(sheets.length)) },
     { name: 'xl/styles.xml', data: utf8(styles.toXml()) },
     { name: 'xl/sharedStrings.xml', data: utf8(strings.toXml()) },
-    ...sheetParts.map((xml, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: utf8(xml) })),
+    ...parts.flat(),
   ]);
 }
 

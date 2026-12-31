@@ -8,6 +8,7 @@ export const THEME_VARIABLE_DOCS: Record<string, string> = {
   '--au-foreground-color': 'Text color of the whole grid.',
   '--au-border-color': 'Outer border, the lines under the header and around pinned rows, and the borders of the side bar, menus, popups, and paging buttons.',
   '--au-accent-color': 'Checkboxes, the selected side bar tab, drop indicators, and the loading spinner, and the default for flags, meters, sparkline lines, and pending values.',
+  '--au-link-color': 'Text of cells that the `link` column option makes into links. Defaults to the accent color.',
   '--au-wrapper-border-radius': 'Corner radius of the grid’s outer border.',
   '--au-detail-background-color': 'Background of the detail panel under an expanded master row.',
 
@@ -131,7 +132,7 @@ export const THEME_VARIABLE_DOCS: Record<string, string> = {
 export const THEME_VARIABLE_GROUPS: { title: string; note?: string; names: string[] }[] = [
   {
     title: 'Surfaces',
-    names: ['background-color', 'foreground-color', 'border-color', 'accent-color', 'wrapper-border-radius', 'detail-background-color'],
+    names: ['background-color', 'foreground-color', 'border-color', 'accent-color', 'link-color', 'wrapper-border-radius', 'detail-background-color'],
   },
   {
     title: 'Headers',

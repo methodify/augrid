@@ -7,6 +7,7 @@ import type {
   RowPinnedPosition,
   SortModelItem,
 } from './base.js';
+import type { CellLink } from './colDef.js';
 import type { IColumn } from './column.js';
 import type { IRowNode } from './rowNode.js';
 import type { FilterModel, FilterModelMap } from './filter.js';
@@ -104,12 +105,21 @@ export interface ExcelExportParams<TData = unknown> {
   suppressFreeze?: boolean;
   /** Don't add an autofilter to the header row. Default: `false`. */
   suppressAutoFilter?: boolean;
-  /** Return the value to write for a cell. `useFormattedValues` is ignored when this is set. */
+  /**
+   * Return the value to write for a cell. `useFormattedValues` is ignored when this is set. To also
+   * set a link, return `{ value, link }`. Without `link`, the cell keeps the one from the column's
+   * `link`. `null` removes it.
+   */
   processCellForExcel?: (params: {
     value: unknown;
     node: IRowNode<TData>;
     colId: string;
-  }) => string | number | boolean | Date | null;
+  }) => ExcelCellValue | { value: ExcelCellValue; link?: CellLink | null };
+  /**
+   * Leave linked cells in their own style. By default, they are blue and underlined.
+   * Default: `false`.
+   */
+  suppressLinkStyle?: boolean;
   /**
    * Export sparkline columns as live Excel sparklines, with their data in hidden columns. `line`,
    * `area`, and `band` become lines. `column` and `winLoss` keep their type. Scalar marks export
@@ -117,6 +127,9 @@ export interface ExcelExportParams<TData = unknown> {
    */
   nativeSparklines?: boolean;
 }
+
+/** A typed value in an Excel cell. */
+export type ExcelCellValue = string | number | boolean | Date | null;
 
 /** Header cell style. */
 export interface ExcelHeaderStyle {
@@ -128,6 +141,12 @@ export interface ExcelHeaderStyle {
   color?: string;
   /** Horizontal alignment. */
   align?: 'left' | 'center' | 'right';
+  /** Vertical alignment. Default: `'bottom'`, as in Excel. */
+  verticalAlign?: 'top' | 'middle' | 'bottom';
+  /** Wrap long text. Excel makes the row tall enough when it opens the file. Default: `false`. */
+  wrapText?: boolean;
+  /** Underline the text. Default: `false`. */
+  underline?: boolean;
   /** Draw a bottom border. Default: `true`. */
   borderBottom?: boolean;
 }
@@ -148,8 +167,13 @@ export interface ExcelSheetPayload {
 export interface ExcelSheetContent {
   /** Name of the worksheet tab. */
   name: string;
-  /** Typed cells by row, then column. */
-  rows: { value: string | number | boolean | Date | null; styleId?: number }[][];
+  /**
+   * Typed cells by row, then column. `link` makes the cell open an address, and the cell still shows
+   * its `value`. Addresses other than `http:`, `https:`, and `mailto:` are left out.
+   */
+  rows: { value: ExcelCellValue; styleId?: number; link?: CellLink | null }[][];
+  /** Leave linked cells in their own style. By default, they are blue and underlined. */
+  suppressLinkStyle?: boolean;
   /** Column widths in Excel character units. */
   columnWidths?: (number | undefined)[];
   /** Number of rows and columns to freeze. */

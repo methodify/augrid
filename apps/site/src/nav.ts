@@ -58,6 +58,7 @@ export const NAV: NavSection[] = [
   s('Showing data', 'display', [
     ['cell-renderers', 'Cell renderers'],
     ['cell-styling', 'Styling cells and rows'],
+    ['cell-links', 'Cell links'],
     ['cell-states', 'Cell states'],
     ['sparklines', 'Sparklines and in-cell marks'],
     ['tooltips', 'Tooltips'],

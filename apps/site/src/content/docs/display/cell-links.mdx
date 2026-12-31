@@ -1,0 +1,60 @@
+---
+title: Cell links
+description: Turn a cell into a link to a page, in the grid and in the Excel file.
+---
+
+To open a page from a cell, give the column a `link` function that returns the address:
+
+```ts options
+columnDefs: [
+  { field: 'customer', link: (p) => `/customers/${encodeURIComponent(p.data.customer)}` },
+  { field: 'total' },
+],
+```
+
+The cell still shows its value, through the `valueFormatter` if there is one. Sorting, filters, and copied text use the value and not the address. The [Excel export](/docs/tools/excel-export/#add-links) writes the same links.
+
+- Return `null` for a cell without a link.
+- The function runs only for rows with data. Group columns, pivot result columns, and total rows don't use it, and an empty cell has no link.
+- To open a new tab or add a tooltip, return an object:
+
+```ts column
+link: (p) => ({ url: `/orders/${p.data.id}`, tooltip: 'Open the order', target: '_blank' }),
+```
+
+## Which addresses work
+
+`http:`, `https:`, `mailto:`, and relative addresses. For any other, such as `javascript:` or `file:`, the cell shows its text without a link, so an address that comes from data can't run a script.
+
+If a part of the address comes from data, wrap it in `encodeURIComponent()`, as in the first example.
+
+## Open pages with your router
+
+A click follows the link as it does anywhere on the web. In a single-page application, that loads the page again. To let your router open it, cancel the click in `onCellClicked`:
+
+```ts options
+onCellClicked: ({ event }) => {
+  if (!(event instanceof MouseEvent) || event.ctrlKey || event.metaKey) return; // a new tab
+  const link = (event.target as Element).closest<HTMLAnchorElement>('.au-cell-link');
+  if (!link) return;
+  event.preventDefault();
+  history.pushState(null, '', link.href); // or your router's own function
+},
+```
+
+## Keyboard and editing
+
+- Alt+Enter opens the link of the focused cell.
+- Links work in editable columns. Double-click beside the text, or press Enter or F2, to edit. With `singleClickEdit`, a click on the text opens the link and a click beside it starts the edit.
+- With `cellSelection`, Shift+click on a link extends the range.
+
+## Change the look
+
+Links use the accent color. To change it, set `--au-link-color`. For more than a color, target the `.au-cell-link` class in your CSS.
+
+If a column needs an icon or other content too, keep your own [`cellRenderer`](/docs/display/cell-renderers/) and set `link` beside it. The renderer draws the cell, and the Excel export uses `link`.
+
+## Next
+
+- [Excel export](/docs/tools/excel-export/) has the limits for links in a file.
+- [Cell renderers](/docs/display/cell-renderers/) for anything a link can't do.

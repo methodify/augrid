@@ -15,7 +15,7 @@ const STEP_ORDER: PipelineStep[] = ['group', 'filter', 'pivot', 'aggregate', 'so
  */
 function forPivotResult<TData>(def: ColDef<TData>): ColDef<TData> {
   const {
-    field, valueGetter, valueSetter, tooltipField, colSpan, rowSpan, rowDrag,
+    field, valueGetter, valueSetter, tooltipField, link, colSpan, rowSpan, rowDrag,
     filter, filterParams, floatingFilter, suppressQuickFilter,
     rowGroup, rowGroupIndex, pivot, pivotIndex, aggFunc,
     hide, sort, sortIndex, lockPosition, columnGroupShow,

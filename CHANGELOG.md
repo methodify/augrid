@@ -5,11 +5,33 @@ All notable changes to AuGrid will be documented in this file. Versions follow
 
 ## Unreleased
 
+### New
+
+- Column option `link` makes each cell a link to the address it returns. The cell still shows its
+  value, and Alt+Enter opens it. Only `http:`, `https:`, `mailto:`, and relative addresses work.
+  `--au-link-color` sets the color. If you wrote a `cellRenderer` only to draw a link, `link` can
+  replace it.
+- Excel export writes links that open from the file: from a column's `link`, from
+  `processCellForExcel`, which can now return `{ value, link }`, and from `link` on the cells of a
+  sheet you build yourself. The cell keeps its value and type. `suppressLinkStyle` turns off the
+  blue, underlined style.
+- Excel cell styles take `wrapText`, `verticalAlign`, and `underline`.
 - New option `cellSelectionFollowsRows` keeps the focused cell and the cell ranges on their rows
   when a group opens or closes, or after a sort, a filter, or new data. It's off by default, and
   matches rows by id, so set `getRowId`. If the focused row is hidden, its closest displayed parent
   gets the focus. A range whose rows are no longer together shrinks to the focused cell, or is
   cleared. If you move the focus back yourself in `onModelUpdated`, you can remove that code.
+
+### Changed
+
+- **Behaviour change:** columns that set `wrapText` now wrap in the Excel export too. If there is
+  one, all cells of the export are aligned to the top. To export as before, call
+  `api.getSheetDataForExcel()`, remove `wrapText` and `verticalAlign` from its `styleSpecs`, and pass
+  the result to `api.exportMultipleSheetsAsExcel()`.
+
+### Fixed
+
+- `@augrid/core` could fail to load in Bun, because one of its files had raw control characters.
 
 ## 0.16.0 — 2026-12-30
 

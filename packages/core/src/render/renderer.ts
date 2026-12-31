@@ -500,6 +500,9 @@ export class GridRenderer<TData = unknown> {
     const swallowRowDrag = this.ctx.rowDragService?.shouldSwallowClick() ?? false;
     if (closestWithAttr(target, 'data-au-resize', this.eRoot)) return;
     if (swallowResize || swallowDrag || swallowRowDrag) return;
+    const link = target.closest<HTMLElement>('.au-cell-link');
+    // Shift+click extends the range. The browser would open a window.
+    if (link && e.shiftKey && this.ctx.range) e.preventDefault();
     // header interactions — the menu button sits inside sortable cells, so it
     // must win over the sort handler.
     const menuBtn = closestWithAttr(target, 'data-au-col-menu', this.eRoot);
@@ -556,7 +559,7 @@ export class GridRenderer<TData = unknown> {
     const single =
       hit.column != null &&
       (hit.column.getColDef().singleClickEdit ?? this.ctx.options.is('singleClickEdit')) === true;
-    if (single && hit.rowPinned == null && hit.column) {
+    if (single && !link && hit.rowPinned == null && hit.column) {
       this.ctx.editing?.startEditing({ rowIndex: hit.rowIndex, colId: hit.column.colId, event: e });
     }
   }
@@ -1271,6 +1274,13 @@ export class GridRenderer<TData = unknown> {
   }
 
   /** DOM focus for a11y — focuses the cell element if rendered. */
+  /** Open the link that the column's `link` gave a cell, as a click on it does. False if it has none. */
+  openCellLink(pos: CellPosition): boolean {
+    const link = this.getCellElement(pos)?.querySelector<HTMLElement>('.au-cell-link');
+    link?.click();
+    return !!link;
+  }
+
   focusCellElement(pos: CellPosition): void {
     const cell = this.getCellElement(pos);
     if (cell) cell.focus({ preventScroll: true });

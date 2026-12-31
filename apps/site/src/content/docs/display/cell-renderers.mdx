@@ -17,6 +17,7 @@ A renderer is the most flexible way to change a cell and the most work for the b
 | Change color, weight, or background | [`cellClassRules` or `cellStyle`](/docs/display/cell-styling/) |
 | Add an icon, underline, hatch, or corner flag with a meaning | [`cellState`](/docs/display/cell-states/) |
 | Draw a trend, a bar, or a target | [`sparkline`](/docs/display/sparklines/) |
+| Open a page from the cell | [`link`](/docs/display/cell-links/) |
 | Put anything else in the cell | `cellRenderer` |
 
 ## Return an element or text
@@ -26,14 +27,14 @@ Give the column a function. It receives the cell's `value`, the text from the fo
 ```ts
 import type { CellRendererParams } from '@augrid/core';
 
-function customerLink(p: CellRendererParams<Order>) {
-  const a = document.createElement('a');
-  a.href = `/customers/${encodeURIComponent(p.valueFormatted)}`;
-  a.textContent = p.valueFormatted;
-  return a;
+function statusBadge(p: CellRendererParams<Order>) {
+  const badge = document.createElement('span');
+  badge.className = `badge badge-${String(p.value).toLowerCase()}`;
+  badge.textContent = p.valueFormatted;
+  return badge;
 }
 
-api.setGridOption('columnDefs', [{ field: 'customer', cellRenderer: customerLink }]);
+api.setGridOption('columnDefs', [{ field: 'status', cellRenderer: statusBadge }]);
 ```
 
 - A string is shown as text, never parsed as HTML, so data can't inject markup.

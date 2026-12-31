@@ -7,8 +7,9 @@ import { SparklineCell } from '../features/sparkline/sparklineRenderer.js';
 const SPARKLINE_INSET = 8;
 import { RANGE_BOTTOM, RANGE_IN, RANGE_LEFT, RANGE_RIGHT, RANGE_TOP } from '../context.js';
 import { el } from '../utils/dom.js';
+import { cellLink } from '../values/cellLink.js';
 import { sameValue } from '../utils/general.js';
-import type { AutoGroupCellRendererParams, CellRendererComp, CellRendererParams } from '../types/colDef.js';
+import type { AutoGroupCellRendererParams, CellLink, CellRendererComp, CellRendererParams } from '../types/colDef.js';
 import type { PendingCellInfo } from '../types/cellStates.js';
 import type { ResolvedCellStates } from '../features/cellStates.js';
 
@@ -533,7 +534,9 @@ export class CellCtrl<TData> {
       this.setTextContent('');
       return;
     }
-    this.setTextContent(formatted);
+    const link = def.link && formatted !== '' ? cellLink(ctx, node, column, value) : null;
+    if (link) this.setLinkContent(formatted, link);
+    else this.setTextContent(formatted);
   }
 
   /** The scale this sparkline shares with other rows; null when it has its own. */
@@ -619,6 +622,23 @@ export class CellCtrl<TData> {
       this.lastContentKey = '__text';
     }
     this.valueSpan.textContent = text;
+  }
+
+  private setLinkContent(text: string, link: CellLink): void {
+    if (this.lastContentKey !== '__link') {
+      this.clearContent();
+      const span = el('span', 'au-cell-value');
+      // Not draggable: a drag that starts here selects a range.
+      span.appendChild(el('a', 'au-cell-link', { tabindex: '-1', draggable: 'false' }));
+      this.elCell.appendChild(span);
+      this.lastContentKey = '__link';
+    }
+    const a = this.elCell.querySelector<HTMLAnchorElement>('.au-cell-link')!;
+    a.href = link.url;
+    a.title = link.tooltip ?? '';
+    a.target = link.target ?? '';
+    a.rel = link.target === '_blank' ? 'noopener' : '';
+    a.textContent = text;
   }
 
   private renderGroupCell(node: RowNode<TData>, column: Column<TData>, container: HTMLElement): void {

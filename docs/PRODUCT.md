@@ -128,8 +128,8 @@ match highlighting and a `findChanged` event.
 
 **Excel export (xlsx)**: zero-dependency writer (in-house ZIP + OOXML) — typed cells
 (numbers/dates/booleans), per-column number formats, styled + frozen header row,
-frozen pinned columns, autofilter, column widths, multi-sheet workbooks composable
-across grids.
+frozen pinned columns, autofilter, column widths, wrapped text, links (from a column's `link`,
+which the grid draws too), multi-sheet workbooks composable across grids or built by hand.
 
 **Cell visuals**: `colDef.sparkline` renders line/area/column/win-loss/band marks from
 an array-valued cell, plus scalar marks (data bar, bullet vs target, delta vs baseline)

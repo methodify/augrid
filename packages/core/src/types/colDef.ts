@@ -101,6 +101,27 @@ export interface CellRendererParams<TData = unknown> extends CellParams<TData> {
   refreshCell(): void;
 }
 
+/** Address that a cell opens. */
+export interface CellLink {
+  /**
+   * An `http:`, `https:`, or `mailto:` address. A relative one starts from the page's own address.
+   * Any other address is ignored, so that data can't run a script or open a local file.
+   */
+  url: string;
+  /** Text to show when the pointer is over the link. */
+  tooltip?: string;
+  /** Where the grid opens the link. Excel ignores it. Default: `'_self'`. */
+  target?: '_self' | '_blank';
+}
+
+/** Params for `link`. */
+export interface CellLinkParams<TData = unknown> extends CellParams<TData> {
+  /** Row data. The callback runs only for rows that have it. */
+  data: TData;
+  /** Value the cell shows: the pending preview when there is one. */
+  value: unknown;
+}
+
 /** Params for `tooltipValueGetter`. */
 export interface TooltipParams<TData = unknown> extends CellParams<TData> {
   /** Value the cell shows: the pending preview when there is one. */
@@ -458,6 +479,12 @@ export interface ColDef<TData = unknown> {
    * `autoGroupColumnDef`.
    */
   cellRenderer?: CellRendererDef<TData>;
+  /**
+   * Make each cell a link: return its address, or `null` for no link. The cell still shows its
+   * value. The Excel export writes the link too, also for a column with a `cellRenderer`, which
+   * draws its own cells. Not used in group columns, pivot result columns, and total rows.
+   */
+  link?: (params: CellLinkParams<TData>) => string | CellLink | null | undefined;
   /**
    * Render the cells as sparklines. Series marks need an array value and scalar marks a number:
    * compute one with `valueGetter` if needed. Takes precedence over `cellRenderer`.
