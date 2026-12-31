@@ -3,7 +3,21 @@
 All notable changes to AuGrid will be documented in this file. Versions follow
 [semver](https://semver.org); pre-1.0 minor versions may contain breaking changes.
 
-## Unreleased
+## 0.17.0 — 2026-12-30
+
+This release adds links in cells, in the grid and in Excel, and a way to keep the cell selection on
+its rows. No option, method, or event was removed.
+
+If you use React, update both packages together: `@augrid/react` 0.17 needs `@augrid/core` 0.17.
+
+### Check before you update
+
+- **You export columns that set `wrapText` to Excel.** They now wrap in the file too, and all cells
+  of that export are aligned to the top. To export as before, call `api.getSheetDataForExcel()`,
+  remove `wrapText` and `verticalAlign` from its `styleSpecs`, and pass the result to
+  `api.exportMultipleSheetsAsExcel()`.
+- **You keep a property of your own named `link` on column definitions.** The grid now reads it.
+  Rename yours, or move it to the column's `cellRendererParams`.
 
 ### New
 
@@ -21,13 +35,6 @@ All notable changes to AuGrid will be documented in this file. Versions follow
   matches rows by id, so set `getRowId`. If the focused row is hidden, its closest displayed parent
   gets the focus. A range whose rows are no longer together shrinks to the focused cell, or is
   cleared. If you move the focus back yourself in `onModelUpdated`, you can remove that code.
-
-### Changed
-
-- **Behaviour change:** columns that set `wrapText` now wrap in the Excel export too. If there is
-  one, all cells of the export are aligned to the top. To export as before, call
-  `api.getSheetDataForExcel()`, remove `wrapText` and `verticalAlign` from its `styleSpecs`, and pass
-  the result to `api.exportMultipleSheetsAsExcel()`.
 
 ### Fixed
 
